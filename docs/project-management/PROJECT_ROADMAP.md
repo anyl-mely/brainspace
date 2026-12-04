@@ -29,7 +29,7 @@ Mọi ngày trong bảng là năm 2026. Cột A/B/C là giờ công theo assigne
 | M6 - Release | 13/12–16/12 | 4 | 5 / 4 / 3 | 12 | Regression, clean clone, tài liệu, demo/slides, nghiệm thu và tag/release v1.0.0. |
 | **Tổng** | **25/11–16/12** | **43** | **66 / 55 / 63** | **184** | Đạt release gate |
 
-Các Milestone là mốc nghiệm thu, không phải ranh giới cấm làm song song. Có thể chuẩn bị trước hoặc phát triển theo mock contract đã duyệt, nhưng không coi dependency đã hoàn thành khi chưa kiểm chứng. Giữ đủ 7 module P0 theo [Functional Specification](../FUNCTIONAL_SPECIFICATION.md), AI thực và public deployment. P1/P2 vẫn theo đặc tả; không đưa yêu cầu ngoài phạm vi vào P0.
+Các Milestone là mốc nghiệm thu, không phải ranh giới cấm làm song song. Có thể chuẩn bị trước hoặc phát triển theo mock contract đã duyệt, nhưng không coi dependency đã hoàn thành khi chưa kiểm chứng. Giữ đủ 7 module P0 theo [Functional Specification](../../FUNCTIONAL_SPECIFICATION.md), AI thực và public deployment. P1/P2 vẫn theo đặc tả; không đưa yêu cầu ngoài phạm vi vào P0.
 
 ## 3. Danh mục Issue và lịch kế hoạch cơ sở
 
@@ -87,7 +87,7 @@ PR [#1](https://github.com/anyl-mely/brainspace/pull/1) đã merge phần starte
 - Sau khi #2 đạt điều kiện: #3 (ERD, C), #5 (UI map, A) và #8 (RAG spike, B) có thể tiến hành song song. #4 (API contract, B) cần #2 và #3; ghi rõ vector dimension chờ kết quả #8 nếu chưa chốt.
 - #6 (FE) cần #4/#5; #7 (BE) cần #4; #9 (DB) cần #3/#7/#8; #10 (auth skeleton) cần #7/#9; #11 (CI) cần #6/#7; #12 (deploy smoke) cần #6/#7/#9. Đối chiếu toàn bộ AC: ví dụ FE/DB tích hợp thực tế sau khi BE sẵn sàng, không đóng task chỉ vì scaffold riêng đã chạy.
 - 27/11 là deadline baseline M1. Các Issue còn mở tại lúc lập tài liệu không chứng minh chưa làm gì, cũng không chứng minh đã hoàn thành. Review evidence ngay tại kickoff; ghi blocker/remaining estimate, thống nhất hỗ trợ chéo và điều chỉnh ngày ở Project nếu cần. Không backdate kết quả hoặc đánh dấu Done khi chưa đạt AC.
-- Chốt Node/npm, PostgreSQL/Prisma/pgvector, storage, AI provider/model/dimension, quota và budget, cookie/CORS/CSRF theo [Implementation Guide](../IMPLEMENTATION_GUIDE.md) và kết quả spike. Không tự nhận các lựa chọn chưa kiểm chứng là quyết định cuối cùng.
+- Chốt Node/npm, PostgreSQL/Prisma/pgvector, storage, AI provider/model/dimension, quota và budget, cookie/CORS/CSRF theo [Implementation Guide](../../IMPLEMENTATION_GUIDE.md) và kết quả spike. Không tự nhận các lựa chọn chưa kiểm chứng là quyết định cuối cùng.
 
 ## 5. Quản lý Issue và tiến độ
 
@@ -112,6 +112,6 @@ PR [#1](https://github.com/anyl-mely/brainspace/pull/1) đã merge phần starte
 
 ## 7. Điều kiện phát hành và demo
 
-Theo [Functional Specification](../FUNCTIONAL_SPECIFICATION.md), [Testing Guide](TESTING_GUIDE.md) và [Kickoff Checklist](KICKOFF_CHECKLIST.md): đủ 7 module P0; test bắt buộc và kiểm tra authorization/ownership đạt, không còn blocker nghiêm trọng; RAG thực với citations, quota và lỗi đúng; public deployment hoạt động; clean clone/README được thành viên khác kiểm tra; tài liệu, ERD, env templates, demo và slide hoàn chỉnh. Ghi actual evidence, không công bố số đo chưa thực hiện. [#44](https://github.com/anyl-mely/brainspace/issues/44) chỉ phát hành v1.0.0 sau khi cả nhóm nghiệm thu.
+Theo [Functional Specification](../../FUNCTIONAL_SPECIFICATION.md), [Testing Guide](../development/TESTING_GUIDE.md) và [Kickoff Checklist](KICKOFF_CHECKLIST.md): đủ 7 module P0; test bắt buộc và kiểm tra authorization/ownership đạt, không còn blocker nghiêm trọng; RAG thực với citations, quota và lỗi đúng; public deployment hoạt động; clean clone/README được thành viên khác kiểm tra; tài liệu, ERD, env templates, demo và slide hoàn chỉnh. Ghi actual evidence, không công bố số đo chưa thực hiện. [#44](https://github.com/anyl-mely/brainspace/issues/44) chỉ phát hành v1.0.0 sau khi cả nhóm nghiệm thu.
 
 Demo: người học ReactJS đăng ký → tạo path → upload PDF hợp lệ → hỏi AI có nguồn → tạo quiz → trả lời sai → dashboard đề xuất topic ôn → review flashcards; luồng phụ Instructor tạo khóa học và Admin kiểm duyệt, enrollment/progress. Cả ba trình bày phần của mình. Thu phản hồi 5–10 người nếu có; số liệu CV chỉ dùng kết quả đo thật.

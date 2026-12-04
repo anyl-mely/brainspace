@@ -68,24 +68,26 @@ These commands are **not runnable yet** in this starter kit. See the [Implementa
 
 ## Documentation
 
+**[Documentation index](docs/README.md)** — Browse documents by purpose.
+
 Development documentation and Issue/PR templates are maintained in Vietnamese for the team. Technical identifiers, commands and filenames retain their original form.
 
 - [Functional specification](FUNCTIONAL_SPECIFICATION.md)
 - [Implementation guide](IMPLEMENTATION_GUIDE.md)
 - [Contribution guidelines](CONTRIBUTING.md)
-- [Git workflow](docs/GIT_WORKFLOW.md)
-- [Coding conventions](docs/CODING_CONVENTIONS.md)
-- [Project roadmap](docs/PROJECT_ROADMAP.md)
-- [Database design](docs/DATABASE_DESIGN.md)
-- [API specification](docs/API_SPECIFICATION.md)
-- [Testing guide](docs/TESTING_GUIDE.md)
-- [Kickoff checklist](docs/KICKOFF_CHECKLIST.md)
-- [Milestone dependency analysis](docs/DEPENDENCY_ANALYSIS.md)
-- [UI design and wireframes](docs/UI_DESIGN.md)
+- [Git workflow](docs/development/GIT_WORKFLOW.md)
+- [Coding conventions](docs/development/CODING_CONVENTIONS.md)
+- [Project roadmap](docs/project-management/PROJECT_ROADMAP.md)
+- [Database design](docs/design/DATABASE_DESIGN.md)
+- [API specification](docs/design/API_SPECIFICATION.md)
+- [Testing guide](docs/development/TESTING_GUIDE.md)
+- [Kickoff checklist](docs/project-management/KICKOFF_CHECKLIST.md)
+- [Milestone dependency analysis](docs/project-management/DEPENDENCY_ANALYSIS.md)
+- [UI design and wireframes](docs/design/UI_DESIGN.md)
 
 ## Team
 
-A team of three developers: [anyl-mely](https://github.com/anyl-mely) (Leader / Platform), [khongloan9811-arch](https://github.com/khongloan9811-arch) (AI & Knowledge), and [Quanndhe186402](https://github.com/Quanndhe186402) (Learning Intelligence). See the [Project Roadmap](docs/PROJECT_ROADMAP.md) for issue ownership and [Kickoff Issue #2](https://github.com/anyl-mely/brainspace/issues/2) for recorded team decisions. Individual contributions are tracked through issues, commits and independently reviewed pull requests.
+A team of three developers: [anyl-mely](https://github.com/anyl-mely) (Leader / Platform), [khongloan9811-arch](https://github.com/khongloan9811-arch) (AI & Knowledge), and [Quanndhe186402](https://github.com/Quanndhe186402) (Learning Intelligence). See the [Project Roadmap](docs/project-management/PROJECT_ROADMAP.md) for issue ownership and [Kickoff Issue #2](https://github.com/anyl-mely/brainspace/issues/2) for recorded team decisions. Individual contributions are tracked through issues, commits and independently reviewed pull requests.
 
 ## Development workflow
 

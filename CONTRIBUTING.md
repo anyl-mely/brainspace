@@ -1,6 +1,6 @@
 # Hướng dẫn đóng góp cho BrainSpace
 
-Áp dụng cho cả ba thành viên, kể cả Leader. Đọc [Functional Specification](FUNCTIONAL_SPECIFICATION.md), [Git Workflow](docs/GIT_WORKFLOW.md) và [Coding Conventions](docs/CODING_CONVENTIONS.md) trước khi làm task.
+Áp dụng cho cả ba thành viên, kể cả Leader. Đọc [Functional Specification](FUNCTIONAL_SPECIFICATION.md), [Git Workflow](docs/development/GIT_WORKFLOW.md) và [Coding Conventions](docs/development/CODING_CONVENTIONS.md) trước khi làm task.
 
 ## Quy ước ngôn ngữ tài liệu
 

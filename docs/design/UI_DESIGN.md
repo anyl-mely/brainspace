@@ -16,7 +16,7 @@ Issue #5 xác định cấu trúc thông tin, điều hướng (sitemap), bố c
 
 ## 2. Phân tích người dùng và quyền
 
-Nguồn quyền chính là [Đặc tả chức năng §2](../FUNCTIONAL_SPECIFICATION.md); UI chỉ thể hiện đúng quyền, không phải lớp bảo mật thay cho Backend (BE). Guest là trạng thái chưa đăng nhập, không phải role lưu trong DB. `LEARNER` trong tài liệu là cách gọi nhóm gồm `STUDENT` và `INSTRUCTOR`, không thêm enum vào hệ thống. `AUTHED` gồm ba role đã đăng nhập; `ALL` là mọi actor. Người mới luôn được server gán `STUDENT`.
+Nguồn quyền chính là [Đặc tả chức năng §2](../../FUNCTIONAL_SPECIFICATION.md); UI chỉ thể hiện đúng quyền, không phải lớp bảo mật thay cho Backend (BE). Guest là trạng thái chưa đăng nhập, không phải role lưu trong DB. `LEARNER` trong tài liệu là cách gọi nhóm gồm `STUDENT` và `INSTRUCTOR`, không thêm enum vào hệ thống. `AUTHED` gồm ba role đã đăng nhập; `ALL` là mọi actor. Người mới luôn được server gán `STUDENT`.
 
 | Nghiệp vụ | Guest | STUDENT | INSTRUCTOR | ADMIN |
 | --- | --- | --- | --- | --- |
@@ -102,7 +102,7 @@ flowchart TD
 ```
 
 - Guest truy cập protected route → `/login`, lưu đường dẫn nội bộ hợp lệ (không nhận URL bên ngoài); sau login kiểm tra lại quyền route, nếu không phù hợp chuyển home theo role. User đã đăng nhập mở `/login` hoặc `/register` → home đúng role.
-- FE sử dụng auth trạng thái `checking/authenticated/unauthenticated` (tên đề xuất, không phải enum API). Không hiển thị màn hình protected thoáng qua khi chưa kiểm tra xong. Khi refresh cookie không còn hợp lệ, logout/xóa dữ liệu cache cá nhân và thông báo đăng nhập lại; refresh có giới hạn, tránh vòng lặp. Cách lưu session/refresh/access token triển khai theo [Implementation Guide §5](../IMPLEMENTATION_GUIDE.md), chốt tại #4/#10.
+- FE sử dụng auth trạng thái `checking/authenticated/unauthenticated` (tên đề xuất, không phải enum API). Không hiển thị màn hình protected thoáng qua khi chưa kiểm tra xong. Khi refresh cookie không còn hợp lệ, logout/xóa dữ liệu cache cá nhân và thông báo đăng nhập lại; refresh có giới hạn, tránh vòng lặp. Cách lưu session/refresh/access token triển khai theo [Implementation Guide §5](../../IMPLEMENTATION_GUIDE.md), chốt tại #4/#10.
 - 401: chưa xác thực/hết phiên; 403: sai role hoặc hành động bị từ chối; 404: tài nguyên không tồn tại hoặc caller không có quyền nhìn thấy tài nguyên riêng tư. Không tiết lộ rằng dữ liệu của user khác tồn tại. Nút bị ẩn/disabled không thể thay cho BE authorization.
 - Khi đổi tài khoản, logout hoặc bị khóa, xóa/invalidate query cache chứa dữ liệu riêng tư; các query key cần gắn phạm vi identity. Link trực tiếp/reload route lồng nhau phải được kiểm tra ở #12 và M5.
 
@@ -385,7 +385,7 @@ API tham chiếu theo [API Specification](API_SPECIFICATION.md), base `/api/v1`;
 | UI-R05 | Hợp đồng FE và API dự thảo không bị nhầm | Dev B review §8, Dev C review data/owner; ghi câu hỏi #3/#4 | Chờ nhóm review |
 | T23 | Responsive, keyboard, validation và lỗi mạng trên ứng dụng | Chạy ứng dụng thực tế, ghi môi trường/commit, expected/actual | NOT RUN — chưa có UI chạy được |
 
-Đề xuất Dev B review Library/AI/API; Dev C review Learning Path, Quiz, Flashcards, Analytics, course enrollment và owner/data; Dev A tổng hợp role guard, UX, navigation và phản hồi. Nếu chưa thể review độc lập, ghi rõ pending, không đánh dấu AC3 chỉ vì một tài khoản khác approve PR. Dùng [GIT_WORKFLOW.md](GIT_WORKFLOW.md) và [CONTRIBUTING.md](../CONTRIBUTING.md).
+Đề xuất Dev B review Library/AI/API; Dev C review Learning Path, Quiz, Flashcards, Analytics, course enrollment và owner/data; Dev A tổng hợp role guard, UX, navigation và phản hồi. Nếu chưa thể review độc lập, ghi rõ pending, không đánh dấu AC3 chỉ vì một tài khoản khác approve PR. Dùng [GIT_WORKFLOW.md](../development/GIT_WORKFLOW.md) và [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ### 9.2. Acceptance Criteria và DoD
 
@@ -415,11 +415,11 @@ T23 runtime: NOT RUN (chưa có Frontend hoạt động).
 ## 10. Tài liệu nguồn và duy trì
 
 - [Issue #5](https://github.com/anyl-mely/brainspace/issues/5) — phạm vi, AC, DoD, mã NFR-01/T23.
-- [Functional Specification](../FUNCTIONAL_SPECIFICATION.md) — mục tiêu, actor/role, AUTH/PATH/COURSE/LIB/AI/QUIZ/FLASH/ANA và BR-01–BR-13.
-- [Implementation Guide](../IMPLEMENTATION_GUIDE.md) — kiến trúc, stack, bảo mật, môi trường, layout/feature structure.
+- [Functional Specification](../../FUNCTIONAL_SPECIFICATION.md) — mục tiêu, actor/role, AUTH/PATH/COURSE/LIB/AI/QUIZ/FLASH/ANA và BR-01–BR-13.
+- [Implementation Guide](../../IMPLEMENTATION_GUIDE.md) — kiến trúc, stack, bảo mật, môi trường, layout/feature structure.
 - [API Specification](API_SPECIFICATION.md) và [Database Design](DATABASE_DESIGN.md) — contract dự thảo, chốt ở #3/#4.
-- [Testing Guide](TESTING_GUIDE.md) — T23 và ma trận kiểm thử runtime.
-- [Dependency Analysis](DEPENDENCY_ANALYSIS.md), [Project Roadmap](PROJECT_ROADMAP.md) — đầu vào và thứ tự bàn giao.
+- [Testing Guide](../development/TESTING_GUIDE.md) — T23 và ma trận kiểm thử runtime.
+- [Dependency Analysis](../project-management/DEPENDENCY_ANALYSIS.md), [Project Roadmap](../project-management/PROJECT_ROADMAP.md) — đầu vào và thứ tự bàn giao.
 - [Kickoff Issue #2](https://github.com/anyl-mely/brainspace/issues/2) — dependency đã đóng ở thời điểm đối chiếu; không suy ra các đầu ra thiết kế #5 đã nghiệm thu.
 
 Khi có thay đổi route, nghiệp vụ hoặc contract: thống nhất với owner, cập nhật tài liệu/ảnh và PR liên quan; không âm thầm sửa phạm vi MVP, đổi role/enum hoặc đánh dấu test đã chạy. README là tiếng Anh; tài liệu làm việc và review dùng tiếng Việt theo quy ước hiện tại.

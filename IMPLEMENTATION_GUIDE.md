@@ -31,7 +31,7 @@ Chốt Node/package manager/version ở Sprint 0; commit lockfiles, khai báo en
 
 ## 2. Foundation – triển khai theo thứ tự
 
-1. Chọn và thực hiện các Issue M1 đã có trong [Project Roadmap](docs/PROJECT_ROADMAP.md), tạo branch từ main, thống nhất API contract và ERD; kiểm tra Git identity và quyền của cả hai collaborator.
+1. Chọn và thực hiện các Issue M1 đã có trong [Project Roadmap](docs/project-management/PROJECT_ROADMAP.md), tạo branch từ main, thống nhất API contract và ERD; kiểm tra Git identity và quyền của cả hai collaborator.
 2. Cài Git, Node LTS/npm, VS Code; kiểm tra `git --version`, `node --version`, `npm --version`. Chọn version tương thích Vite và Prisma rồi pin. Cài PostgreSQL + pgvector hoặc tạo DB development riêng trên cloud. Không dùng DB production khi dev.
 3. Scaffold React TS bằng Vite (ví dụ `npm create vite@latest frontend -- --template react-ts` từ root sau khi tạm di chuyển `frontend/.env.example` ra khỏi thư mục; restore file sau scaffold). Đọc prompt trước khi cho phép ghi đè. Cài dependencies, cấu hình router, lint/format, layout và route guards. Commit package.json và lockfile. Thêm script lint, typecheck, test, build.
 4. Trong `backend/` chạy `npm init -y`, cài Express, TypeScript, validation, ORM, middleware theo version đã chọn. Tạo entry `src/app.ts` (export app, không listen) và `src/server.ts` (listen), config env validate lúc startup, health endpoint, error middleware. Thêm script dev/build/start/lint/typecheck/test. Pin lockfile.
@@ -137,13 +137,13 @@ flowchart LR
 
 ## 9. Kiểm thử và triển khai môi trường
 
-Xem [Testing Guide](docs/TESTING_GUIDE.md). Trước khi deploy: build FE/BE, test API auth/owner, kiểm tra migration trên staging, seed demo dữ liệu hợp lệ, giới hạn AI và storage. Cấu hình env riêng trên host, HTTPS, CORS đúng origin, health checks, SPA fallback cho React Router, DB connection pool, backup/restore. Không public bucket. Không cho demo admin quyền quản trị production; dùng tài khoản demo giới hạn hoặc demo role qua môi trường test riêng.
+Xem [Testing Guide](docs/development/TESTING_GUIDE.md). Trước khi deploy: build FE/BE, test API auth/owner, kiểm tra migration trên staging, seed demo dữ liệu hợp lệ, giới hạn AI và storage. Cấu hình env riêng trên host, HTTPS, CORS đúng origin, health checks, SPA fallback cho React Router, DB connection pool, backup/restore. Không public bucket. Không cho demo admin quyền quản trị production; dùng tài khoản demo giới hạn hoặc demo role qua môi trường test riêng.
 
 Deployment dự kiến FE Vercel + BE Render + DB/storage cloud; kiểm tra runtime, plan/cold start, storage persistence, database region và quota trước quyết định. Chỉ chạy migration production khi đã review, backup và có kế hoạch rollback. Không chạy seed phá dữ liệu. Sau deploy kiểm tra register/login/logout, library upload, AI tutor, quiz, analytics, mobile, direct route reload. Thêm live URL và hướng dẫn đã kiểm chứng vào README.
 
 ## 10. Tài liệu và bàn giao
 
-Mỗi PR sửa nghiệp vụ/API/schema phải cập nhật tài liệu liên quan. [API](docs/API_SPECIFICATION.md) và [DB](docs/DATABASE_DESIGN.md) là draft contract, chuyển thành OpenAPI/schema/migrations thực khi code. [Roadmap](docs/PROJECT_ROADMAP.md) quản lý milestone, GitHub Issues là nguồn trạng thái task. Starter kit chưa có workflow CI hoạt động vì chưa có package scripts. Tạo CI sau khi scaffold #6/#7 và các script đã sẵn sàng; hoàn thành ở #11 trong M1. Không phát hành tag v1.0.0 cho tài liệu khởi tạo. Khi hoàn thành, bàn giao README chạy được, spec/guide, schema/ERD, env templates, source/commits, demo public, slide 3–5 trang và mỗi thành viên trình bày phần mình làm.
+Mỗi PR sửa nghiệp vụ/API/schema phải cập nhật tài liệu liên quan. [API](docs/design/API_SPECIFICATION.md) và [DB](docs/design/DATABASE_DESIGN.md) là draft contract, chuyển thành OpenAPI/schema/migrations thực khi code. [Roadmap](docs/project-management/PROJECT_ROADMAP.md) quản lý milestone, GitHub Issues là nguồn trạng thái task. Starter kit chưa có workflow CI hoạt động vì chưa có package scripts. Tạo CI sau khi scaffold #6/#7 và các script đã sẵn sàng; hoàn thành ở #11 trong M1. Không phát hành tag v1.0.0 cho tài liệu khởi tạo. Khi hoàn thành, bàn giao README chạy được, spec/guide, schema/ERD, env templates, source/commits, demo public, slide 3–5 trang và mỗi thành viên trình bày phần mình làm.
 
 ## Tài liệu tham khảo khi triển khai
 

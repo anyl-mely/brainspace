@@ -177,4 +177,4 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 
 ## 7. Nghiệm thu phát hành và đối chiếu yêu cầu
 
-Xem [Testing Guide](docs/TESTING_GUIDE.md) và [Kickoff checklist](docs/KICKOFF_CHECKLIST.md). Bản 1.0 chỉ được gọi là hoàn thành khi Auth, CRUD chính, list/detail, search/filter, validation, phân quyền và FE–BE–DB end-to-end chạy được; AI thực sự hoạt động; website public truy cập được; đủ tài liệu và demo. Các phần mở rộng không được làm chậm P0. Cả nhóm xác nhận các giới hạn và ưu tiên ở kickoff; nếu deadline ngắn, ghi thay đổi scope tại đây.
+Xem [Testing Guide](docs/development/TESTING_GUIDE.md) và [Kickoff checklist](docs/project-management/KICKOFF_CHECKLIST.md). Bản 1.0 chỉ được gọi là hoàn thành khi Auth, CRUD chính, list/detail, search/filter, validation, phân quyền và FE–BE–DB end-to-end chạy được; AI thực sự hoạt động; website public truy cập được; đủ tài liệu và demo. Các phần mở rộng không được làm chậm P0. Cả nhóm xác nhận các giới hạn và ưu tiên ở kickoff; nếu deadline ngắn, ghi thay đổi scope tại đây.

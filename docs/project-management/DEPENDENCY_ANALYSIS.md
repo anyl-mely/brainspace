@@ -7,7 +7,7 @@
 | Phiên bản tài liệu | 1.0 · đối chiếu nguồn ngày **28/11/2026** (UTC+7) |
 | Phạm vi | 43 Issue P0: **#2–#44**, thuộc 6 Milestone |
 | Kế hoạch gốc | 25/11–16/12/2026; mục tiêu sẵn sàng bàn giao 15/12 |
-| Vị trí trong repository | `docs/DEPENDENCY_ANALYSIS.md` |
+| Vị trí trong repository | `docs/project-management/DEPENDENCY_ANALYSIS.md` |
 | Theo dõi kế hoạch | [Project Roadmap](PROJECT_ROADMAP.md) · [Development Board](https://github.com/users/anyl-mely/projects/1) |
 | Kiểm tra tiến độ | Mở Issue liên quan và Project để xem trạng thái, người phụ trách và ngày mới nhất |
 
@@ -461,7 +461,7 @@ Bảng chọn các đầu vào tiêu biểu, không phải thứ tự làm việ
 | Contract đã review; triển khai thật còn thiếu | Làm phần UI/service/unit test bằng mock phù hợp; ghi phần đã mở khóa và phần vẫn chờ |
 | Có PR/commit dùng được cho phạm vi cần thiết | Nhận bàn giao, tích hợp phần đó; PR nhỏ vẫn tuân thủ review/CI và giữ main chạy được |
 | Chức năng thật đã đáp ứng đầu vào | Chạy integration test, negative test và ghi evidence cho AC liên quan |
-| Toàn bộ AC/DoD đạt | Nghiệm thu và cập nhật trạng thái Issue/Project theo [Git Workflow](GIT_WORKFLOW.md) |
+| Toàn bộ AC/DoD đạt | Nghiệm thu và cập nhật trạng thái Issue/Project theo [Git Workflow](../development/GIT_WORKFLOW.md) |
 
 **Một Issue đang mở vẫn có thể có contract hoặc phần triển khai đã bàn giao.** Khi bắt đầu việc dựa trên phần đó, phải nêu rõ phạm vi và commit/version đang dùng để người review biết phần nào đã được kiểm chứng.
 
@@ -484,7 +484,7 @@ Ví dụ: A làm #34 đã có progress contract và Quiz result, còn chờ due 
 
 ### 5.3. Checklist trước khi nhận và bàn giao việc
 
-Theo [Git Workflow](GIT_WORKFLOW.md), PR vào `main` cần **ít nhất một approval độc lập**, kiểm thử phù hợp và merge commit. Người viết thay đổi không tự thay thế reviewer độc lập; khi pair programming, nhóm bố trí người review độc lập với phần cùng thực hiện.
+Theo [Git Workflow](../development/GIT_WORKFLOW.md), PR vào `main` cần **ít nhất một approval độc lập**, kiểm thử phù hợp và merge commit. Người viết thay đổi không tự thay thế reviewer độc lập; khi pair programming, nhóm bố trí người review độc lập với phần cùng thực hiện.
 
 - [ ] Đã đọc Issue, owner, AC, dependency và đầu ra cần sử dụng.
 - [ ] Đã phân biệt phần chuẩn bị, phần triển khai theo mock và phần tích hợp thật.
@@ -513,10 +513,10 @@ Theo [Git Workflow](GIT_WORKFLOW.md), PR vào `main` cần **ít nhất một ap
 - [43 Issue của BrainSpace](https://github.com/anyl-mely/brainspace/issues): nội dung Dependencies, AC/DoD, owner và bằng chứng làm việc; liên kết cụ thể #2–#44 nằm trong các bảng.
 - [Project Roadmap](PROJECT_ROADMAP.md): lịch baseline, phân công, effort và release gate.
 - [Kickoff Checklist](KICKOFF_CHECKLIST.md): các quyết định cả nhóm cần xác nhận.
-- [Functional Specification](../FUNCTIONAL_SPECIFICATION.md): phạm vi sản phẩm và quy tắc nghiệp vụ.
-- [Implementation Guide](../IMPLEMENTATION_GUIDE.md): kiến trúc và hướng triển khai.
-- [API Specification](API_SPECIFICATION.md) · [Database Design](DATABASE_DESIGN.md): contract giao tiếp và dữ liệu.
-- [Testing Guide](TESTING_GUIDE.md) · [Git Workflow](GIT_WORKFLOW.md): kiểm thử, PR/review và điều kiện hoàn thành.
+- [Functional Specification](../../FUNCTIONAL_SPECIFICATION.md): phạm vi sản phẩm và quy tắc nghiệp vụ.
+- [Implementation Guide](../../IMPLEMENTATION_GUIDE.md): kiến trúc và hướng triển khai.
+- [API Specification](../design/API_SPECIFICATION.md) · [Database Design](../design/DATABASE_DESIGN.md): contract giao tiếp và dữ liệu.
+- [Testing Guide](../development/TESTING_GUIDE.md) · [Git Workflow](../development/GIT_WORKFLOW.md): kiểm thử, PR/review và điều kiện hoàn thành.
 - [Roadmap tại commit nền 9dc6315](https://github.com/anyl-mely/brainspace/blob/9dc63155bd005ba698cb91609e7a3bd6f03af9fc/docs/PROJECT_ROADMAP.md): mốc đối chiếu cố định của phiên bản tài liệu này.
 
 **Cơ sở biên soạn:** chuyển phần phân tích từ tài liệu nhóm `BrainSpace_Huong_dan_Dependencies_va_Phat_trien_song_song.docx` đã được leader duyệt; đối chiếu lại toàn bộ 43 Issue và roadmap ngày 28/11/2026. Dependencies, owner và effort trong các bảng lấy từ nguồn dự án. Các mục “Ưu tiên bàn giao”, cách chia phần việc và xử lý chờ là đề xuất điều phối dựa trên những quan hệ đó, để nhóm review khi đưa tài liệu vào repository.
