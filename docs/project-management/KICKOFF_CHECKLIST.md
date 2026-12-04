@@ -20,7 +20,7 @@
 
 > **Đối chiếu ngày 28/11/2026:** [Issue #2](https://github.com/anyl-mely/brainspace/issues/2) đã được đánh dấu 3/3 Acceptance Criteria (AC); các mục Definition of Done (DoD) còn chưa đánh dấu và Issue vẫn mở. Các ô dưới đây được giữ nguyên để nhóm đối chiếu bằng chứng và cập nhật checklist; việc dịch tài liệu không tự xác nhận hoàn tất các bước này.
 
-- [ ] Cả ba thành viên review và xác nhận bảy module P0, quyền của các actor/ownership, phần ngoài phạm vi và quy tắc nghiệp vụ trong [Đặc tả chức năng](../FUNCTIONAL_SPECIFICATION.md).
+- [ ] Cả ba thành viên review và xác nhận bảy module P0, quyền của các actor/ownership, phần ngoài phạm vi và quy tắc nghiệp vụ trong [Đặc tả chức năng](../../FUNCTIONAL_SPECIFICATION.md).
 - [ ] Xác nhận lịch, thời gian có thể làm việc, người phụ trách và phân bổ hỗ trợ: A @anyl-mely, B @khongloan9811-arch, C @Quanndhe186402. Review estimate 184h và rủi ro thời hạn.
 - [ ] Đối chiếu [PR #45 cập nhật roadmap đã merge](https://github.com/anyl-mely/brainspace/pull/45), ghi nhận đồng thuận của nhóm và bằng chứng vào [#2](https://github.com/anyl-mely/brainspace/issues/2). Chỉ đóng #2 khi toàn bộ AC và DoD đạt yêu cầu.
 - [ ] Đối chiếu tiến độ M1 thực tế tại buổi khởi động (hạn theo kế hoạch gốc: 27/11); ghi blocker, phần việc còn lại và các ngày được điều chỉnh nếu có; không tự ý thay đổi phạm vi.
