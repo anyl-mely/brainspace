@@ -1,0 +1,519 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  STUDENT
+  INSTRUCTOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  LOCKED
+}
+
+enum LearningLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum LearningItemStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum CourseStatus {
+  DRAFT
+  PENDING
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+}
+
+enum DocumentStatus {
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+  DELETING
+}
+
+enum QuizAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
+enum FlashcardRating {
+  AGAIN
+  HARD
+  GOOD
+  EASY
+}
+
+enum MessageSender {
+  USER
+  ASSISTANT
+}
+
+enum AiUsageStatus {
+  PENDING
+  SUCCESS
+  FAILED
+}
+
+model User {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  email            String            @unique @db.VarChar(254)
+  passwordHash     String            @map("password_hash")
+  displayName      String            @map("display_name") @db.VarChar(100)
+  avatarUrl        String?           @map("avatar_url")
+  bio              String?
+  preferences      Json              @default("{}")
+  role             UserRole          @default(STUDENT)
+  status           UserStatus        @default(ACTIVE)
+  sessions         Session[]
+  topics           Topic[]
+  learningPaths    LearningPath[]
+  courses          Course[]
+  enrollments      Enrollment[]
+  documents        Document[]
+  notes            Note[]
+  tags             Tag[]
+  conversations    Conversation[]
+  aiUsageLogs      AiUsageLog[]
+  quizzes          Quiz[]
+  quizAttempts     QuizAttempt[]
+  flashcardDecks   FlashcardDeck[]
+  learningSessions LearningSession[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model Session {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  userId      String    @map("user_id") @db.Uuid
+  refreshHash String    @unique @map("refresh_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("sessions")
+}
+
+model Topic {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId        String             @map("owner_id") @db.Uuid
+  normalizedName String             @map("normalized_name")
+  label          String
+  owner          User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  items          LearningPathItem[]
+  questions      Question[]
+  flashcards     Flashcard[]
+
+  @@unique([ownerId, normalizedName])
+  @@map("topics")
+}
+
+model LearningPath {
+  id            String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId       String             @map("owner_id") @db.Uuid
+  title         String             @db.VarChar(150)
+  goal          String
+  level         LearningLevel
+  targetDays    Int                @map("target_days")
+  minutesPerDay Int                @map("minutes_per_day")
+  owner         User               @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  items         LearningPathItem[]
+
+  @@index([ownerId, createdAt, id])
+  @@map("learning_paths")
+}
+
+model LearningPathItem {
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  pathId           String             @map("path_id") @db.Uuid
+  topicId          String             @map("topic_id") @db.Uuid
+  title            String             @db.VarChar(150)
+  description      String             @default("")
+  estimatedMinutes Int                @default(0) @map("estimated_minutes")
+  sortOrder        Int                @map("sort_order")
+  status           LearningItemStatus @default(NOT_STARTED)
+  path             LearningPath       @relation(fields: [pathId], references: [id], onDelete: Cascade)
+  topic            Topic              @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@unique([pathId, sortOrder])
+  @@index([topicId])
+  @@map("learning_path_items")
+}
+
+model Course {
+  id               String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  instructorId     String        @map("instructor_id") @db.Uuid
+  title            String        @db.VarChar(150)
+  description      String        @default("")
+  level            LearningLevel
+  category         String
+  status           CourseStatus  @default(DRAFT)
+  moderationReason String?       @map("moderation_reason")
+  instructor       User          @relation(fields: [instructorId], references: [id], onDelete: Restrict)
+  chapters         Chapter[]
+  enrollments      Enrollment[]
+
+  @@index([instructorId, status, createdAt])
+  @@index([status, title])
+  @@map("courses")
+}
+
+model Chapter {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  courseId  String   @map("course_id") @db.Uuid
+  title     String   @db.VarChar(150)
+  sortOrder Int      @map("sort_order")
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  lessons   Lesson[]
+
+  @@unique([courseId, sortOrder])
+  @@map("chapters")
+}
+
+model Lesson {
+  id            String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  chapterId     String           @map("chapter_id") @db.Uuid
+  title         String           @db.VarChar(150)
+  markdown      String           @default("")
+  videoUrl      String?          @map("video_url")
+  attachmentKey String?          @map("attachment_key")
+  sortOrder     Int              @map("sort_order")
+  chapter       Chapter          @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  progress      LessonProgress[]
+
+  @@unique([chapterId, sortOrder])
+  @@map("lessons")
+}
+
+model Enrollment {
+  id         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  userId     String           @map("user_id") @db.Uuid
+  courseId   String           @map("course_id") @db.Uuid
+  enrolledAt DateTime         @default(now()) @map("enrolled_at") @db.Timestamptz(3)
+  user       User             @relation(fields: [userId], references: [id], onDelete: Restrict)
+  course     Course           @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  progress   LessonProgress[]
+
+  @@unique([userId, courseId])
+  @@index([courseId])
+  @@map("enrollments")
+}
+
+model LessonProgress {
+  id           String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  enrollmentId String     @map("enrollment_id") @db.Uuid
+  lessonId     String     @map("lesson_id") @db.Uuid
+  completedAt  DateTime   @default(now()) @map("completed_at") @db.Timestamptz(3)
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  lesson       Lesson     @relation(fields: [lessonId], references: [id], onDelete: Restrict)
+
+  @@unique([enrollmentId, lessonId])
+  @@index([lessonId])
+  @@map("lesson_progress")
+}
+
+model Document {
+  id             String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId        String          @map("owner_id") @db.Uuid
+  objectKey      String          @unique @map("object_key")
+  title          String          @db.VarChar(150)
+  originalName   String          @map("original_name")
+  mimeType       String          @map("mime_type")
+  sizeBytes      Int             @map("size_bytes")
+  status         DocumentStatus  @default(UPLOADED)
+  failureReason  String?         @map("failure_reason")
+  extractedText  String?         @map("extracted_text")
+  owner          User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  chunks         DocumentChunk[]
+  notes          Note[]
+  tags           DocumentTag[]
+  conversations  Conversation[]
+  quizzes        Quiz[]
+  flashcardDecks FlashcardDeck[]
+
+  @@index([ownerId, status, createdAt])
+  @@index([ownerId, createdAt, id])
+  @@map("documents")
+}
+
+model DocumentChunk {
+  id                     String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt              DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt              DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  documentId             String                      @map("document_id") @db.Uuid
+  chunkIndex             Int                         @map("chunk_index")
+  segmentIndex           Int                         @map("segment_index")
+  content                String
+  pageStart              Int?                        @map("page_start")
+  pageEnd                Int?                        @map("page_end")
+  startOffset            Int                         @map("start_offset")
+  endOffset              Int                         @map("end_offset")
+  embedding              Unsupported("vector(768)")?
+  embeddingModel         String?                     @map("embedding_model")
+  embeddingFormatVersion String?                     @map("embedding_format_version")
+  document               Document                    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+
+  @@unique([documentId, chunkIndex])
+  @@map("document_chunks")
+}
+
+model Note {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId    String    @map("owner_id") @db.Uuid
+  documentId String?   @map("document_id") @db.Uuid
+  title      String    @db.VarChar(150)
+  markdown   String
+  owner      User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, updatedAt, id])
+  @@index([documentId])
+  @@map("notes")
+}
+
+model Tag {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId        String        @map("owner_id") @db.Uuid
+  name           String
+  normalizedName String        @map("normalized_name")
+  owner          User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  documents      DocumentTag[]
+
+  @@unique([ownerId, normalizedName])
+  @@map("tags")
+}
+
+model DocumentTag {
+  documentId String   @map("document_id") @db.Uuid
+  tagId      String   @map("tag_id") @db.Uuid
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  tag        Tag      @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([documentId, tagId])
+  @@index([tagId])
+  @@map("document_tags")
+}
+
+model Conversation {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId    String    @map("owner_id") @db.Uuid
+  documentId String?   @map("document_id") @db.Uuid
+  title      String    @db.VarChar(150)
+  owner      User      @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  document   Document? @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  messages   Message[]
+
+  @@index([ownerId, updatedAt, id])
+  @@index([documentId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  conversationId String        @map("conversation_id") @db.Uuid
+  sender         MessageSender
+  body           String
+  citationsJson  Json?         @map("citations_json")
+  conversation   Conversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt, id])
+  @@map("messages")
+}
+
+model AiUsageLog {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  userId     String        @map("user_id") @db.Uuid
+  operation  String
+  status     AiUsageStatus @default(PENDING)
+  tokenCount Int?          @map("token_count")
+  requestKey String?       @map("request_key")
+  user       User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, operation, requestKey])
+  @@index([userId, operation, createdAt])
+  @@map("ai_usage_logs")
+}
+
+model Quiz {
+  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId    String        @map("owner_id") @db.Uuid
+  documentId String?       @map("document_id") @db.Uuid
+  title      String        @db.VarChar(150)
+  difficulty LearningLevel
+  owner      User          @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  document   Document?     @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  questions  Question[]
+  attempts   QuizAttempt[]
+
+  @@index([ownerId, createdAt, id])
+  @@index([documentId])
+  @@map("quizzes")
+}
+
+model Question {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  quizId       String   @map("quiz_id") @db.Uuid
+  topicId      String   @map("topic_id") @db.Uuid
+  prompt       String
+  optionsJson  Json     @map("options_json")
+  correctIndex Int      @map("correct_index")
+  explanation  String
+  sortOrder    Int      @map("sort_order")
+  quiz         Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  topic        Topic    @relation(fields: [topicId], references: [id], onDelete: Restrict)
+
+  @@unique([quizId, sortOrder])
+  @@index([topicId])
+  @@map("questions")
+}
+
+model QuizAttempt {
+  id           String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt    DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  userId       String            @map("user_id") @db.Uuid
+  quizId       String?           @map("quiz_id") @db.Uuid
+  snapshotJson Json              @map("snapshot_json")
+  status       QuizAttemptStatus @default(IN_PROGRESS)
+  score        Float?
+  submittedAt  DateTime?         @map("submitted_at") @db.Timestamptz(3)
+  user         User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  quiz         Quiz?             @relation(fields: [quizId], references: [id], onDelete: SetNull)
+  answers      QuizAnswer[]
+
+  @@index([userId, submittedAt])
+  @@index([quizId])
+  @@map("quiz_attempts")
+}
+
+model QuizAnswer {
+  id                  String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  attemptId           String      @map("attempt_id") @db.Uuid
+  snapshotQuestionKey String      @map("snapshot_question_key")
+  selectedIndex       Int?        @map("selected_index")
+  isCorrect           Boolean     @map("is_correct")
+  attempt             QuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, snapshotQuestionKey])
+  @@map("quiz_answers")
+}
+
+model FlashcardDeck {
+  id         String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+  ownerId    String      @map("owner_id") @db.Uuid
+  documentId String?     @map("document_id") @db.Uuid
+  title      String      @db.VarChar(150)
+  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  document   Document?   @relation(fields: [documentId], references: [id], onDelete: SetNull)
+  cards      Flashcard[]
+
+  @@index([ownerId, createdAt, id])
+  @@index([documentId])
+  @@map("flashcard_decks")
+}
+
+model Flashcard {
+  id        String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deckId    String            @map("deck_id") @db.Uuid
+  topicId   String            @map("topic_id") @db.Uuid
+  front     String
+  back      String
+  dueAt     DateTime          @default(now()) @map("due_at") @db.Timestamptz(3)
+  deck      FlashcardDeck     @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  topic     Topic             @relation(fields: [topicId], references: [id], onDelete: Restrict)
+  reviews   FlashcardReview[]
+
+  @@index([deckId, dueAt])
+  @@index([topicId])
+  @@map("flashcards")
+}
+
+model FlashcardReview {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  flashcardId String          @map("flashcard_id") @db.Uuid
+  rating      FlashcardRating
+  reviewedAt  DateTime        @default(now()) @map("reviewed_at") @db.Timestamptz(3)
+  nextDueAt   DateTime        @map("next_due_at") @db.Timestamptz(3)
+  requestKey  String          @map("request_key")
+  flashcard   Flashcard       @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+
+  @@unique([flashcardId, requestKey])
+  @@index([reviewedAt])
+  @@map("flashcard_reviews")
+}
+
+model LearningSession {
+  id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  userId        String    @map("user_id") @db.Uuid
+  startAt       DateTime  @map("start_at") @db.Timestamptz(3)
+  endAt         DateTime? @map("end_at") @db.Timestamptz(3)
+  activeSeconds Int       @default(0) @map("active_seconds")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, startAt])
+  @@map("learning_sessions")
+}

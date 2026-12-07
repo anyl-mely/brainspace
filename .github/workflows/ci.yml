@@ -1,0 +1,121 @@
+name: BrainSpace CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global npm@11.21.3
+      - run: npm ci
+      - run: npm run check
+        env:
+          VITE_API_BASE_URL: http://localhost:3000/api/v1
+
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global npm@11.21.3
+      - run: npm ci
+      - run: npm run check
+      - name: Isolated test database - migrate, seed and verify
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export COMPOSE_PROJECT_NAME=brainspace-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}
+          test ! -e .env.db
+          test ! -e .env.test-db
+          DEV_MIGRATOR_PASSWORD=$(openssl rand -hex 24)
+          DEV_APP_PASSWORD=$(openssl rand -hex 24)
+          TEST_MIGRATOR_PASSWORD=$(openssl rand -hex 24)
+          TEST_APP_PASSWORD=$(openssl rand -hex 24)
+          JWT_SECRET=$(openssl rand -hex 32)
+          DEMO_PASSWORD=$(openssl rand -hex 10)
+          for value in "$DEV_MIGRATOR_PASSWORD" "$DEV_APP_PASSWORD" "$TEST_MIGRATOR_PASSWORD" "$TEST_APP_PASSWORD" "$JWT_SECRET" "$DEMO_PASSWORD"; do
+            echo "::add-mask::$value"
+          done
+          cat > .env.db <<EOF
+          DEV_MIGRATOR_PASSWORD=$DEV_MIGRATOR_PASSWORD
+          DEV_APP_PASSWORD=$DEV_APP_PASSWORD
+          TEST_MIGRATOR_PASSWORD=$TEST_MIGRATOR_PASSWORD
+          TEST_APP_PASSWORD=$TEST_APP_PASSWORD
+          EOF
+          cleanup() {
+            docker compose --env-file .env.db down --volumes --remove-orphans || true
+            rm -f .env.db .env.test-db
+          }
+          trap cleanup EXIT
+          cat > .env.test-db <<EOF
+          NODE_ENV=test
+          DATABASE_URL=postgresql://brainspace_app:$TEST_APP_PASSWORD@127.0.0.1:5434/brainspace_test
+          MIGRATION_DATABASE_URL=postgresql://brainspace_migrator:$TEST_MIGRATOR_PASSWORD@127.0.0.1:5434/brainspace_test
+          JWT_SECRET=$JWT_SECRET
+          DEMO_PASSWORD=$DEMO_PASSWORD
+          ALLOW_DEMO_SEED=1
+          EOF
+          docker compose --env-file .env.db up -d --wait --wait-timeout 120 postgres-test
+          set -a
+          source .env.test-db
+          set +a
+          npm run db:deploy
+          npm run db:grant-local
+          npm run db:seed
+          npm run db:verify
+
+  rag-spike:
+    name: rag-spike
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: spikes/rag-provider
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm install --global npm@11.21.3
+      - run: npm ci
+      - run: npm run check
+      - run: npm run extract
+      - run: npm run chunk

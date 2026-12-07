@@ -1,4 +1,4 @@
-# Đặc tả REST API — Hợp đồng thiết kế dự thảo
+# Đặc tả REST API — BrainSpace 1.0
 
 Đường dẫn cơ sở: `/api/v1`; dữ liệu trao đổi dùng JSON, ngoại trừ tải lên bằng multipart. Tài liệu này mô tả hợp đồng thiết kế API; chưa phải API đang chạy hoặc file OpenAPI. Cần xác nhận schema của request/response trước khi triển khai, sau đó mô tả hành vi thực tế bằng Swagger/OpenAPI.
 
@@ -106,9 +106,15 @@ Người học (Learner) gồm Student hoặc Instructor. Route guard ở Fronte
 
 Trả tiêu đề bản nháp và danh sách mục theo thứ tự, gồm nhãn topic, tiêu đề, mô tả và số phút ước tính. Khi xác nhận, gửi các trường/mục đã được kiểm tra hợp lệ tới `POST /learning-paths`; server xác định topic ID chuẩn thuộc người sở hữu và lưu trong transaction. Không chấp nhận topic ID tùy ý thuộc người khác.
 
-`POST /documents`: multipart gồm `file` (PDF/TXT), `title` và `tagIds` tùy chọn, được mã hóa theo contract sau khi chốt. **Ví dụ phản hồi hiện tại là dự thảo:** trả id, status (PROCESSING hoặc READY) và metadata. Gọi GET chi tiết định kỳ trong lúc xử lý; khi lỗi, trả trạng thái FAILED và lý do. Không để lộ khóa của object riêng tư hoặc URL công khai vĩnh viễn.
+`POST /documents`: multipart gồm `file`, `title`
+và `tagIds` tùy chọn (chuỗi JSON chứa mảng UUID).
+Trả HTTP 201 sau khi lưu private object và metadata UPLOADED.
+Quy trình xử lý tiếp theo chuyển PROCESSING rồi READY hoặc FAILED.
+READY chỉ có sau khi lưu embeddings thành công.
+M2 triển khai upload và quản lý metadata; AI processing ở M3.
 
-> **Điểm cần chốt tại [#4](https://github.com/anyl-mely/brainspace/issues/4):** đối chiếu trạng thái phản hồi ban đầu của API upload với metadata UPLOADED trong [#21](https://github.com/anyl-mely/brainspace/issues/21) và ví dụ PROCESSING/READY ở trên. Nhóm cần thống nhất trạng thái trả về, thời điểm bắt đầu xử lý và mã phản hồi 201/202 tương ứng. Theo [#24](https://github.com/anyl-mely/brainspace/issues/24) và [#25](https://github.com/anyl-mely/brainspace/issues/25), READY thực tế chỉ có sau khi xử lý tài liệu và lưu đầy đủ embeddings thành công. Phương án phản hồi upload vẫn đang chờ quyết định; cập nhật DTO và kiểm thử liên quan sau khi chốt.
+`POST /documents/:id/retry`: HTTP 202 khi chấp nhận xử lý lại
+document FAILED. Không tạo processing job trùng.
 
 `POST /conversations/:id/messages`: `{ "question": "What is useEffect?" }` → văn bản trả lời và mảng citations chứa `chunkId`, `documentId` hợp lệ, page (có thể null) và đoạn trích ngắn. Backend đối chiếu citation ID với các chunk đã truy xuất và được phép sử dụng. Nếu thiếu nguồn, thông báo rõ chưa đủ ngữ cảnh. Khi gặp lỗi quota, không tạo câu trả lời giả.
 
@@ -129,3 +135,186 @@ Server kiểm tra khóa câu hỏi theo snapshot, tính câu bỏ trống là sa
 ## 4. Điều kiện chốt hợp đồng API
 
 Trước khi viết code, thống nhất chính xác các trường DTO, enum, phương án auth/cookie, phân trang và lỗi, giới hạn upload, phiên bản schema, idempotency và trường hợp cho phép null. Mỗi PR thay đổi API phải cập nhật tài liệu này hoặc OpenAPI được sinh ra, đồng thời cập nhật type của Frontend và kiểm thử. Trước khi merge, kiểm thử trường hợp chưa có quyền, sai người sở hữu, payload không hợp lệ và luồng thành công.
+
+## 5. Hợp đồng triển khai M1 — Issue #4
+
+### Quy ước HTTP
+
+- API version: /api/v1.
+- Content-Type: application/json, ngoại trừ multipart upload.
+- Success: { success: true, data: ... }.
+- Error: { success: false, error: { code, message, details?, requestId } }.
+- X-Request-Id do server sinh, trả trong response header.
+- HTTP 204 không có response body.
+- Validation sử dụng Zod tại server.
+- PATCH chỉ nhận allowlist fields, từ chối trường ngoài contract.
+- ID: UUID; timestamp: ISO 8601 UTC.
+- Pagination mặc định page=1, limit=20, tối đa 100.
+- List data: { items, pagination: { page, limit, total } }.
+- Sort dùng allowlist; mặc định createdAt:desc, tie-break id.
+- Không trả stack trace, password hash, session hash,
+  storage secret hoặc API key.
+
+### Foundation health contract
+
+GET /api/v1/health — public, HTTP 200:
+
+```json
+{
+  "success": true,
+  "data": {
+    "status": "ok",
+    "service": "brainspace-api"
+  }
+}
+```
+
+Health chỉ xác nhận HTTP service hoạt động.
+Database readiness được kiểm tra riêng tại deployment smoke.
+
+### Authentication contract
+
+| Endpoint | Request | Success |
+|---|---|---|
+| POST /auth/register | email, password, displayName | 201, user |
+| POST /auth/login | email, password | 200, user + accessToken, refresh cookie |
+| POST /auth/refresh | Refresh cookie | 200, user + accessToken, rotate cookie |
+| POST /auth/logout | Phiên hiện tại | 204, revoke session + clear cookie |
+| GET /users/me | Bearer token | 200, user |
+| PATCH /users/me | displayName, avatarUrl, bio, preferences | 200, user |
+| POST /users/me/change-password | currentPassword, newPassword | 204, revoke sessions |
+
+User DTO: id, email, displayName, avatarUrl, bio,
+preferences, role, status, createdAt, updatedAt.
+
+- Registration gán STUDENT và ACTIVE ở server.
+- Access token JWT hết hạn sau 15 phút.
+- Refresh token ngẫu nhiên, lưu hash server-side.
+- Session TTL mặc định 7 ngày.
+- Protected API kiểm tra JWT, session và user status.
+- Refresh cookie HttpOnly; Secure khi production.
+- CORS allowlist origin chính xác, không wildcard credentials.
+- Login/refresh/logout có kiểm tra Origin phù hợp.
+- Kiểm chứng cookie flow trên public deployment;
+  ưu tiên same-site hoặc proxy cùng origin nếu cần.
+- Không lưu refresh token trong localStorage.
+
+### Core CRUD DTO và ownership
+
+| Resource | Create/update fields chính | Authorization |
+|---|---|---|
+| Admin user | role, status | ADMIN |
+| Learning path | title, goal, level, targetDays, minutesPerDay | Owner learner |
+| Path item | title, description, topicId hoặc topicLabel khi tạo, estimatedMinutes, status | Owner learner |
+| Course | title, description, level, category | Owner instructor |
+| Chapter | title | Owner instructor |
+| Lesson | title, markdown, videoUrl, attachmentKey được phép | Owner instructor |
+| Course moderation | status, reason | ADMIN |
+| Lesson progress | completed: boolean | Enrolled learner |
+| Document | title, tagIds; file khi upload | Owner learner |
+| Tag | name | Owner learner |
+| Note | title, markdown, documentId nullable | Owner learner |
+
+Các DTO response chứa id, trường nghiệp vụ được phép
+và timestamps. List/detail bổ sung progress, trạng thái
+và tài nguyên con tương ứng. Không trả private object key
+ra client; download qua URL ngắn hạn có kiểm tra quyền.
+
+### Bổ sung endpoint
+
+| Method | Endpoint | Scope |
+|---|---|---|
+| GET | /topics | Topic của learner hiện tại |
+| POST | /topics | Tạo hoặc trả topic chuẩn của learner |
+| PATCH | /learning-paths/:id/items/reorder | Owner |
+| PATCH | /courses/:id/chapters/reorder | Owner instructor |
+| PATCH | /chapters/:id/lessons/reorder | Owner instructor |
+
+Reorder request: { orderedIds: [...] }.
+Server kiểm tra danh sách đầy đủ, không trùng,
+chỉ chứa các bản ghi thuộc parent rồi cập nhật transaction.
+Response 200 chứa danh sách đã sắp xếp.
+
+### Validation và business rules
+
+- Email hợp lệ, unique, trim/lowercase.
+- Nếu dùng bcrypt: password tối thiểu 8 ký tự,
+  tối đa 72 byte UTF-8, không truncate.
+- displayName: 1–100 ký tự.
+- Path title: 1–150 ký tự.
+- targetDays: 1–365; minutesPerDay: 15–480.
+- Item status: NOT_STARTED, IN_PROGRESS, COMPLETED.
+- Course status theo Functional Specification BR-03/04.
+- PENDING không cho sửa.
+- Không hard-delete course có enrollment.
+- Upload PDF text/TXT UTF-8, tối đa 10 MiB, 100 trang PDF.
+- Kiểm tra MIME, signature, encoding và file rỗng.
+- Markdown không thực thi HTML tùy ý.
+- Quiz: 1–20 câu, 4 đáp án khác nhau, correctIndex 0–3.
+- AI flashcard generation: 1–50 thẻ/deck.
+- Progress = completed / total * 100; total=0 trả 0.
+- Topic accuracy: correct / answered * 100;
+  answered=0 trả null.
+- Draft AI chỉ lưu sau khi người dùng xác nhận bằng
+  endpoint POST collection tương ứng, trong transaction.
+
+### Search và filters
+
+- Admin users: search, role, status.
+- Learning paths: search title, level, status.
+- Course catalog: search title, category, level;
+  public chỉ thấy PUBLISHED.
+- Instructor courses: search, status.
+- Documents: search title, tagId, type, status.
+- Notes: search title, documentId.
+- Analytics: days=7 hoặc days=30.
+
+### Error codes
+
+| HTTP | Code |
+|---|---|
+| 400 | VALIDATION_ERROR |
+| 401 | UNAUTHENTICATED / INVALID_CREDENTIALS |
+| 403 | FORBIDDEN |
+| 404 | NOT_FOUND |
+| 409 | CONFLICT / INVALID_STATE |
+| 413 | FILE_TOO_LARGE |
+| 415 | UNSUPPORTED_MEDIA_TYPE |
+| 429 | RATE_LIMITED / AI_QUOTA_EXCEEDED |
+| 500 | INTERNAL_ERROR |
+| 502 | AI_INVALID_RESPONSE / UPSTREAM_ERROR |
+| 503 | SERVICE_UNAVAILABLE |
+| 504 | UPSTREAM_TIMEOUT |
+
+Tài nguyên riêng tư không thuộc người gọi trả 404.
+Sai role tại endpoint trả 403.
+Không tin role hoặc ownerId do client gửi.
+
+### AI contract
+
+- AI calls chỉ ở backend.
+- Document phải READY và thuộc người gọi.
+- Citation: chunkId, documentId, page nullable, quote.
+- Validate citation theo các chunk thực sự retrieved.
+- Không đủ bằng chứng: trả answer thông báo thiếu ngữ cảnh,
+  citations rỗng.
+- Quota baseline: 20 generation/chat requests/user/ngày UTC.
+- Quota provider và chính sách production hoàn thiện ở #26.
+- Timeout provider: 30 giây theo spike.
+- Không trả câu trả lời giả khi provider lỗi.
+
+### Trạng thái
+
+Hợp đồng v1 được dùng làm baseline triển khai M1/M2.
+DTO chi tiết bổ sung cho các chức năng M3/M4 tại Issue
+tương ứng, không làm thay đổi phạm vi hoặc phá vỡ contract
+đã tích hợp nếu chưa có review.
+
+Review của cả nhóm và nghiệm thu chính thức: pending.
+
+
+### Foundation readiness and session probe (#9/#10)
+
+- GET /ready: public, 200 with data.status=ready when DB responds; 503 otherwise. No secrets.
+- GET /auth/session: Bearer access token, 200 with data.id and data.role from active server-side session; 401 when invalid. No token issuance in M1.
+- HS256 access JWT: issuer brainspace-api, audience brainspace-web, sub=user UUID, sid=session UUID, exp required. Role is loaded from active user/session, not trusted from claims.

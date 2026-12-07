@@ -1,0 +1,44 @@
+{
+  "name": "brainspace-rag-provider-spike",
+  "version": "0.0.0",
+  "description": "Technical spike for BrainSpace RAG provider",
+  "scripts": {
+    "test": "vitest run",
+    "probe": "node --env-file=.env probe.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node --env-file=.env dist/index.js",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "check": "npm run format:check && npm run typecheck && npm run test && npm run build",
+    "fixtures": "node scripts/create-fixtures.mjs",
+    "extract": "npm run build && node dist/documents/extract-fixtures.js",
+    "chunk": "npm run build && node dist/chunking/chunk-fixtures.js",
+    "embed": "npm run build && node --env-file=.env dist/embeddings/embed-fixtures.js",
+    "retrieve": "npm run build && node dist/retrieval/retrieve-fixtures.js",
+    "rag": "npm run build && node --env-file=.env dist/generation/generate-fixture.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": "24.23.0",
+    "npm": "11.21.3"
+  },
+  "packageManager": "npm@11.21.3",
+  "dependencies": {
+    "@google/genai": "3.7.0",
+    "pdf-parse": "2.4.5",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "pdf-lib": "1.17.1",
+    "prettier": "3.10.2",
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
+  }
+}

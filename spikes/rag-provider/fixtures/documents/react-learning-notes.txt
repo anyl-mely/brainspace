@@ -1,0 +1,17 @@
+BrainSpace - React Learning Notes
+
+React Hooks
+Hooks let function components use React features such as state and effects.
+
+Controlled Forms
+A controlled input receives its value from React state.
+An onChange handler updates the state when the user types.
+
+List Rendering
+JavaScript map can transform an array into a list of React elements.
+Keys should be stable and unique among sibling elements.
+
+Vietnamese Learning Note
+React giúp xây dựng giao diện người dùng từ các thành phần tái sử dụng.
+
+Original synthetic learning material created for BrainSpace testing.
