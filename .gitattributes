@@ -16,3 +16,10 @@
 *.pdf binary
 *.docx binary
 *.zip binary
+# Frontend and runtime configuration
+.node-version text eol=lf
+.gitignore text eol=lf
+.prettierignore text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.svg text eol=lf

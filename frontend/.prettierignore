@@ -1,0 +1,13 @@
+
+node_modules/
+dist/
+build/
+coverage/
+.vite/
+*.tsbuildinfo
+
+package-lock.json
+
+.env
+.env.*
+*.log

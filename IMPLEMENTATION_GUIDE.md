@@ -1,8 +1,16 @@
 # BrainSpace — Hướng dẫn triển khai
 
-**Phiên bản:** 0.1 | **Trạng thái:** Kế hoạch triển khai đề xuất | **Mục tiêu:** 1.0
+**Phiên bản:** 0.2 | **Trạng thái:** M1 Foundation đang triển khai | **Mục tiêu:** 1.0
 
-Tài liệu mô tả cách xây dựng hệ thống theo [Functional Specification](FUNCTIONAL_SPECIFICATION.md). Hiện chưa có ứng dụng chạy được trong starter kit; các bước triển khai bên dưới là kế hoạch cần được thực hiện và cập nhật bằng kết quả thực tế. Các lệnh có điều kiện không phải lệnh cài đặt đã kiểm thử.
+Frontend Foundation đã có mã nguồn, package scripts,
+routing, layout, API client, route guard skeleton
+và automated tests.
+
+Xem [Frontend README](frontend/README.md) để biết cách
+cài đặt, chạy và kiểm thử.
+
+Backend, Database, Authentication thực tế và các module
+nghiệp vụ vẫn đang được triển khai theo kế hoạch.
 
 ## 1. Kiến trúc và quyết định công nghệ
 
@@ -31,38 +39,545 @@ Chốt Node/package manager/version ở Sprint 0; commit lockfiles, khai báo en
 
 ## 2. Foundation – triển khai theo thứ tự
 
-1. Chọn và thực hiện các Issue M1 đã có trong [Project Roadmap](docs/project-management/PROJECT_ROADMAP.md), tạo branch từ main, thống nhất API contract và ERD; kiểm tra Git identity và quyền của cả hai collaborator.
-2. Cài Git, Node LTS/npm, VS Code; kiểm tra `git --version`, `node --version`, `npm --version`. Chọn version tương thích Vite và Prisma rồi pin. Cài PostgreSQL + pgvector hoặc tạo DB development riêng trên cloud. Không dùng DB production khi dev.
-3. Scaffold React TS bằng Vite (ví dụ `npm create vite@latest frontend -- --template react-ts` từ root sau khi tạm di chuyển `frontend/.env.example` ra khỏi thư mục; restore file sau scaffold). Đọc prompt trước khi cho phép ghi đè. Cài dependencies, cấu hình router, lint/format, layout và route guards. Commit package.json và lockfile. Thêm script lint, typecheck, test, build.
-4. Trong `backend/` chạy `npm init -y`, cài Express, TypeScript, validation, ORM, middleware theo version đã chọn. Tạo entry `src/app.ts` (export app, không listen) và `src/server.ts` (listen), config env validate lúc startup, health endpoint, error middleware. Thêm script dev/build/start/lint/typecheck/test. Pin lockfile.
-5. Tích hợp Prisma theo version đã chốt; tạo schema và migration đầu tiên; tạo DB role quyền tối thiểu; seed user/course/document demo không có thông tin riêng. Tạo extension vector qua migration đã review; nếu cloud yêu cầu bật extension trước thì ghi rõ. Không reset DB chia sẻ.
-6. Đấu nối FE với `GET /api/v1/health` qua base URL và CORS. Health public không trả secret. Thêm readiness kiểm tra DB nếu cần. Thử clone sạch và chạy trước khi merge foundation.
-7. Deploy smoke test sớm; chưa bật branch required CI khi check chưa tồn tại. Sau khi workflow lint/typecheck/test/build chạy ổn trên PR, bật required check đúng tên.
+1. Chọn và thực hiện các Issue M1 đã có trong
+   [Project Roadmap](docs/project-management/PROJECT_ROADMAP.md),
+   tạo branch từ main, thống nhất API contract và ERD;
+   kiểm tra Git identity và quyền của cả hai collaborator.
+   Tuân thủ dependencies, Acceptance Criteria và Definition of Done
+   của từng Issue.
+
+2. Chuẩn hóa môi trường phát triển:
+   - Git và Visual Studio Code.
+   - Node.js 24.23.0 LTS.
+   - npm 11.21.3.
+   - Khuyến nghị sử dụng fnm để quản lý phiên bản Node.js.
+   - Phiên bản Node.js được khai báo trong `.node-version`
+     tại thư mục gốc repository.
+   - Khai báo `engines` và `packageManager` trong `package.json`.
+   - Sử dụng `npm ci` và commit package-lock.json để tái tạo
+     dependency tree nhất quán giữa các môi trường.
+   - Kiểm tra môi trường bằng `git --version`,
+     `node --version` và `npm --version`.
+
+   Bộ phiên bản Node.js/npm trên đã được kiểm chứng với Frontend
+   và được đề xuất sử dụng chung cho Backend và CI/CD.
+   Khả năng tương thích với Prisma và các dependencies Backend
+   cần được xác minh khi triển khai Issue tương ứng.
+
+3. Frontend Foundation — Issue #6 (S0-05):
+
+   Đã triển khai phần Frontend Foundation độc lập
+   trong phạm vi Issue #6, bao gồm:
+
+   - React, TypeScript và Vite.
+   - Feature-based Architecture.
+   - Tailwind CSS.
+   - React Router và nested routes.
+   - PublicLayout, LearnerLayout, InstructorLayout,
+     AdminLayout và ProfileLayout.
+   - TanStack Query và Application Providers.
+   - React Hook Form, Zod và Hook Form Resolvers
+     đã được cài đặt để sử dụng trong các module nghiệp vụ.
+   - API Client sử dụng Fetch API, hỗ trợ JSON, FormData,
+     AbortSignal, HTTP error handling và runtime validation.
+   - Authentication Context, ProtectedRoute, GuestOnlyRoute
+     và Role-based Access Control (RBAC) skeleton.
+   - Development Health Check.
+   - ESLint, Prettier và Vitest.
+   - Package scripts và package-lock.json.
+   - Quality Gate thông qua `npm run check`.
+   - Bảo toàn `.env.example`, không commit file `.env`.
+
+   Kết quả kiểm thử local đã ghi nhận:
+   Prettier, ESLint, TypeScript, 50 automated tests
+   và production build đều PASS.
+
+   AuthProvider hiện áp dụng nguyên tắc fail-closed.
+   Chưa triển khai session, JWT, refresh token hoặc đăng nhập thật.
+   Không sử dụng tài khoản giả để vượt qua Route Guard
+   trong mã nguồn ứng dụng.
+
+   Các màn hình hiện tại là Foundation placeholders,
+   chưa phải các module nghiệp vụ hoàn chỉnh.
+
+   Xem [Frontend README](frontend/README.md)
+   để biết cách cài đặt, chạy và kiểm thử.
+
+   Việc nghiệm thu đầy đủ Issue #6 còn phụ thuộc vào API Contract
+   tại Issue #4 và kiểm thử kết nối Backend Health API từ Issue #7.
+   Pull Request bàn giao Frontend độc lập có thể được merge
+   sau khi kiểm thử và review đạt yêu cầu;
+   chưa đóng Issue #6 khi các tiêu chí còn lại chưa hoàn thành.
+
+4. Backend Foundation — Issue #7 (S0-06):
+
+   Trong `backend/` chạy `npm init -y`, cài Express,
+   TypeScript, validation, ORM và middleware
+   theo phiên bản đã thống nhất.
+
+   Các đầu ra cần triển khai:
+
+   - Kiến trúc Modular Monolith.
+   - `src/app.ts`: khởi tạo và export Express Application,
+     không trực tiếp gọi listen.
+   - `src/server.ts`: khởi động HTTP Server.
+   - Environment Variables và startup validation.
+   - Router, Controller, Service và Repository.
+   - Centralized Error Handling.
+   - Request ID và logging.
+   - CORS và request body limits.
+   - Public Health Check endpoint `/api/v1/health`.
+   - Package scripts: dev, build, start, lint,
+     typecheck và test.
+   - Kiểm thử API bằng Vitest và Supertest.
+   - Commit package.json và package-lock.json.
+
+   Giữ nguyên API base path `/api/v1` và thống nhất
+   request/response DTO theo API Specification.
+
+   Không trả secret, thông tin xác thực hoặc stack trace
+   trong response công khai.
+
+5. Database Foundation — Issue #9 (S0-07):
+
+   Tích hợp PostgreSQL, Prisma ORM và pgvector
+   theo phiên bản đã được kiểm chứng.
+
+   Các đầu ra cần triển khai:
+
+   - Database schema theo ERD đã thống nhất tại Issue #3.
+   - Migration đầu tiên.
+   - Primary Key, Foreign Key, Unique Constraints và Index.
+   - pgvector extension và embedding dimension
+     phù hợp với provider được xác nhận tại Issue #8.
+   - Database role với quyền tối thiểu cần thiết.
+   - Database development và testing độc lập.
+   - Seed dữ liệu demo không chứa thông tin nhạy cảm.
+   - Hướng dẫn migration, seed và kết nối Backend.
+
+   Tạo extension vector thông qua migration đã review;
+   nếu cloud provider yêu cầu bật extension trước
+   thì ghi rõ trong tài liệu.
+
+   Không sử dụng database production để phát triển
+   hoặc kiểm thử.
+
+   Không reset database dùng chung hoặc thực hiện
+   destructive migration khi chưa có phương án an toàn.
+
+6. Authentication Skeleton và Frontend–Backend Integration:
+
+   Đấu nối Frontend với Backend thông qua
+   `GET /api/v1/health`, API Base URL và CORS.
+
+   Kiểm chứng:
+
+   - Backend khởi động thành công.
+   - Health API trả HTTP 200 và response hợp lệ.
+   - Frontend nhận và xử lý response thực tế.
+   - API Client kiểm chứng response bằng Zod.
+   - CORS chỉ cho phép origin phù hợp.
+   - Không tiết lộ secret qua Health API.
+   - Xử lý đúng lỗi HTTP và lỗi kết nối.
+
+   Triển khai Authentication Skeleton tại Issue #10:
+
+   - User và Session Contract.
+   - Authentication Middleware.
+   - Authorization Middleware.
+   - Role-based Access Control.
+   - Tích hợp với Authentication Context
+     và Route Guard Skeleton của Frontend.
+   - Kiểm thử các trường hợp HTTP 401 và HTTP 403.
+   - Không lấy identity hoặc role đáng tin cậy
+     từ dữ liệu do client tự gửi.
+
+   Authentication Skeleton không được xem là
+   hệ thống Authentication hoàn chỉnh.
+
+   Kiểm tra khả năng cài đặt từ lockfile, chạy ứng dụng
+   trên bản clone sạch và ghi nhận kết quả thực tế
+   trước khi nghiệm thu M1 Foundation.
+
+7. CI Pipeline và Deployment Smoke Test:
+
+   Triển khai GitHub Actions tại Issue #11
+   khi Frontend và Backend đã có package scripts ổn định.
+
+   CI cần thực hiện:
+
+   - Cấu hình đúng phiên bản Node.js và npm.
+   - Cài dependencies bằng `npm ci`.
+   - Formatting check nếu package scripts hỗ trợ.
+   - ESLint.
+   - TypeScript Typecheck.
+   - Automated Testing.
+   - Production Build.
+
+   Frontend đã cung cấp `npm run check` để chạy toàn bộ
+   Quality Gate, có thể tái sử dụng trong CI.
+
+   Sử dụng database kiểm thử riêng khi cần.
+   Không cấp production secrets cho Pull Request
+   không đáng tin cậy.
+
+   Chỉ bật required status checks trong Branch Protection
+   sau khi workflow chạy thành công trên Pull Request
+   và xác định đúng tên check.
+
+   Thực hiện Deployment Smoke Test tại Issue #12:
+
+   - Frontend: Vercel.
+   - Backend: Render.
+   - Database: Supabase PostgreSQL hoặc dịch vụ tương đương.
+   - Kiểm tra public URL và HTTPS.
+   - Kiểm tra Health API.
+   - Kiểm tra CORS và Environment Variables.
+   - Kiểm tra khả năng reload nested routes.
+   - Kiểm tra kết nối Database nếu đã tích hợp.
+   - Ghi nhận kết quả và giới hạn của môi trường triển khai.
+
+   Các nền tảng deployment trên là lựa chọn dự kiến,
+   cần được xác nhận bằng kết quả triển khai thực tế.
+
+   Deployment Smoke Test chỉ nhằm kiểm chứng Foundation,
+   không được xem là bản phát hành BrainSpace 1.0.
+
 
 ## 3. Môi trường và cách chạy trên máy cá nhân
 
-`frontend/.env.example` và `backend/.env.example` đã có sẵn. Copy sang `.env` **tại từng thư mục**, không đưa giá trị thật lên Git. Biến `VITE_*` có thể xuất hiện trong bundle; chỉ public config. Backend validate biến bắt buộc; dev không dùng production credentials.
+### 3.1. Yêu cầu môi trường
 
-Sau khi package scripts được triển khai, dùng hai terminal:
+| Công cụ | Phiên bản / yêu cầu |
+| --- | --- |
+| Git | Phiên bản ổn định |
+| Node.js | 24.23.0 LTS |
+| npm | 11.21.3 |
+| Visual Studio Code | Phiên bản ổn định |
+| fnm | Khuyến nghị sử dụng |
+| PostgreSQL | Chốt tại Database Foundation |
+| Prisma ORM | Chốt tại Backend / Database Foundation |
+| pgvector | Chốt tại Database Foundation |
+
+Kiểm tra môi trường:
 
 ```bash
-# Terminal 1 (from repo root)
-cd backend
-npm ci
-# Copy .env.example to .env and fill values first
-# Proposed scripts: npm run db:migrate, npm run db:seed
-npm run dev
+git --version
+node --version
+npm --version
+code --version
 ```
 
+Nếu sử dụng fnm, cài đặt và chuyển sang phiên bản Node.js
+đã thống nhất:
+
 ```bash
-# Terminal 2 (from repo root)
+fnm install 24.23.0
+fnm use 24.23.0
+```
+
+Khi đang ở thư mục gốc repository và fnm đã được cấu hình,
+có thể sử dụng:
+
+```bash
+fnm use
+```
+
+fnm sẽ đọc phiên bản Node.js từ file `.node-version`.
+
+Kiểm tra lại:
+
+```bash
+node --version
+npm --version
+```
+
+Kết quả mong đợi:
+
+```text
+v24.23.0
+11.21.3
+```
+
+### 3.2. Environment Variables
+
+Repository cung cấp hai file cấu hình mẫu:
+
+- `frontend/.env.example`
+- `backend/.env.example`
+
+Copy sang `.env` tại từng thư mục tương ứng khi chuẩn bị
+môi trường chạy ứng dụng.
+
+Không đưa file `.env`, credentials, access token,
+API key hoặc thông tin nhạy cảm lên Git.
+
+#### Frontend
+
+| Biến | Giá trị development |
+| --- | --- |
+| VITE_API_BASE_URL | http://localhost:3000/api/v1 |
+
+Các biến có tiền tố `VITE_*` có thể xuất hiện
+trong bundle Frontend và được người dùng đọc.
+
+Chỉ lưu cấu hình công khai trong Frontend.
+
+Không lưu:
+
+- JWT Secret.
+- Database credentials.
+- LLM API Key.
+- Storage Secret Key.
+- Refresh token hoặc thông tin xác thực riêng tư.
+
+#### Backend
+
+Backend sử dụng `.env.example` để mô tả
+các biến môi trường cần thiết.
+
+Các giá trị thực tế phải được thiết lập cục bộ
+hoặc trên môi trường deployment tương ứng.
+
+Backend cần kiểm tra các biến bắt buộc khi khởi động.
+
+Không sử dụng production credentials
+trong môi trường development hoặc testing.
+
+### 3.3. Khởi chạy Frontend — Đã triển khai
+
+Frontend Foundation đã có mã nguồn,
+package scripts và package-lock.json.
+
+Hướng dẫn dưới đây sử dụng Git Bash
+và được thực hiện từ thư mục gốc repository.
+
+```bash
 cd frontend
+
+node --version
+npm --version
+
 npm ci
+
+cp -n .env.example .env
+
 npm run dev
 ```
 
-Dự kiến BE :3000, FE :5173; xác nhận theo log thực tế. Migration dev và production phải khác quy trình; đề xuất scripts `db:migrate` cho dev, `db:deploy` cho release, `db:seed` cho demo. Chỉ thêm hướng dẫn copy/paste các script vào README sau khi triển khai, thử nghiệm và commit. Không chạy migration destructive trên DB dùng chung.
+Địa chỉ development dự kiến:
 
+```text
+http://localhost:5173
+```
+
+Xác nhận port thực tế theo log của Vite.
+
+Lệnh `npm ci` sử dụng package-lock.json
+để cài đặt dependencies nhất quán.
+
+Không cần chạy lại `npm create vite`
+khi clone hoặc tiếp tục phát triển dự án.
+
+Frontend có thể chạy độc lập khi Backend chưa sẵn sàng.
+
+Trong trường hợp đó, công cụ Development Health Check
+có thể hiển thị `NETWORK_ERROR`.
+
+Đây là trạng thái lỗi kết nối dự kiến,
+không phải kết quả tích hợp Backend thành công.
+
+Xem [Frontend README](frontend/README.md)
+để biết chi tiết về kiến trúc, Routing,
+API Client và Authentication Guard.
+
+Khả năng cài đặt từ bản clone sạch của thành viên khác
+vẫn cần được kiểm chứng khi bàn giao Foundation.
+
+### 3.4. Kiểm tra chất lượng Frontend
+
+Thực hiện tại thư mục `frontend/`.
+
+```bash
+npm run format
+npm run check
+```
+
+Script `npm run check` thực hiện tuần tự:
+
+1. Prettier Format Check.
+2. ESLint.
+3. TypeScript Typecheck.
+4. Vitest Automated Tests.
+5. Vite Production Build.
+
+Nếu một bước thất bại, Quality Gate dừng lại.
+
+Có thể chạy riêng từng công cụ:
+
+```bash
+npm run format:check
+npm run lint
+npm run typecheck
+npm run test
+npm run build
+```
+
+Kiểm tra các lỗ hổng dependencies đã biết:
+
+```bash
+npm audit
+```
+
+Không tự động sử dụng `npm audit fix --force`
+khi chưa đánh giá ảnh hưởng đến dependency tree.
+
+Kết quả kiểm thử phải được ghi nhận theo thực tế
+tại Issue hoặc Pull Request tương ứng.
+
+### 3.5. Production Preview — Frontend
+
+Để kiểm tra bản build trên máy cá nhân:
+
+```bash
+npm run build
+
+npm run preview -- --port 4173 --strictPort
+```
+
+Truy cập:
+
+```text
+http://localhost:4173
+```
+
+Production Preview được sử dụng để kiểm tra:
+
+- Production Build.
+- Routing và nested routes.
+- Layout và Responsive UI.
+- Authentication Guard.
+- Các lỗi JavaScript ngoài dự kiến.
+- Development Diagnostic không xuất hiện
+  trong môi trường production.
+
+Production Preview không thay thế
+kiểm thử deployment thực tế trên Vercel.
+
+### 3.6. Khởi chạy Backend — Kế hoạch triển khai
+
+Backend sẽ được triển khai tại Issue #7,
+Database Foundation tại Issue #9.
+
+Các lệnh dưới đây mô tả quy trình dự kiến
+sau khi package scripts, dependencies,
+migration và seed đã được triển khai.
+
+Chưa thực hiện các lệnh Backend chưa tồn tại
+trong repository.
+
+```bash
+# Terminal 1 (from repository root)
+
+cd backend
+
+npm ci
+
+cp -n .env.example .env
+
+# Fill development environment variables first.
+
+# Proposed database scripts:
+# npm run db:migrate
+# npm run db:seed
+
+npm run dev
+```
+
+Địa chỉ Backend dự kiến:
+
+```text
+http://localhost:3000
+```
+
+Các package scripts và Environment Variables
+sẽ được cập nhật theo kết quả triển khai Backend thực tế.
+
+### 3.7. Khởi chạy Frontend và Backend đồng thời
+
+Sau khi Backend Foundation sẵn sàng,
+sử dụng hai terminal độc lập.
+
+Terminal 1 — Backend:
+
+```bash
+cd backend
+npm run dev
+```
+
+Terminal 2 — Frontend:
+
+```bash
+cd frontend
+npm run dev
+```
+
+| Thành phần | Địa chỉ dự kiến |
+| --- | --- |
+| Frontend | http://localhost:5173 |
+| Backend | http://localhost:3000 |
+| REST API | http://localhost:3000/api/v1 |
+| Health API | http://localhost:3000/api/v1/health |
+
+Kiểm tra Backend Health API:
+
+```bash
+curl -i http://localhost:3000/api/v1/health
+```
+
+Sau đó truy cập Frontend và sử dụng
+Development Health Check để kiểm chứng:
+
+- Kết nối HTTP giữa Frontend và Backend.
+- HTTP Status Code.
+- API Response Envelope.
+- Runtime Validation.
+- CORS.
+- Network Error Handling.
+
+Chỉ ghi nhận Frontend–Backend Integration PASS
+sau khi nhận được response hợp lệ
+từ Backend thực tế.
+
+### 3.8. Database Migration và Seed
+
+Các package scripts dự kiến:
+
+| Script | Mục đích |
+| --- | --- |
+| npm run db:migrate | Migration trong development |
+| npm run db:deploy | Áp dụng migration đã review khi triển khai |
+| npm run db:seed | Khởi tạo dữ liệu demo |
+
+Các script này chưa phải lệnh đã triển khai
+tại thời điểm bàn giao Frontend Foundation.
+
+Migration development và production
+phải sử dụng quy trình riêng phù hợp.
+
+Không sửa migration đã được áp dụng
+trên database dùng chung.
+
+Seed phải có khả năng chạy lại an toàn,
+không chứa dữ liệu cá nhân hoặc mật khẩu thật.
+
+Không thực hiện destructive migration
+hoặc reset database dùng chung.
+
+Chỉ cập nhật hướng dẫn chạy Backend,
+migration và seed thành hướng dẫn chính thức
+sau khi các scripts đã được triển khai,
+kiểm thử và commit vào repository.
 ## 4. Cấu trúc mã nguồn dự kiến
 
 ```text

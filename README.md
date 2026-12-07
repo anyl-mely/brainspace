@@ -4,7 +4,10 @@
 
 BrainSpace is an AI-powered personal learning workspace designed to turn learning materials into understanding, practice, review and actionable learning insights.
 
-> Status: Planning / project foundation. This repository is not yet a runnable application. The features and stack below describe the proposed BrainSpace 1.0 scope, not implemented capabilities.
+> Status: M1 Foundation in progress. The frontend foundation is
+> runnable locally, with routing, layouts, API client, authentication
+> guards and automated tests. Backend integration and business
+> features are not yet complete.
 
 ## Why BrainSpace?
 
@@ -33,9 +36,10 @@ React + TypeScript + Vite, React Router, Tailwind CSS; Node.js + Express + TypeS
 ```text
 brainspace/
 ├── .github/                 # Issue and pull request templates
-├── frontend/                # Environment template; application planned
-├── backend/                 # Environment template; application planned
-├── docs/                    # Design, workflow, roadmap and testing
+├── frontend/                # React application foundation
+├── backend/                 # Backend foundation planned
+├── docs/                    # Project and technical documentation
+├── .node-version            # Shared Node.js runtime version
 ├── README.md
 ├── CONTRIBUTING.md
 ├── FUNCTIONAL_SPECIFICATION.md
@@ -53,18 +57,41 @@ cd brainspace
 
 Existing collaborators should update their remote URL rather than clone again if their local copy is already correct.
 
-### Development setup (planned)
+### Frontend development
 
-Install Git, a supported Node.js LTS release with npm, and PostgreSQL with pgvector support (local or approved cloud instance). Exact versions and prerequisites will be pinned during foundation setup. Copy each application's `.env.example` to `.env` and fill in development values locally; do not commit `.env`.
+Required runtime: Node.js 24.23.0 and npm 11.21.3.
 
-Once the application scaffolds, package scripts, migrations and seed exist, the intended workflow is:
+The Node.js version is recorded in `.node-version`
+at the repository root.
 
-1. Install frontend/backend dependencies using the committed lockfiles (`npm ci` in each directory).
-2. Configure the database and private storage, run the documented migrations and seed command from `backend/`.
-3. Run `npm run dev` in `backend/` and `frontend/` in separate terminals.
-4. Open the frontend address shown in the terminal and verify the API health endpoint and the seeded demo flows.
+```bash
+cd frontend
+npm ci
+cp -n .env.example .env
+npm run dev
+```
 
-These commands are **not runnable yet** in this starter kit. See the [Implementation Guide](IMPLEMENTATION_GUIDE.md) for the foundation tasks and update this section once they have been tested on a clean clone.
+Open http://localhost:5173.
+
+Run the frontend quality gate:
+
+```bash
+npm run check
+```
+
+See the [Frontend README](frontend/README.md)
+for architecture, configuration and testing instructions.
+
+### Backend development
+
+Backend scaffolding, database configuration, migrations,
+seed data and API integration are still in progress.
+
+The frontend health check is prepared for
+GET /api/v1/health, but real integration remains pending.
+
+See the [Implementation Guide](IMPLEMENTATION_GUIDE.md)
+for the planned backend setup.
 
 ## Documentation
 
@@ -84,6 +111,7 @@ Development documentation and Issue/PR templates are maintained in Vietnamese fo
 - [Kickoff checklist](docs/project-management/KICKOFF_CHECKLIST.md)
 - [Milestone dependency analysis](docs/project-management/DEPENDENCY_ANALYSIS.md)
 - [UI design and wireframes](docs/design/UI_DESIGN.md)
+- [Frontend development guide](frontend/README.md)
 
 ## Team
 
