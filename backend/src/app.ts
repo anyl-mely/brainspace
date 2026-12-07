@@ -1,0 +1,79 @@
+import { createAuthRouter } from './modules/auth/auth.routes.js'
+import type { VerifySession } from './modules/auth/auth.middleware.js'
+import express from 'express'
+import cors from 'cors'
+import helmet from 'helmet'
+
+import type { AppConfig } from './config/env.js'
+
+import { requestId } from './middlewares/request-id.js'
+import { requestLogger } from './middlewares/request-logger.js'
+import { errorHandler } from './middlewares/error-handler.js'
+
+import { AppError } from './shared/app-error.js'
+import { apiRouter } from './routes.js'
+
+export interface AppDependencies {
+  verifySession?: VerifySession
+  checkDatabase?: () => Promise<boolean>
+}
+
+export function createApp(config: AppConfig, dependencies: AppDependencies = {}) {
+  const app = express()
+
+  app.disable('x-powered-by')
+
+  app.use(requestId)
+
+  if (config.nodeEnv !== 'test') {
+    app.use(requestLogger)
+  }
+
+  app.use(helmet())
+
+  app.use(
+    cors({
+      origin(origin, callback) {
+        if (!origin || config.clientOrigins.includes(origin)) {
+          callback(null, true)
+          return
+        }
+
+        callback(new AppError(403, 'FORBIDDEN', 'Origin is not allowed.'))
+      },
+
+      credentials: true,
+
+      methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+
+      allowedHeaders: ['Authorization', 'Content-Type'],
+
+      exposedHeaders: ['X-Request-Id'],
+      maxAge: 600,
+    }),
+  )
+
+  app.use(
+    express.json({
+      limit: '100kb',
+      strict: true,
+    }),
+  )
+
+  app.get('/api/v1/ready', async (_req, res) => {
+    res.set('Cache-Control', 'no-store')
+    const ready = await dependencies.checkDatabase?.().catch(() => false)
+    if (!ready) throw new AppError(503, 'SERVICE_UNAVAILABLE', 'Database is not ready.')
+    res.json({ success: true, data: { status: 'ready' } })
+  })
+  app.use('/api/v1/auth', createAuthRouter(dependencies.verifySession ?? (async () => null)))
+  app.use('/api/v1', apiRouter)
+
+  app.use((_req, _res, next) => {
+    next(new AppError(404, 'NOT_FOUND', 'Resource not found.'))
+  })
+
+  app.use(errorHandler)
+
+  return app
+}

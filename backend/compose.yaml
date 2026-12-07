@@ -1,0 +1,36 @@
+services:
+  postgres-dev:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    environment:
+      POSTGRES_DB: brainspace_dev
+      POSTGRES_USER: brainspace_migrator
+      POSTGRES_PASSWORD: ${DEV_MIGRATOR_PASSWORD:?Generate local DB env first}
+      APP_DB_PASSWORD: ${DEV_APP_PASSWORD:?Generate local DB env first}
+    ports: ['127.0.0.1:15433:5432']
+    volumes:
+      - brainspace-dev:/var/lib/postgresql/data
+      - ./prisma/docker/init-local.sql.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U brainspace_migrator -d brainspace_dev']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  postgres-test:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    environment:
+      POSTGRES_DB: brainspace_test
+      POSTGRES_USER: brainspace_migrator
+      POSTGRES_PASSWORD: ${TEST_MIGRATOR_PASSWORD:?Generate local DB env first}
+      APP_DB_PASSWORD: ${TEST_APP_PASSWORD:?Generate local DB env first}
+    ports: ['127.0.0.1:5434:5432']
+    volumes:
+      - brainspace-test:/var/lib/postgresql/data
+      - ./prisma/docker/init-local.sql.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U brainspace_migrator -d brainspace_test']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+volumes:
+  brainspace-dev:
+  brainspace-test:

@@ -1,4 +1,4 @@
-# Thiết kế cơ sở dữ liệu – Bản nháp mô hình logic
+# Thiết kế cơ sở dữ liệu — BrainSpace 1.0
 
 PostgreSQL + pgvector; đây là sơ đồ quan hệ thực thể (ERD) ở mức logic, **chưa phải migration/schema đã chạy**. Cả nhóm cần chốt kiểu dữ liệu, chỉ mục (index), cách xử lý khóa ngoại (FK actions) và giao dịch (transaction). Đề xuất dùng UUID làm khóa chính (PK), lưu các mốc thời gian theo UTC; không lưu riêng tiến độ nếu có thể tính từ dữ liệu gốc.
 
@@ -57,7 +57,7 @@ erDiagram
 | enrollments | user_id, course_id, enrolled_at | Duy nhất theo người dùng/khóa học |
 | lesson_progress | enrollment_id, lesson_id, completed_at | Duy nhất theo lần ghi danh/bài học; bảo đảm bài học thuộc đúng khóa học đã ghi danh |
 | documents | owner_id, object_key, title, mime_type, size_bytes, status, failure_reason | object_key duy nhất; chỉ mục theo chủ sở hữu/trạng thái/thời điểm tạo |
-| document_chunks | document_id, chunk_index, content, page_start/end, offset, embedding, embedding_model | Duy nhất theo tài liệu/chỉ số đoạn; số chiều vector gắn với model |
+| document_chunks | document_id, chunk_index, content, page_start/end, segment_index, start_offset, end_offset, embedding, embedding_model, embedding_format_version | Duy nhất theo tài liệu/chỉ số đoạn; số chiều vector gắn với model |
 | notes | owner_id, document_id cho phép null, title, markdown | Chỉ mục theo chủ sở hữu/thời điểm cập nhật |
 | tags | owner_id, name | Duy nhất theo chủ sở hữu/tên đã chuẩn hóa |
 | document_tags | document_id, tag_id | Ràng buộc duy nhất trên tổ hợp hai trường; tài liệu và tag phải cùng chủ sở hữu |
@@ -88,3 +88,114 @@ erDiagram
 Chỉ tạo extension pgvector trên cơ sở dữ liệu có hỗ trợ. Chọn số chiều embedding và toán tử đo độ tương đồng phù hợp với provider; ban đầu dùng tìm kiếm chính xác (exact search) cho dữ liệu nhỏ, bổ sung chỉ mục phù hợp sau khi đo hiệu năng (benchmark). Chỉ dùng SQL có tham số; kết hợp với bảng tài liệu để kiểm tra chủ sở hữu hiện tại và trạng thái READY trước khi truy xuất. Không truy xuất dữ liệu của nhiều người dùng rồi mới lọc ở Frontend. Bảo đảm không trộn embedding khác model hoặc số chiều.
 
 Quy trình migration: PR thiết kế → chạy migration phát triển trên cơ sở dữ liệu tách biệt → review SQL → kiểm thử seed → staging → triển khai production sau khi được duyệt. Seed các khóa học, lộ trình, tài liệu và câu hỏi mẫu có quyền sử dụng cho demo; không dùng dữ liệu cá nhân thật. Thông tin xác thực cơ sở dữ liệu được giữ trong biến môi trường. Cập nhật ERD và Prisma schema cuối cùng sau khi việc triển khai đã được kiểm chứng.
+
+## 4. Quyết định triển khai M1 — Issue #3
+
+### Kiểu dữ liệu và enum
+
+- PK: UUID do server/database sinh.
+- FK: UUID, có index phục vụ truy vấn.
+- Timestamp: timestamptz, UTC.
+- Nội dung Markdown và nội dung chunk: text.
+- Preferences, quiz snapshot, options và citations: JSONB.
+- UserRole: STUDENT, INSTRUCTOR, ADMIN.
+- UserStatus: ACTIVE, LOCKED.
+- LearningLevel: BEGINNER, INTERMEDIATE, ADVANCED.
+- LearningItemStatus: NOT_STARTED, IN_PROGRESS, COMPLETED.
+- CourseStatus: DRAFT, PENDING, PUBLISHED, REJECTED, ARCHIVED.
+- DocumentStatus: UPLOADED, PROCESSING, READY, FAILED.
+- DELETING là trạng thái nội bộ để chặn truy cập trong lúc cleanup.
+- QuizAttemptStatus: IN_PROGRESS, SUBMITTED.
+- FlashcardRating: AGAIN, HARD, GOOD, EASY.
+
+### Constraints và ownership
+
+- Email trim/lowercase trước khi ghi, unique.
+- Password chỉ lưu password_hash.
+- User có display_name, avatar_url nullable, bio nullable,
+  preferences JSONB, role và status.
+- Topic và tag chuẩn hóa tên bằng Unicode NFKC,
+  trim, gộp khoảng trắng và lowercase.
+- Topic unique(owner_id, normalized_name).
+- Tag unique(owner_id, normalized_name).
+- Path item có estimated_minutes và status.
+- Path progress tính từ items, không lưu giá trị dư thừa.
+- Path status: COMPLETED nếu tất cả item đã hoàn thành
+  và có ít nhất một item; IN_PROGRESS nếu đã bắt đầu
+  nhưng chưa hoàn thành; còn lại NOT_STARTED.
+- Các vị trí sort_order là số nguyên không âm.
+- Mỗi enrollment unique(user_id, course_id).
+- Mỗi lesson_progress unique(enrollment_id, lesson_id).
+- Session refresh_hash unique; phiên hết hạn hoặc
+  bị thu hồi không được xác thực.
+- Topic, tag, document và các tài nguyên liên kết phải
+  cùng owner; kiểm tra trong transaction khi ghi.
+- Lesson progress phải thuộc course của enrollment.
+- Không nhận owner_id hoặc role tùy ý từ client.
+- Các index list ưu tiên owner_id, status, created_at.
+- Thứ tự phân trang ổn định bằng created_at và id.
+
+### Vector storage
+
+Provider spike #8 đã xác minh:
+
+- Provider: Gemini Developer API.
+- Generation: gemini-3.5-flash-lite.
+- Embedding: gemini-embedding-2.
+- Dimension: 768.
+- PostgreSQL column: vector(768).
+- Prisma field dự kiến: Unsupported("vector(768)").
+- Embedding format version: gemini2-qa-v1.
+- Similarity: cosine distance, toán tử <=>.
+- Unique(document_id, chunk_index).
+- Page metadata nullable cho TXT.
+- Offset UTF-16 trong source segment, end-exclusive.
+- Embedding có thể nullable trước khi xử lý hoàn tất.
+- Chỉ chuyển document sang READY khi toàn bộ chunk
+  và embedding hợp lệ đã được lưu thành công.
+- Retrieval phải lọc owner, document, READY, model
+  và format version trước khi lấy kết quả.
+- Exact search trước; chưa cần HNSW hoặc IVFFlat.
+- Dùng SQL có tham số cho thao tác vector.
+
+Tham chiếu: [RAG Provider Spike](RAG_PROVIDER_SPIKE.md).
+
+### Delete, archive và idempotency
+
+- User: khóa tài khoản và thu hồi phiên.
+- Course: chỉ hard-delete bản nháp không có enrollment;
+  course có enrollment phải được archive.
+- Path: cascade items; giữ topic còn được tham chiếu.
+- Document: chặn truy cập ngay, cleanup object/chunks,
+  giữ note/quiz/deck và đặt liên kết nguồn về null.
+- Citation của document bị xóa phải báo nguồn không khả dụng.
+- Quiz: giữ attempt snapshot và kết quả đã nộp.
+- Flashcard: xóa review theo chính sách MVP.
+- Reorder: kiểm tra đủ ID, không trùng, đúng ownership;
+  cập nhật thứ tự nguyên tử trong transaction.
+- Enrollment và lesson progress: unique + upsert phù hợp.
+- Quiz submit: transaction, chỉ chấm đúng một lần.
+- Flashcard review: unique(flashcard_id, request_key).
+- AI usage: request_key duy nhất theo user/operation.
+- Không ghi điểm, progress hoặc ngày đến hạn tùy ý
+  từ dữ liệu do client tự tính.
+
+### Migration và seed
+
+- PostgreSQL + pgvector; xác minh tại Issue #9.
+- Bật extension vector bằng migration đã review
+  hoặc cấu hình cloud provider được hỗ trợ.
+- Prisma quản lý schema và migrations.
+- Bổ sung SQL constraints khi Prisma schema không biểu diễn đủ.
+- DB development, testing và deployment phải tách biệt.
+- Tách quyền migration và application khi môi trường hỗ trợ.
+- Seed có thể chạy lại, sử dụng dữ liệu tổng hợp.
+- Không commit DATABASE_URL hoặc mật khẩu.
+- Không reset shared database.
+- Không chỉnh sửa migration đã áp dụng trên môi trường chung.
+
+### Trạng thái
+
+Thiết kế triển khai đã được đề xuất dựa trên kết quả spike.
+Migration và constraints thực tế được kiểm chứng tại Issue #9.
+Review của cả nhóm và nghiệm thu chính thức: pending.
