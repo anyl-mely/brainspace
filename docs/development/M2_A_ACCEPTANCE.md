@@ -1,6 +1,8 @@
 # M2-A v4.6 — Regression, documentation and local acceptance
 
-Status: **prepared; final execution evidence pending**. Scope: #13 CORE-01, #14 CORE-02, #15 CORE-03; AUTH-01..06. Baseline: local branch `milestone/m2-core-crud`, v4.1–v4.5 accepted by team leader (v4.5: 47/47 reported PASS). This is not a CI result or PR review. No new product feature, dependency, migration or deployment is introduced here.
+**Repository checkpoint.** PR #52 received an approving review and merged at `1cd243d`. GitHub reports both the PR run and the merge-commit run successful, including the isolated PostgreSQL step. The final local record below remains open for browser checks, real SMTP and Issue #13/#14 AC decisions. See the [Testing Guide](TESTING_GUIDE.md#bằng-chứng-ci-m2).
+
+Local record status: **prepared, final execution evidence pending**. Scope covers #13 CORE-01, #14 CORE-02, #15 CORE-03 and AUTH-01..06. Historical baseline on `milestone/m2-core-crud`: v4.1–v4.5 accepted by team leader (v4.5: 47/47 reported PASS).
 
 ## Current contract and acceptance changes
 
@@ -10,6 +12,8 @@ Status: **prepared; final execution evidence pending**. Scope: #13 CORE-01, #14 
 - [Account and session](M2_AUTH.md), [Profile and storage](M2_PROFILE_STORAGE.md), [Admin and audit](M2_ADMIN.md), [API](../design/API_SPECIFICATION.md), [Test guide](TESTING_GUIDE.md) are normative implementation references together; no migration edits.
 
 ## Execution (Windows Git Bash, repository root)
+
+For current development branches, use the package scripts and isolated DB target in the [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates). The historical commands below reconstruct the M2 milestone run. The runner preflight requires `milestone/m2-core-crud`.
 
 Stop dev processes. Check reviewed dependencies already installed and DB testing container running. `.env.test-db` in backend must specify NODE_ENV=test, app/migrator roles and loopback 127.0.0.1:5434 / brainspace_test; do not share its contents. Test database already has all migrations/grants through v4.5. If it does not, stop and follow existing test-only migration procedure. No seed, reset or development DB access is needed.
 
@@ -72,7 +76,7 @@ Use disposable test accounts and images; do not use the only admin or real custo
 - Issue #13/#14 contract delta approved by team leader:
 - P0 defects remaining (must be zero for local acceptance):
 - P1 deferrals / owner / milestone:
-- CI, peer review and merge: PENDING until performed through the agreed M2 PR.
+- CI, peer review and merge: verified for PR #52. See the repository checkpoint above.
 
 ## v4.6.1 — Follow-up to product experience feedback
 

@@ -2,7 +2,9 @@
 
 **Phiên bản:** 0.1 · **Trạng thái:** Dự thảo để nhóm review · **Mục tiêu:** BrainSpace 1.0 · **Phụ trách:** Leader
 
-Tài liệu mô tả hệ thống phải làm được gì. Các yêu cầu dưới đây là baseline đề xuất, chưa xác nhận đã triển khai. Khi thay đổi phạm vi, cập nhật tài liệu và Issue liên quan qua PR.
+Các yêu cầu dưới đây mô tả baseline sản phẩm. Trạng thái triển khai được đối chiếu theo checkpoint bên dưới. Khi thay đổi phạm vi, cập nhật tài liệu và Issue liên quan qua PR.
+
+**Đối chiếu M1–M2 (`1cd243d`).** M1 có application shell, liveness/readiness, kiểm tra phiên, nền PostgreSQL/Prisma và CI. M2 phục vụ Authentication & Profile, Admin account/audit và vòng đời Course tối giản. Learning Path, Library/Notes, AI Tutor, Quiz/Flashcards và Learner Analytics còn màn hình chờ. RAG chạy độc lập trong spike. Xem [trạng thái từng module](docs/development/MODULE_STATUS.md), [kiến trúc hiện hành](docs/architecture/SYSTEM_OVERVIEW.md) và [M3 Discovery](docs/roadmap/M3_DISCOVERY.md) để phân biệt implementation và baseline sản phẩm.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -43,6 +45,8 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 | AUTH-05 | Admin quản lý user | Tìm kiếm, lọc role/status; cấp Instructor, khóa/mở khóa; không tự hạ quyền hoặc khóa admin cuối cùng; khóa thu hồi phiên |
 | AUTH-06 | Guard | Guest gọi API riêng nhận 401; người có role sai nhận 403; không lộ dữ liệu riêng của user khác |
 
+M2 triển khai khôi phục mật khẩu bằng OTP và grant dùng một lần, thu hồi phiên khi đổi/reset mật khẩu, và ghi audit khi Admin thực sự đổi role/status. UI hồ sơ cho sửa tên/giới thiệu và quản lý avatar. `preferences` có trong API nhưng UI hồ sơ không hiển thị trình sửa JSON. Email OTP gửi qua Nodemailer SMTP. Chi tiết chính sách và bằng chứng trong [M2 Auth](docs/development/M2_AUTH.md), [M2 Admin](docs/development/M2_ADMIN.md) và [OTP tests](backend/tests/otp.test.ts).
+
 ### M02 — Lộ trình học tập (P0)
 
 | ID | Chức năng | Acceptance criteria |
@@ -64,6 +68,8 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 | COURSE-05 | Enrollment | Student/Instructor đăng ký miễn phí, không trùng; xem lesson khi enrolled và có quyền |
 | COURSE-06 | Lesson progress | Đánh dấu hoàn thành/hoàn tác; mỗi enrollment + lesson một bản ghi; % tính bằng server |
 | COURSE-07 | Tiến độ học viên | Instructor chỉ xem dữ liệu tiến độ của người học trong course mình quản lý, không xem tài liệu/quiz riêng |
+
+M2 triển khai Markdown giới hạn và liên kết video HTTPS. File đính kèm thuộc phương án mở rộng. Approve/reject yêu cầu `expectedUpdatedAt` từ phiên review. Quyết định stale trả 409. Archive/restore ghi audit và giữ enrollment/progress. Restore về DRAFT. Chỉ owner tự archive từ PUBLISHED với provenance hợp lệ hoặc Admin được restore. Xem [M2 Courses](docs/development/M2_COURSES.md), [Course API](docs/design/API_SPECIFICATION.md#course) và [Course integration tests](backend/tests/course.integration.test.ts).
 
 ### M04 — Gia sư AI (P0)
 
@@ -111,8 +117,8 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 
 ### UC-01 – Đăng ký và đăng nhập (AUTH-01/02)
 
-- Actor: Guest; precondition: chưa đăng nhập. Main flow: nhập email → nhận và xác thực OTP → nhận grant một lần → nhập họ tên/mật khẩu → server tạo STUDENT đã xác thực → login → server cấp phiên → Dashboard.
-- Alternative: request email trùng đã xác thực → 202 chung, không tạo user; OTP/grant không hợp lệ, hết hạn hoặc tái sử dụng → từ chối; sai credential → 401; quá nhiều lần thử → 429.
+- Actor: Guest. Precondition: chưa đăng nhập. Main flow: nhập email → nhận và xác thực OTP → nhận grant một lần → nhập họ tên/mật khẩu → server tạo STUDENT đã xác thực → đăng nhập → server cấp phiên → về workspace theo role hoặc đích quay lại hợp lệ.
+- Alternative: yêu cầu cho email đã xác thực nhận 202 chung. OTP/grant không hợp lệ, hết hạn hoặc tái sử dụng trả 400. Thông tin đăng nhập sai trả 401. Vượt giới hạn HTTP theo IP trả 429. Năm lần nhập OTP sai khóa challenge. Lần kiểm mã tiếp theo vẫn trả 400.
 - Postcondition: user có quyền đúng role, phiên có hạn và logout có hiệu lực.
 
 ### UC-02 – Tạo lộ trình bằng AI (PATH-02)
@@ -152,7 +158,7 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 | BR-01 | Email trim/lowercase, duy nhất; mật khẩu 8–72 byte UTF-8 nếu dùng bcrypt, không silently truncate; tên 1–100 ký tự. |
 | BR-02 | Path 1–365 ngày, 15–480 phút/ngày; title 1–150 ký tự; item không rỗng; AI draft không tự xuất bản/lưu khi chưa xác nhận. |
 | BR-03 | Course status DRAFT/PENDING/PUBLISHED/REJECTED/ARCHIVED. PENDING khóa chỉnh sửa. Bản đã xuất bản chỉ được sửa sau khi chuyển về DRAFT (tạm ẩn, kiểm duyệt lại); xác nhận tác động với học viên. |
-| BR-04 | ARCHIVED không nhận enrollment mới; học viên cũ vẫn đọc nếu có quyền; không hard-delete course đã có enrollment. |
+| BR-04 | ARCHIVED không nhận enrollment mới. Learner cũ chỉ đọc nếu archive từ PUBLISHED hoặc là legacy được policy chấp nhận. Hard-delete course cần DRAFT và không có enrollment · xóa Chapter/Lesson trong DRAFT còn phụ thuộc progress và attachmentKey của bài tương ứng. |
 | BR-05 | PDF có text hoặc TXT UTF-8; tối đa 10 MB/file, 100 trang PDF đề xuất; cap số chunk/tokens và quota; reject file rỗng, scan hoặc giả mạo kiểu. |
 | BR-06 | Tài liệu private; không dùng làm nguồn cho người khác. Khi xóa: chặn truy cập ngay, dọn object/chunks, giữ quiz/card/note đã tạo dưới quyền owner, xóa link nguồn hoặc đánh dấu nguồn không còn; không để citation trỏ file đã xóa. |
 | BR-07 | Quiz 1–20 câu; mỗi câu 4 lựa chọn khác nhau, 1 đáp án; attempt snapshot bất biến; nộp 1 lần, server tính số đúng/tổng câu kể cả bỏ trống. |

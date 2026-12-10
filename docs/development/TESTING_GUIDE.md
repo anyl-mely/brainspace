@@ -1,6 +1,6 @@
 # Hướng dẫn kiểm thử và chất lượng
 
-**Trạng thái:** Kế hoạch kiểm thử, chưa thực hiện kiểm thử. Mã test được liên kết với yêu cầu trong [Đặc tả chức năng](../../FUNCTIONAL_SPECIFICATION.md). Ghi kết quả thực tế PASS/FAIL/BLOCKED và bằng chứng vào Issue/PR; chỉ đánh dấu đạt sau khi đã chạy và kiểm chứng.
+**Đối chiếu tại `1cd243d`.** Ma trận T01–T26 bên dưới là kế hoạch nghiệm thu sản phẩm. Source M1–M2 đã có unit, component và integration tests. Tài liệu ghi cấu hình và coverage quan sát từ assertions. Kết quả chạy phải có run ID/checkout và bằng chứng. Trạng thái phân biệt PASS, FAIL, BLOCKED, SKIPPED và NOT RUN. Xem [Đặc tả chức năng](../../FUNCTIONAL_SPECIFICATION.md).
 
 ## 1. Các lớp kiểm thử
 
@@ -9,7 +9,18 @@
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
 - **E2E thủ công hoặc Playwright:** login → upload → Tutor → Quiz → Analytics → ôn tập Flashcards; luồng kiểm duyệt khóa học là luồng phụ.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
-- **CI khi đã có script:** chạy `npm ci`, lint, typecheck, test và build; DB kiểm thử phải tách khỏi production. Bảo vệ secret trước PR không đáng tin cậy; không chạy mã chưa được tin cậy với credential triển khai.
+- **CI:** ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng hai suite DB với `BRAINSPACE_RUN_DB_TESTS=1`. Chạy Vitest mặc định để lại hai suite DB ở trạng thái skip. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
+
+| Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
+|---|---|---|
+| Foundation / routing | [HTTP liveness](../../backend/tests/app.test.ts), [readiness với DB probe giả lập và kiểm phiên](../../backend/tests/auth-foundation.test.ts), [frontend routes](../../frontend/src/app/router/AppRouter.test.tsx), [client contracts](../../frontend/src/lib/api/api-client.contract.test.ts) | Clone smoke với DB đang chạy và điều hướng browser |
+| Account / Admin | [OTP unit](../../backend/tests/otp.test.ts), [Account DB với mail sender giả lập](../../backend/tests/account.integration.test.ts), [avatar](../../backend/tests/avatar-storage.test.ts), [Admin UI](../../frontend/src/features/account/AdminExperience.test.tsx) | SMTP thật, responsive, keyboard và native focus |
+| Course / Hardening | [Course integration](../../backend/tests/course.integration.test.ts), [transaction retry](../../backend/tests/course.transaction.test.ts), [editor](../../frontend/src/features/course/CourseTeachingPages.test.tsx), [review](../../frontend/src/features/course/CourseAdminPages.test.tsx) | Test DB cô lập · link/POP/refetch/reload, browser dialog và workspace regression |
+| RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · product integration cần test riêng khi có |
+
+### Bằng chứng CI M2
+
+GitHub Actions báo SUCCESS cho ba job frontend, backend và rag-spike ở cả PR head `6811e8d` và merge commit `1cd243d`. Bước DB cô lập của backend cũng SUCCESS. Workflow chạy cả Account/Course DB integration trong bước đó với opt-in bật. Ghi nhận kết quả ở mức job/step. Số assertion từ logs, runtime browser và live SMTP vẫn cần bằng chứng riêng. [PR #52](https://github.com/anyl-mely/brainspace/pull/52) · [Run #3](https://github.com/anyl-mely/brainspace/actions/runs/48507644918) · [Run #4](https://github.com/anyl-mely/brainspace/actions/runs/48507956739).
 
 ## 2. Ma trận kiểm thử nghiệm thu
 
@@ -73,12 +84,12 @@ Các luồng thành công bắt buộc và kiểm thử quan trọng về author
 
 ## M2-A v4.6 — Bộ kiểm thử hồi quy
 
-Xem [M2_A_ACCEPTANCE.md](M2_A_ACCEPTANCE.md) để chạy hai Quality Gate, integration PostgreSQL cô lập, đối chiếu T01–T03 và kiểm thử thủ công. Trạng thái của các test trong bảng là kỳ vọng, không phải kết quả đã chạy.
+Trên branch hiện tại, dùng package scripts và hướng dẫn PostgreSQL cô lập. Dùng hồ sơ M2-A để đối chiếu T01–T03 và các bước kiểm thử thủ công. [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [M2-A acceptance](M2_A_ACCEPTANCE.md)
 
 ## M2-B unified evidence
 
-T07/T08: run `python scripts/m2b_regression.py --run` after the guarded test migration. Covers account and course PostgreSQL integration, schema/state policy, Frontend routes and safe Markdown. See [M2-B acceptance](M2_B_ACCEPTANCE.md) and [course contract](M2_COURSES.md). Record real PASS/FAIL/BLOCKED evidence, including manual journeys and CI separately.
+Đối chiếu T07/T08 với hai Quality Gate, các suite PostgreSQL cô lập và kịch bản trình duyệt. Dùng package scripts trên branch hiện tại. Runner hồi quy lịch sử yêu cầu branch `milestone/m2-core-crud` và kiểm kết quả assertion trong báo cáo Vitest. [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [M2-B acceptance](M2_B_ACCEPTANCE.md) · [M2-B runner](../../scripts/m2b_regression.py)
 
 ## M2-B v1.0.2 lifecycle acceptance
 
-After the guarded migration, run `python scripts/m2b_regression.py --run`. The Course PostgreSQL integration suite must execute at least 10 tests (no skipped/pending tests). It covers lifecycle audit actor role, instructor/admin archive permissions, restore policy, dashboard status counts and preservation of existing enrollment/progress. The new migration must be applied to testing first and development only after current-source unified evidence passes.
+Course DB integration kiểm actor role trong audit, quyền archive/restore, số khóa học theo trạng thái và việc giữ enrollment/progress. Runner tại checkpoint `1cd243d` đòi ít nhất 18 assertion PASS cho suite Course DB và từ chối assertion bị skip/pending. Đây là điều kiện của runner, kết quả CI ở trên được ghi nhận theo job/step. [Course integration](../../backend/tests/course.integration.test.ts) · [Runner assertions](../../scripts/m2b_regression.py)

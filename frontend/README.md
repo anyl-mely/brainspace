@@ -1,225 +1,62 @@
 # BrainSpace — Frontend
 
-Frontend của nền tảng học tập cá nhân có hỗ trợ AI BrainSpace 1.0.
+Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite, React Router Data Router, TanStack Query, Tailwind CSS và Zod. Ứng dụng đã có các luồng Account, Course và Admin dùng REST API của Backend.
 
-## 1. Trạng thái triển khai
+## Kiến trúc Frontend
 
-M1 Foundation — Issue #6.
+[AppProviders](src/app/providers/AppProviders.tsx) lắp TanStack Query và AuthProvider. [AppRouter](src/app/router/AppRouter.tsx) tạo browser Data Router từ cây route dùng chung. Public và workspace layouts cung cấp điều hướng theo vai trò.
 
-Đã xây dựng nền tảng Frontend, bao gồm:
+| Vị trí | Trách nhiệm |
+|---|---|
+| [features/auth](src/features/auth) | Trạng thái xác thực, khôi phục phiên, AccountContext và role policy |
+| [features/account](src/features/account) | Đăng ký, OTP, đăng nhập, khôi phục mật khẩu, Profile và Admin tài khoản |
+| [features/course](src/features/course) | Catalog, soạn khóa học, ghi danh, màn hình học và kiểm duyệt |
+| [layouts](src/layouts) và [components/layout](src/components/layout) | Public layout, learner/instructor/admin workspace, Profile và điều hướng |
+| [lib/api](src/lib/api) và [components/ui](src/components/ui) | Fetch client, parse hợp đồng API và UI primitives dùng chung |
 
-- Feature-based Architecture.
-- Public và Protected Routes.
-- Layout theo nhóm người dùng.
-- Authentication Context và Role-based Access Control.
-- API Client sử dụng Fetch API.
-- Runtime Response Validation sử dụng Zod.
-- Server State Management sử dụng TanStack Query.
-- Development Health Check.
-- ESLint, Prettier và Automated Testing.
+## Chức năng đã triển khai
 
-Các màn hình hiện tại là Foundation placeholders.
-Chưa triển khai Authentication thực tế và các module nghiệp vụ.
-Kết nối Backend thực tế đang chờ Issue #4 và #7.
+- **Account và Authentication:** Đăng ký và khôi phục mật khẩu qua OTP, đăng nhập/đăng xuất, đổi mật khẩu, cập nhật hồ sơ và avatar. AuthProvider giữ access token trong memory và khôi phục phiên qua refresh cookie. AccountContext thêm Bearer vào request cần xác thực. [Account pages](src/features/account/AccountPages.tsx) · [OTP pages](src/features/account/EmailPages.tsx) · [AuthProvider](src/features/auth/AuthProvider.tsx)
+- **Course Management:** Xem catalog và chi tiết công khai. Learner ghi danh, học và đánh dấu tiến độ. Instructor tạo và sửa khóa học, sắp xếp chương/bài, gửi duyệt và xem tiến độ học viên. Course editor giữ draft trong memory và cảnh báo khi điều hướng với thay đổi chưa lưu. [Course pages](src/features/course) · [M2 Courses](../docs/development/M2_COURSES.md)
+- **Admin Experience:** Dashboard có bộ đếm tài khoản, tài nguyên, usage AI đã ghi và trạng thái khóa học. Admin quản lý role/status, xem account audit và course audit, kiểm duyệt và thực hiện lifecycle actions theo quyền. Khi duyệt hoặc từ chối, UI gửi phiên bản khóa học tại thời điểm đã xem. [Admin pages](src/features/account/AdminPages.tsx) · [Course review](src/features/course/CourseAdminPages.tsx) · [M2 Admin](../docs/development/M2_ADMIN.md)
 
-## 2. Technology Stack
+## Routing và Authorization
 
-| Công nghệ       | Phiên bản |
-| --------------- | --------- |
-| Node.js         | 24.23.0   |
-| npm             | 11.21.3   |
-| React           | 19.3.1    |
-| TypeScript      | 6.0.3     |
-| Vite            | 8.4.1     |
-| React Router    | 8.5.3     |
-| Tailwind CSS    | 4.3.5     |
-| TanStack Query  | 5.108.6   |
-| React Hook Form | 7.93.0    |
-| Zod             | 4.6.7     |
-| ESLint          | 10.16.0   |
-| Prettier        | 3.10.2    |
-| Vitest          | 5.1.2     |
+| Route | Phạm vi và màn hình |
+|---|---|
+| `/courses`, `/courses/:courseId` | Catalog và chi tiết công khai. Backend quyết định course nào có thể xem |
+| `/login`, `/register` | Guest-only. Các route xác minh OTP, gửi lại mã và đặt lại mật khẩu nằm dưới public layout |
+| `/app/*` | STUDENT và INSTRUCTOR. `/app/enrollments` và các route khóa học/bài học con đã triển khai |
+| `/instructor/*` | INSTRUCTOR. Danh sách, tạo, chỉnh sửa khóa học và theo dõi tiến độ học viên |
+| `/admin/*` | ADMIN. Dashboard, tài khoản, kiểm duyệt và audit |
+| `/profile` | User đã xác thực với role STUDENT, INSTRUCTOR hoặc ADMIN |
 
-Các phiên bản trên là phiên bản đã cài đặt và kiểm thử
-ở Foundation. Sử dụng package-lock.json và npm ci
-để tái tạo dependency tree.
+`GuestOnlyRoute` và `ProtectedRoute` điều phối điều hướng. Backend thực thi role, ownership, enrollment và quyền trên tài nguyên. [Route tree](src/app/router/app-routes.tsx) · [Role policy](src/features/auth/auth-policy.ts)
 
-## 3. Yêu cầu môi trường
+## API Client và State Management
 
-- Git.
-- Node.js 24.23.0.
-- npm 11.21.3.
-- VS Code hoặc IDE tương đương.
-- Khuyến nghị sử dụng fnm để quản lý phiên bản Node.js.
+- **API client:** Fetch dùng `VITE_API_BASE_URL`, kiểm tra success/error envelope và payload bằng Zod, hỗ trợ HTTP 204, AbortSignal và lỗi `ApiError`. Avatar upload gửi image bytes qua API riêng. AuthProvider dùng một refresh request chung trong tab và có thể gửi lại request một lần sau 401 `UNAUTHENTICATED` khi phiên còn phù hợp. [API client](src/lib/api/api-client.ts) · [Account requests](src/features/auth/account.api.ts)
+- **State:** TanStack Query quản lý dữ liệu phía server và cache theo query key. Các query private được scope theo tài khoản hoặc role khi cần. Mutation làm mới các query liên quan và mặc định không tự retry. AuthProvider dọn cache khi bỏ phiên. Course editor theo dõi dirty state từng form để giữ nháp trong phiên làm việc. [Query defaults](src/app/providers/query-client.ts) · [Course cache hooks](src/features/course/course-hooks.ts) · [Draft state](src/features/course/course-draft.ts)
 
-Phiên bản Node.js được khai báo tại `.node-version`
-ở thư mục gốc repository.
+## Design System
 
-## 4. Hướng dẫn cài đặt
+Dùng Tailwind CSS, UI primitives và layout dùng chung. `ActionMenu` và `ConfirmationDialog` chuẩn hóa điều hướng thao tác và xác nhận. Trạng thái tải, rỗng, lỗi và phản hồi người dùng dùng nhãn tiếng Việt. Kiểm riêng layout responsive và focus của dialog trên trình duyệt. [UI components](src/components/ui) · [Design System](../docs/development/DESIGN_SYSTEM.md)
 
-Từ thư mục gốc repository:
+## Placeholder Modules
 
-```bash
-cd frontend
-node --version
-npm --version
-npm ci
-cp -n .env.example .env
-npm run dev
-```
+`/app` (Tổng quan), `/app/paths`, `/app/library`, `/app/notes`, `/app/tutor`, `/app/quizzes`, `/app/flashcards` và `/app/analytics` hiển thị `PagePlaceholder`. Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
 
-Truy cập http://localhost:5173.
+## Development và Testing
 
-## 5. Environment Variables
+Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest](package.json). Chuẩn bị API local và khai báo `VITE_API_BASE_URL` theo [Implementation Guide](../IMPLEMENTATION_GUIDE.md#4-frontend). Dùng cùng hostname cho Frontend và API trong development để refresh cookie hoạt động theo cấu hình same-site. Chạy các lệnh trong `frontend/`:
 
-| Biến              | Giá trị development          |
-| ----------------- | ---------------------------- |
-| VITE_API_BASE_URL | http://localhost:3000/api/v1 |
+| Lệnh | Mục đích |
+|---|---|
+| `npm ci` | Cài dependencies theo lockfile |
+| `npm run dev` | Khởi động Vite development server. Mặc định dùng localhost cổng 5173 |
+| `npm run test` | Chạy automated tests với Vitest |
+| `npm run test -- src/app/router/AppRouter.test.tsx` | Chạy test cây route và guards |
+| `npm run check` | Format check, lint, typecheck, test và build |
+| `npm run build` rồi `npm run preview` | Kiểm tra bản build tại local |
 
-- `.env.example` là file cấu hình mẫu.
-- `.env` được Git ignore.
-- Các biến VITE_* chỉ chứa cấu hình công khai.
-- Không lưu API key, JWT secret hoặc database credentials
-  trong Frontend.
-- Khi deploy, cấu hình API URL phù hợp trước khi build.
-
-## 6. Project Structure
-
-```text
-frontend/
-├── public/
-├── src/
-│   ├── app/
-│   │   ├── providers/
-│   │   ├── router/
-│   │   └── App.tsx
-│   ├── components/
-│   │   └── common/
-│   ├── features/
-│   │   └── auth/
-│   ├── layouts/
-│   ├── lib/
-│   │   ├── api/
-│   │   └── env.ts
-│   ├── index.css
-│   └── main.tsx
-├── .env.example
-├── .prettierignore
-├── .prettierrc.json
-├── eslint.config.js
-├── package.json
-├── package-lock.json
-├── vite.config.ts
-└── README.md
-```
-
-Các thư mục nghiệp vụ khác được bổ sung
-khi thực hiện Issue tương ứng.
-
-## 7. Routing và Authorization
-
-| Route              | Phạm vi truy cập    |
-| ------------------ | ------------------- |
-| /courses           | Public              |
-| /courses/:courseId | Public              |
-| /login             | Guest               |
-| /register          | Guest               |
-| /app/*             | STUDENT, INSTRUCTOR |
-| /instructor/*      | INSTRUCTOR          |
-| /admin/*           | ADMIN               |
-| /profile           | Authenticated users |
-| /forbidden         | Access denied page  |
-
-AuthProvider hiện áp dụng fail-closed.
-Protected routes yêu cầu đăng nhập và kiểm tra role.
-
-Không có tài khoản hoặc phiên đăng nhập giả
-trong mã nguồn ứng dụng.
-
-Frontend Route Guard không thay thế authentication,
-authorization và ownership validation tại Backend.
-
-## 8. API Client
-
-API Client được đặt tại `src/lib/api/`.
-
-Các trách nhiệm chính:
-
-- Đọc và kiểm tra API Base URL.
-- Gửi HTTP request bằng Fetch API.
-- Hỗ trợ JSON và multipart FormData.
-- Xử lý success response, error response và HTTP 204.
-- Chuẩn hóa lỗi bằng ApiError.
-- Kiểm tra response bằng Zod.
-- Hỗ trợ AbortSignal.
-- Không tự động retry mutation.
-- Chưa triển khai refresh token tự động.
-
-Health Check sử dụng GET /api/v1/health.
-
-Công cụ Backend connection chỉ xuất hiện
-trong môi trường development.
-
-## 9. Available Scripts
-
-| Script               | Mục đích                      |
-| -------------------- | ----------------------------- |
-| npm run dev          | Khởi động development server  |
-| npm run build        | Typecheck và production build |
-| npm run preview      | Kiểm tra production build     |
-| npm run lint         | Kiểm tra ESLint               |
-| npm run typecheck    | Kiểm tra TypeScript           |
-| npm run test         | Chạy automated tests          |
-| npm run test:watch   | Chạy test ở watch mode        |
-| npm run format       | Định dạng mã nguồn            |
-| npm run format:check | Kiểm tra định dạng            |
-| npm run check        | Chạy toàn bộ Quality Gate     |
-
-Trước khi tạo Pull Request:
-
-```bash
-npm run format
-npm run check
-npm audit
-```
-
-## 10. Testing
-
-Bộ kiểm thử Foundation:
-
-| Test suite                       | Test cases |
-| -------------------------------- | ---------: |
-| API Client                       |          6 |
-| API Client Contract              |          5 |
-| QueryClient                      |          8 |
-| Authentication Guard and Routing |         31 |
-| Total                            |         50 |
-
-Các test API sử dụng mock Fetch.
-Trạng thái authenticated trong routing tests
-chỉ được mô phỏng trong môi trường kiểm thử.
-
-Kết quả mock test không thay thế kiểm thử
-Frontend - Backend thực tế.
-
-## 11. Production Preview
-
-```bash
-npm run build
-npm run preview -- --port 4173 --strictPort
-```
-
-Truy cập http://localhost:4173.
-
-Production Preview không phải public deployment.
-
-## 12. Tài liệu liên quan
-
-- [Documentation Index](../docs/README.md)
-- [Functional Specification](../FUNCTIONAL_SPECIFICATION.md)
-- [Implementation Guide](../IMPLEMENTATION_GUIDE.md)
-- [UI Design](../docs/design/UI_DESIGN.md)
-- [API Specification](../docs/design/API_SPECIFICATION.md)
-- [Coding Conventions](../docs/development/CODING_CONVENTIONS.md)
-- [Testing Guide](../docs/development/TESTING_GUIDE.md)
-- [Git Workflow](../docs/development/GIT_WORKFLOW.md)
+Public layout có công cụ chẩn đoán development gọi liveness của Backend. Test router và component có mocks. Nghiệm thu phiên browser, điều hướng editor và luồng gửi/nhận OTP cần môi trường chạy thực tế. [PublicLayout](src/layouts/PublicLayout.tsx) · [Testing Guide](../docs/development/TESTING_GUIDE.md)

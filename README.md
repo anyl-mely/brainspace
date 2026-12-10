@@ -1,130 +1,62 @@
 # BrainSpace
 
-**Learn Smarter. Think Deeper.**
+BrainSpace là một không gian học tập cá nhân dành cho sinh viên và người tự học. Mục tiêu là nối các bước đặt mục tiêu, học, luyện tập, phân tích kết quả và ôn tập trong cùng một sản phẩm. Bản M1–M2 hiện có nền tảng ứng dụng, quản lý tài khoản và quy trình học qua khóa học. Các tính năng học tập có AI thuộc định hướng sản phẩm.
 
-BrainSpace is an AI-powered personal learning workspace designed to turn learning materials into understanding, practice, review and actionable learning insights.
+**Checkpoint M1–M2:** PR #52 đã merge tại `1cd243d`. **M3 đang ở giai đoạn discovery và chưa được phê duyệt phạm vi.** [M3 Discovery](docs/roadmap/M3_DISCOVERY.md)
 
-> Status: M1 Foundation in progress. The frontend foundation is
-> runnable locally, with routing, layouts, API client, authentication
-> guards and automated tests. Backend integration and business
-> features are not yet complete.
+## Chức năng đã triển khai
 
-## Why BrainSpace?
-
-Learners often collect scattered resources, struggle with difficult concepts, forget what they have studied and lack feedback on what to review next. BrainSpace connects these activities into one learning cycle: **Set goals → Learn → Practice → Analyze → Review → Improve**.
-
-## Planned features (v1.0)
-
-| Module | Planned capability |
+| Phạm vi | Chức năng |
 |---|---|
-| Authentication & profile | Registration, login/logout, student/instructor/admin roles |
-| Learning Path | Editable personal roadmaps, AI-generated suggestions, progress |
-| Course Management | Free courses, chapters, lessons, enrollment and moderation |
-| AI Tutor | Document-grounded Q&A with retrieval and source references |
-| Knowledge Library & Notes | Private PDF/TXT uploads, tags, notes and search |
-| Quiz & Flashcards | AI-generated practice, scoring and basic spaced review |
-| Learning Analytics | Progress, topic accuracy, due cards and review suggestions |
+| M1 — Application Foundation | SPA và layout theo vai trò, API client, REST API, health/readiness, kiểm tra phiên, PostgreSQL/Prisma và GitHub Actions CI |
+| M2-A — Authentication & Account Management | Đăng ký và đặt lại mật khẩu bằng OTP, SMTP adapter, đăng nhập và làm mới phiên, đổi mật khẩu, hồ sơ và avatar riêng tư, quản trị tài khoản và audit |
+| M2-B — Course Management | Catalog công khai, soạn khóa học với chương và bài học, sắp xếp, gửi duyệt, kiểm duyệt, ghi danh, hoàn thành bài học, theo dõi tiến độ, archive/restore và audit vòng đời |
+| M2 — Unified Technical Hardening | Kiểm phiên bản khi duyệt khóa học, bảo vệ thay đổi chưa lưu trong editor, làm mới thống kê trạng thái và audit Course sau thao tác Admin |
 
-Knowledge graphs, community, advanced gamification, payments and external reminders are outside the committed v1.0 scope.
+## Module chưa triển khai đầy đủ
 
-## Proposed technology stack
+- **Placeholder:** Learning Path, AI Tutor, Knowledge Library & Smart Notes, Quiz & Flashcards và Learner Analytics. Tiến độ theo khóa học đã có trong Course Management.
+- **Planned:** Knowledge Graph, Gamification & Community và Notification & Learning Reminder. Phạm vi theo baseline được ghi trong [Functional Specification](FUNCTIONAL_SPECIFICATION.md).
+- **Spike:** Quy trình RAG với Gemini, PDF/TXT và trích dẫn được thử nghiệm riêng. [RAG Provider Spike](docs/design/RAG_PROVIDER_SPIKE.md)
 
-React + TypeScript + Vite, React Router, Tailwind CSS; Node.js + Express + TypeScript; PostgreSQL + Prisma; pgvector and one LLM/embedding provider; private object storage. Architecture: modular monolith with REST APIs. Public deployment is a release goal.
+Xem route, phạm vi nghiệp vụ và phần còn thiếu của từng module tại [Module Status](docs/development/MODULE_STATUS.md).
 
-## Repository structure
+## Technology Stack
 
-```text
-brainspace/
-├── .github/                 # Issue and pull request templates
-├── frontend/                # React application foundation
-├── backend/                 # Backend foundation planned
-├── docs/                    # Project and technical documentation
-├── .node-version            # Shared Node.js runtime version
-├── README.md
-├── CONTRIBUTING.md
-├── FUNCTIONAL_SPECIFICATION.md
-└── IMPLEMENTATION_GUIDE.md
-```
+| Thành phần | Công nghệ hiện hành |
+|---|---|
+| Frontend | React, TypeScript, Vite, React Router Data Router, Tailwind CSS, TanStack Query, Zod |
+| Backend | Node.js, Express, TypeScript, Zod và REST API trong một modular monolith |
+| Database | PostgreSQL 17, pgvector, Prisma 7 và SQL migrations |
+| Tích hợp | Nodemailer qua SMTP, Mailpit cho local, private filesystem storage cho avatar |
+| Kiểm thử và CI | Vitest, Supertest, Testing Library, ESLint, Prettier và GitHub Actions |
 
-## Getting started
+## Cấu trúc repository
 
-### Clone the repository
+| Đường dẫn | Nội dung |
+|---|---|
+| [frontend/](frontend) | React SPA, các workspace và feature Auth, Account, Course |
+| [backend/](backend) | Express API, cấu hình, middleware, services, tests và Docker Compose |
+| [backend/prisma/](backend/prisma) | Prisma schema, SQL migrations và seed dữ liệu demo |
+| [scripts/](scripts) | Runner hồi quy của checkpoint M2 |
+| [spikes/rag-provider/](spikes/rag-provider) | Package thử nghiệm RAG độc lập |
+| `docs/` | Project Knowledge Base, tài liệu phát triển và roadmap |
+| [.github/](.github) | CI workflow và mẫu Issue/PR |
 
-```bash
-git clone https://github.com/anyl-mely/brainspace.git
-cd brainspace
-```
+## Bắt đầu phát triển
 
-Existing collaborators should update their remote URL rather than clone again if their local copy is already correct.
+Dùng Node.js theo [`.node-version`](.node-version), npm theo package manifests và Docker Compose cho PostgreSQL local. Quy trình setup Backend/Frontend, cấu hình theo môi trường và kiểm thử nằm trong [Implementation Guide](IMPLEMENTATION_GUIDE.md).
 
-### Frontend development
+## Project Knowledge Base
 
-Required runtime: Node.js 24.23.0 and npm 11.21.3.
+Kiến trúc, đặc tả API, tài liệu phát triển và bằng chứng nghiệm thu được tra theo mục đích đọc. [Mục lục Project Knowledge Base](docs/README.md)
 
-The Node.js version is recorded in `.node-version`
-at the repository root.
+## Nhóm phát triển và phát hành
 
-```bash
-cd frontend
-npm ci
-cp -n .env.example .env
-npm run dev
-```
+Nhóm gồm [anyl-mely](https://github.com/anyl-mely) (Leader / Platform), [khongloan9811-arch](https://github.com/khongloan9811-arch) (AI & Knowledge) và [Quanndhe186402](https://github.com/Quanndhe186402) (Learning Intelligence). Quy trình đóng góp dùng GitHub Flow với PR review độc lập. Theo dõi phân công và kế hoạch tại [Project Roadmap](docs/project-management/PROJECT_ROADMAP.md) và [Kickoff Issue #2](https://github.com/anyl-mely/brainspace/issues/2).
 
-Open http://localhost:5173.
-
-Run the frontend quality gate:
-
-```bash
-npm run check
-```
-
-See the [Frontend README](frontend/README.md)
-for architecture, configuration and testing instructions.
-
-### Backend development
-
-Backend scaffolding, database configuration, migrations,
-seed data and API integration are still in progress.
-
-The frontend health check is prepared for
-GET /api/v1/health, but real integration remains pending.
-
-See the [Implementation Guide](IMPLEMENTATION_GUIDE.md)
-for the planned backend setup.
-
-## Documentation
-
-**[Documentation index](docs/README.md)** — Browse documents by purpose.
-
-Development documentation and Issue/PR templates are maintained in Vietnamese for the team. Technical identifiers, commands and filenames retain their original form.
-
-- [Functional specification](FUNCTIONAL_SPECIFICATION.md)
-- [Implementation guide](IMPLEMENTATION_GUIDE.md)
-- [Contribution guidelines](CONTRIBUTING.md)
-- [Git workflow](docs/development/GIT_WORKFLOW.md)
-- [Coding conventions](docs/development/CODING_CONVENTIONS.md)
-- [Project roadmap](docs/project-management/PROJECT_ROADMAP.md)
-- [Database design](docs/design/DATABASE_DESIGN.md)
-- [API specification](docs/design/API_SPECIFICATION.md)
-- [Testing guide](docs/development/TESTING_GUIDE.md)
-- [Kickoff checklist](docs/project-management/KICKOFF_CHECKLIST.md)
-- [Milestone dependency analysis](docs/project-management/DEPENDENCY_ANALYSIS.md)
-- [UI design and wireframes](docs/design/UI_DESIGN.md)
-- [Frontend development guide](frontend/README.md)
-
-## Team
-
-A team of three developers: [anyl-mely](https://github.com/anyl-mely) (Leader / Platform), [khongloan9811-arch](https://github.com/khongloan9811-arch) (AI & Knowledge), and [Quanndhe186402](https://github.com/Quanndhe186402) (Learning Intelligence). See the [Project Roadmap](docs/project-management/PROJECT_ROADMAP.md) for issue ownership and [Kickoff Issue #2](https://github.com/anyl-mely/brainspace/issues/2) for recorded team decisions. Individual contributions are tracked through issues, commits and independently reviewed pull requests.
-
-## Development workflow
-
-GitHub Flow: short-lived task branches from `main`, Conventional Commits, pull requests, at least one independent approval and merge commits. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Live demo
-
-Not deployed yet. A public URL and safe demo accounts will be added after deployment and verification.
+Chưa có URL public demo được xác minh trong tài liệu này.
 
 ## License
 
-No open-source license has been selected. The repository's public visibility does not itself grant a license to reuse the code. The team will decide licensing before release.
+Repository BrainSpace hiện được công khai trên GitHub. Dự án chưa có file `LICENSE` chính thức. Việc công khai repository tự nó không cấp quyền sử dụng hoặc phân phối mã nguồn. Nhóm sẽ quyết định giấy phép trước khi phát hành.

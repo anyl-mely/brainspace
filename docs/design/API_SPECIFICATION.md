@@ -1,6 +1,106 @@
 # Đặc tả REST API — BrainSpace 1.0
 
-Đường dẫn cơ sở: `/api/v1`; dữ liệu trao đổi dùng JSON, ngoại trừ tải lên bằng multipart. Tài liệu này mô tả hợp đồng thiết kế API; chưa phải API đang chạy hoặc file OpenAPI. Cần xác nhận schema của request/response trước khi triển khai, sau đó mô tả hành vi thực tế bằng Swagger/OpenAPI.
+Đường dẫn cơ sở là `/api/v1`. Phần đầu ghi hợp đồng hiện hành tại `1cd243d` (M1–M2). Các mục đánh số bên dưới lưu thiết kế ban đầu và lịch sử thay đổi. Avatar upload nhận raw bytes. Tài liệu multipart thuộc thiết kế Library.
+
+## Hợp đồng hiện hành M1–M2
+
+- JSON thành công dùng `{success:true,data}`. HTTP 204 không có body. Lỗi dùng `{success:false,error:{code,message,requestId,details?}}`. Server sinh `X-Request-Id`. Zod trả 400 `VALIDATION_ERROR` với danh sách field cho schema lỗi. JSON strict giới hạn 100 KB. JSON sai trả 400, quá giới hạn trả 413, encoding không hỗ trợ trả 415. Đường dẫn không tồn tại trả 404 và lỗi bất ngờ trả 500 generic.
+- **Bearer** là phiên đã được kiểm tra trong DB. Thiếu/hết hạn/bị thu hồi trả 401 `UNAUTHENTICATED`, vai trò sai trả 403 `FORBIDDEN`. Course dùng 404 với tài nguyên không nhìn thấy. ID trong path và audit filters là UUID. Avatar version cũng là UUID. Response timestamps được serialize ISO UTC.
+- **Origin** trong bảng yêu cầu header khớp chính xác allowlist. CORS kiểm tra Origin nếu có. Rate limit thuộc từng middleware trên mỗi process/IP, trả 429 `RATE_LIMITED` kèm `Retry-After`. Các handlers Account/Course, readiness và session probe dùng `Cache-Control: no-store`.
+
+Nguồn chung: [Express app](../../backend/src/app.ts), [error handler](../../backend/src/middlewares/error-handler.ts), [auth middleware](../../backend/src/modules/auth/auth.middleware.ts), [API client](../../frontend/src/lib/api/api-client.ts), [API client contract tests](../../frontend/src/lib/api/api-client.contract.test.ts).
+
+### Foundation
+
+Health là HTTP liveness qua Health router. Readiness là DB probe gắn trực tiếp vào Express app. Session probe dùng cho xác thực phiên.
+
+| Method / endpoint | Quyền và input | Thành công | Lỗi đặc thù |
+|---|---|---|---|
+| GET `/health` | Public | 200 `{status:"ok",service:"brainspace-api"}` | Liveness không query DB |
+| GET `/ready` | Public | 200 `{status:"ready"}` sau DB probe | 503 `SERVICE_UNAVAILABLE` |
+| GET `/auth/session` | Bearer | 200 `{id,role}` | 401 nếu phiên không hợp lệ |
+
+Nguồn: [health route](../../backend/src/modules/health/health.routes.ts), [production wiring](../../backend/src/server.ts), [session route](../../backend/src/modules/auth/auth.routes.ts), [session verifier](../../backend/src/modules/auth/session-verifier.ts), [app tests](../../backend/tests/app.test.ts), [foundation auth tests](../../backend/tests/auth-foundation.test.ts).
+
+### Account và Auth
+
+**ProfileUser** gồm `id,email,displayName,avatarUrl,bio,preferences,role,status,emailVerifiedAt,createdAt,updatedAt`. `avatarUrl,bio,emailVerifiedAt` có thể null. **RegistrationUser** gồm `id,email,displayName,role,status,emailVerifiedAt`. **AdminUser** gồm `id,email,displayName,role,status,emailVerifiedAt,createdAt,updatedAt`. Session DTO là `{user:ProfileUser,accessToken}`. Các biến thể của user DTO dựa trên các field server chọn.
+
+| Method / endpoint | Quyền và input | Thành công | Lỗi đặc thù |
+|---|---|---|---|
+| POST `/auth/register`, `/auth/resend-verification` | Public + Origin · `{email}` | 202 `{accepted:true}` · gửi mã nếu đủ điều kiện | 429 · có thể 409 nếu hết retry transaction |
+| POST `/auth/verify-email` | Public + Origin · `{email,code}` | 200 `{grant}` | 400 `INVALID_OTP`, 429, 409 khi xung đột |
+| POST `/auth/complete-registration` | Public + Origin · `{token,password,displayName}` | 201 RegistrationUser · tạo/khôi phục STUDENT đủ điều kiện | 400 `INVALID_EMAIL_TOKEN`, 409 `CONFLICT`, 429 |
+| POST `/auth/forgot-password` | Public + Origin · `{email}` | 202 `{accepted:true}` · gửi mã cho user ACTIVE đã xác thực | 429, 409 khi xung đột |
+| POST `/auth/verify-reset-code` | Public + Origin · `{email,code}` | 200 `{grant}` cho reset | 400 `INVALID_OTP`, 429, 409 khi xung đột |
+| POST `/auth/reset-password` | Public + Origin · `{token,newPassword}` | 204, tiêu thụ grant, thu hồi phiên và xóa cookie tại browser gọi | 400 `INVALID_EMAIL_TOKEN`, 429, 409 khi xung đột |
+| POST `/auth/login` | Public + Origin · `{email,password}` | 200 Session DTO + refresh cookie | 401 `INVALID_CREDENTIALS`, 403 `EMAIL_NOT_VERIFIED` cho ACTIVE có mật khẩu đúng, 429, 409 khi xung đột |
+| POST `/auth/refresh` | Origin + refresh cookie hợp lệ | 200 Session DTO + cookie đã xoay, giữ hạn tuyệt đối | 401 nếu cookie hoặc phiên sai, 429, 409 khi xung đột |
+| POST `/auth/logout` | Origin, cookie/Bearer nếu có | 204, thu hồi phiên khớp và xóa cookie · lặp lại vẫn an toàn | 403 nếu Origin sai/thiếu |
+| GET `/users/me` | Bearer, chính mình | 200 ProfileUser | 401 nếu user không còn đủ điều kiện |
+| PATCH `/users/me` | Bearer · ít nhất một trong `displayName,bio,preferences` | 200 ProfileUser | 400 payload ngoài allowlist, 401, 409 khi xung đột |
+| POST `/users/me/change-password` | Bearer + Origin · `{currentPassword,newPassword}`, hai giá trị khác nhau | 204, thu hồi phiên và xóa cookie | 400 `INVALID_CURRENT_PASSWORD`, 401, 429, 409 khi xung đột |
+| POST `/users/me/avatar` | Bearer + Origin · raw JPEG/PNG/WebP | 200 ProfileUser với avatar mới | 400 `INVALID_AVATAR`, 409, 413, 415, 429, 503 `STORAGE_UNAVAILABLE` |
+| GET `/users/me/avatar/:version` | Bearer, owner và đúng version đang hoạt động | 200 `{contentType:"image/webp",base64}` | 400 UUID lỗi, 404 thiếu hoặc ngoài quyền, 503 storage lỗi |
+| DELETE `/users/me/avatar` | Bearer + Origin | 200 ProfileUser với `avatarUrl:null` | 409 khi xung đột, 429 |
+| GET `/admin/users` | Bearer ADMIN · `page,limit,search,role,status,sort` | 200 trang AdminUser | 400 filter không hợp lệ, 401/403 |
+| PATCH `/admin/users/:id` | Bearer ADMIN · `{role?:"STUDENT"\|"INSTRUCTOR",status?:"ACTIVE"\|"LOCKED",expectedUpdatedAt?}` · có role hoặc status | 200 AdminUser · audit và thu hồi phiên theo thay đổi thực tế | 400 input, 404 target, 409 `CONFLICT` nếu stale hoặc `INVALID_STATE` nếu vi phạm chính sách Admin |
+| GET `/admin/audit-logs` | Bearer ADMIN · `page,limit,action?,actorId?,targetId?,from?,to?` | 200 trang audit gồm ID, createdAt, actor/target ID và tên hiện tại nullable, action, role/status trước và sau | 400 filter sai, 401/403 |
+| GET `/admin/analytics` | Bearer ADMIN | 200 `{users,activeUsers,instructors,courses,documents,aiRequests,aiTokens}` · Documents loại DELETING, AI lấy count/sum từ DB | 401/403 |
+
+- Account email trim/lowercase, tối đa 254 ký tự. `code` đúng 6 chữ số. `token` dùng grant Base64URL 43 ký tự. Password 8–72 byte UTF-8. DisplayName trim 1–100. Bio nullable tối đa 2.000. Preferences là object JSON, chuỗi serialize tối đa 10.000 ký tự. PATCH profile không nhận `avatarUrl`.
+- OTP hết hạn sau 5 phút và bị khóa sau 5 lần sai. Cooldown 60 giây và tối đa 5 lần cấp trong cửa sổ một giờ theo email/mục đích. Grant hết hạn sau 10 phút, dùng một lần và tách mục đích. 202 có thể là request không đủ điều kiện, trong cooldown/quota hoặc mail delivery lỗi. Các endpoint gửi OTP chia sẻ bucket 6/phút. Verify chia sẻ 20/phút. Complete/reset chia sẻ 10/phút. Login 12/phút, refresh 60/phút, change-password 10/phút. Upload và delete avatar dùng chung 10/phút. Giới hạn ảnh 2 MiB, 12 triệu pixel và 2 tác vụ xử lý đồng thời.
+- `brainspace_refresh`: HttpOnly, SameSite=Lax, Secure ở production, host-only và path `/api/v1/auth`. JWT HS256 có `sub,sid,exp`, issuer `brainspace-api`, audience `brainspace-web`. Mặc định access 15 phút (1–15), phiên tuyệt đối 7 ngày (1–30). Refresh xoay hash SHA-256. Request Bearer lấy role/status hiện hành từ DB.
+- Trang trả `{items,pagination:{page,limit,total}}`. Account Admin page 1–100.000, limit 1–100, mặc định 1/20. Search tên/email trim tối đa 150. Sort `createdAt:desc` mặc định, `createdAt:asc,email:asc,email:desc`. Role filter nhận cả ADMIN. Audit action gồm `ROLE_CHANGED,STATUS_CHANGED,ROLE_AND_STATUS_CHANGED`, `from` inclusive, `to` exclusive, ISO UTC và from trước to. Audit ghi thay đổi thực tế, giữ Admin active cuối cùng và chặn tự khóa/tự hạ quyền.
+
+Nguồn: [routes](../../backend/src/modules/account/account.routes.ts), [schemas](../../backend/src/modules/account/account.schemas.ts), [account service](../../backend/src/modules/account/account.service.ts), [OTP logic](../../backend/src/modules/account/otp.ts), [registration](../../backend/src/modules/account/registration.service.ts), [recovery](../../backend/src/modules/account/email-token.service.ts), [account client](../../frontend/src/features/auth/account.api.ts), [email pages](../../frontend/src/features/account/EmailPages.tsx), [admin DTO](../../frontend/src/features/account/admin-data.ts), [account integration](../../backend/tests/account.integration.test.ts), [avatar details](../development/M2_PROFILE_STORAGE.md).
+
+### Course
+
+PublicCourse gồm `id,title,description,category,level,status,createdAt,updatedAt,instructor:{displayName},chapterCount`. ManagedCourse thêm `instructorId,moderationReason,enrollmentCount`. Owner là Instructor sở hữu khóa học. Learner gồm STUDENT và INSTRUCTOR. Quy ước trang giống Account. Course page 1–1.000, limit 1–100, mặc định 1/20, input là chuỗi số thập phân dương. Catalog filters gồm `search` tối đa 150 (chứa chuỗi literal trong title, không phân biệt hoa thường), `category` so khớp giá trị chính xác, và `level` thuộc BEGINNER/INTERMEDIATE/ADVANCED. Owned/Admin list thêm status thuộc DRAFT/PENDING/PUBLISHED/REJECTED/ARCHIVED.
+
+| Method / endpoint | Quyền và input | Thành công / ràng buộc |
+|---|---|---|
+| GET `/courses` | Public · catalog filters | 200 trang PublicCourse PUBLISHED |
+| GET `/courses/:id` | Public với Bearer tùy chọn | 200 PublicCourse cho PUBLISHED hoặc learner đã ghi danh với archive được phép · ManagedCourse cho owner/Admin · 401 nếu gửi Bearer không hợp lệ, 404 nếu ngoài phạm vi |
+| GET `/instructor/courses` | Bearer INSTRUCTOR · owned filters | 200 trang ManagedCourse sở hữu |
+| POST `/courses` | Bearer INSTRUCTOR · `{title,category,level,description?}` | 201 ManagedCourse ở DRAFT |
+| PATCH `/courses/:id` | Owner, DRAFT · ít nhất một metadata field | 200 ManagedCourse · cập nhật revision |
+| DELETE `/courses/:id` | Owner, DRAFT | 204 · 409 nếu có enrollment/dependency |
+| GET `/courses/:id/content` | Bearer · owner, Admin ngoài DRAFT, hoặc Learner enrolled có quyền đọc | 200 `{id,title,status,chapters,completedIds,total,progress,canManage,canRestore,deletionPolicy?}` · outline chứa ID/title/sortOrder và lesson outlines · deletionPolicy chỉ cho owner DRAFT, gồm blockedLessonIds/blockedChapterIds |
+| GET `/lessons/:id` | Bearer · quyền như content | 200 lesson editor DTO thêm `courseId,completed,canComplete` · 404 nếu ngoài phạm vi |
+| POST `/courses/:id/chapters` | Owner DRAFT · `{title}` | 201 chapter DTO `{id,courseId,title,sortOrder}` · tối đa 100 chapter/course |
+| PATCH `/chapters/:id` | Owner DRAFT · `{title}` | 200 chapter DTO |
+| DELETE `/chapters/:id` | Owner DRAFT | 204 · 409 nếu child lesson có progress hoặc attachmentKey |
+| PATCH `/courses/:id/chapters/reorder` | Owner DRAFT · `{orderedIds}` | 204 · toàn bộ sibling IDs đúng một lần |
+| POST `/chapters/:id/lessons` | Owner DRAFT · `{title,markdown?,videoUrl?}` | 201 DTO `{id,chapterId,title,sortOrder,markdown,videoUrl}` · tối đa 200 lesson/chapter |
+| PATCH `/lessons/:id` | Owner DRAFT · không rỗng, subset của lesson fields | 200 lesson editor DTO |
+| DELETE `/lessons/:id` | Owner DRAFT | 204 · 409 nếu có progress hoặc attachmentKey |
+| PATCH `/chapters/:id/lessons/reorder` | Owner DRAFT · `{orderedIds}` | 204 · toàn bộ sibling IDs đúng một lần |
+| POST `/courses/:id/submit` | Owner DRAFT · body rỗng hoặc `{reason?}` | 200 ManagedCourse ở PENDING khi có ít nhất một lesson |
+| POST `/courses/:id/reopen-draft` | Owner PUBLISHED/REJECTED · body rỗng hoặc `{reason?}` | 200 ManagedCourse ở DRAFT |
+| POST `/courses/:id/archive` | Owner PUBLISHED · body rỗng hoặc `{reason?}` | 200 ManagedCourse ở ARCHIVED, audit lifecycle |
+| POST `/courses/:id/restore` | Owner ARCHIVED có provenance phù hợp · body rỗng hoặc `{reason?}` | 200 ManagedCourse ở DRAFT · audit lifecycle · 409 nếu owner không có quyền restore |
+| GET `/admin/courses` | Bearer ADMIN · catalog filters và status, mặc định PENDING | 200 trang ManagedCourse mọi owner theo filter |
+| PATCH `/admin/courses/:id/status` | Bearer ADMIN · `{status,reason,expectedUpdatedAt}` | 200 ManagedCourse · chỉ PENDING → PUBLISHED/REJECTED, publish cần lesson · stale/invalid state 409, schema sai 400 |
+| POST `/admin/courses/:id/archive` | Bearer ADMIN · `{reason}` | 200 ManagedCourse, PENDING/PUBLISHED → ARCHIVED, audit lifecycle |
+| POST `/admin/courses/:id/restore` | Bearer ADMIN · `{reason}` | 200 ManagedCourse, ARCHIVED → DRAFT, audit lifecycle |
+| GET `/admin/course-analytics` | Bearer ADMIN | 200 `{total,draft,pending,published,rejected,archived}` |
+| GET `/admin/course-audit-logs` | Bearer ADMIN · `page,limit,courseId?` | 200 trang `{id,createdAt,actorId,actorRole,actorDisplayName,courseId,courseTitle,beforeStatus,afterStatus,reason}` · actorDisplayName nullable, giá trị hiện tại |
+| GET `/courses/:id/enrollment` | Bearer Learner | 200 membership `{id,courseId,enrolledAt}` hoặc null (không kiểm tra visibility của course) |
+| POST `/courses/:id/enroll` | Bearer Learner | 200 membership hiện có hoặc mới nếu PUBLISHED · 409 tự ghi danh, 404 nếu course không có hoặc không mở cho ghi danh mới |
+| GET `/enrollments/me` | Bearer Learner · `page,limit` | 200 trang `{id,enrolledAt,course:{id,title,status,instructor:{displayName}},completed,total,progress,available}` |
+| PATCH `/lessons/:id/progress` | Bearer Learner enrolled có quyền đọc · `{completed:boolean}` | 200 `{completed,total,completedCount,progress}` · complete/undo idempotent |
+| GET `/courses/:id/students/progress` | Owner · `page,limit` | 200 trang `{id,enrolledAt,user:{id,displayName},completed,total,progress}` |
+
+- Course 400 cho schema sai, 401/403 cho auth/role, 404 khi thiếu quyền theo ownership/visibility, 409 cho state/dependency/reorder conflict và khi hết retry ghi. Text trim và cấm null byte. Title 1–150, category 1–80, description ≤10.000, Markdown ≤20.000, HTTPS video URL ≤2.048 không có credentials, có thể null. Reorder nhận mảng UUID duy nhất, tối đa 200. Server kiểm tra đúng tập sibling. Reason trim 1–1.000 ký tự. Bắt buộc cho Admin. Approve/reject bắt buộc `expectedUpdatedAt` UTC ISO chính xác tới millisecond từ Course đã review. Archive/restore có contract riêng.
+- Learner đã ghi danh giữ quyền đọc khi archive từ PUBLISHED hoặc legacy được policy chấp nhận. Archive PENDING hoặc provenance mâu thuẫn/mơ hồ sẽ chặn. Instructor restore cần lifecycle event mới nhất là PUBLISHED → ARCHIVED bởi chính owner, với thời điểm không mơ hồ. Admin restore xử lý cả legacy. Restore về DRAFT và phải review lại. Progress là phần trăm làm tròn, 0 khi tổng bằng 0.
+
+Nguồn: [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../../backend/src/modules/course/course.schemas.ts), [course service](../../backend/src/modules/course/course.service.ts), [content service](../../backend/src/modules/course/course-content.service.ts), [enrollment service](../../backend/src/modules/course/course-enrollment.service.ts), [frontend DTO](../../frontend/src/features/course/course-data.ts), [frontend request hooks](../../frontend/src/features/course/course-hooks.ts), [integration tests](../../backend/tests/course.integration.test.ts).
+
+## Thiết kế ban đầu và lịch sử hợp đồng
+
+Các mục dưới đây giữ baseline và ví dụ thiết kế của BrainSpace 1.0. Danh mục thiết kế bao gồm Learning Path, Library/Notes, AI Tutor, Quiz/Flashcards và Learning Analytics chưa có REST API tại commit đối chiếu. Tham khảo [Module Status](../development/MODULE_STATUS.md) trước khi dùng một endpoint trong mục này.
 
 ## 1. Quy ước chung
 
@@ -116,7 +216,7 @@ và `tagIds` tùy chọn (chuỗi JSON chứa mảng UUID).
 Trả HTTP 201 sau khi lưu private object và metadata UPLOADED.
 Quy trình xử lý tiếp theo chuyển PROCESSING rồi READY hoặc FAILED.
 READY chỉ có sau khi lưu embeddings thành công.
-M2 triển khai upload và quản lý metadata; AI processing ở M3.
+Baseline từng dự kiến upload/metadata ở M2 và AI processing ở M3. M2 chỉ triển khai upload avatar. Library upload/processing chưa có trong runtime và phạm vi M3 đang chờ duyệt.
 
 `POST /documents/:id/retry`: HTTP 202 khi chấp nhận xử lý lại
 document FAILED. Không tạo processing job trùng.

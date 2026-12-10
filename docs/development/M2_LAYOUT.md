@@ -1,5 +1,7 @@
 # BrainSpace — M2-A v4.3: Application Layouts
 
+**Layout hiện hành sau Hardening v2.** Cây route dùng chung chạy qua `createBrowserRouter` và `RouterProvider`. Test router dùng `createMemoryRouter`. Catalog, authoring, enrollment và Admin Course đã dùng page thật. Tổng quan Learner và các route giữ chỗ được liệt kê trong Module Status. AccountMenu đọc hồ sơ/avatar riêng qua AccountContext và dùng initials dự phòng. Các ghi chú v4.3 bên dưới mô tả mốc thiết kế. [Routes](../../frontend/src/app/router/app-routes.tsx) · [Layout](../../frontend/src/components/layout/LayoutChrome.tsx) · [AppRouter tests](../../frontend/src/app/router/AppRouter.test.tsx) · [Module Status](MODULE_STATUS.md)
+
 ## Phạm vi
 
 Kế thừa Design System v4.2 và route/role policy hiện hành. Chỉ thay đổi composition và điều hướng Frontend: public, learner, instructor, admin, profile và màn hình authentication. Không đổi API, authentication handlers, OTP, session, database, dependencies hoặc phân quyền. Không bổ sung chức năng nghiệp vụ giả.
