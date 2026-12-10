@@ -1,0 +1,50 @@
+# BrainSpace — Design System 1.0
+
+## Phạm vi v4.2
+
+Dùng React + TypeScript + Tailwind hiện có. Không đổi API, schema, quyền hoặc dữ liệu. Tiếng Việt là ngôn ngữ mặc định. Mục tiêu là các module tái sử dụng cùng primitives thay vì tự tạo UI tương tự. Chưa phải bộ UI hoàn chỉnh; layout/auth composition thuộc v4.3, avatar upload thuộc v4.4, dialog quản trị và audit log thuộc v4.5.
+
+## Quy chuẩn
+
+- Màu chủ đạo indigo (tham chiếu #4F46E5); văn bản slate-900 (#0F172A); nền sáng slate; success/danger dùng màu xanh/đỏ đủ dễ đọc. Tailwind theme đang dùng là nguồn thực thi, mã HEX chỉ định hướng nhận diện.
+- Giữ font hệ thống hiện có có hỗ trợ tiếng Việt; không thêm font/CDN ở v4.2. Khoảng cách dựa trên bội số 4px. Border mảnh, radius 8–12px, shadow nhẹ.
+- Button mặc định type=button; mọi thao tác submit phải khai báo type=submit. Busy ngăn click, hiển thị trạng thái và aria-busy. Không ghi dữ liệu chỉ vì người dùng mở màn hình.
+- Input có label, native autocomplete, required, disabled; lỗi có thông báo bằng chữ. PasswordField mặc định ẩn, hiện/ẩn độc lập. Không ngăn paste mật khẩu/OTP.
+- Focus rõ ràng; không chỉ dựa vào màu cho trạng thái; reduced motion; bố cục responsive; kiểm tra bàn phím và zoom. Hướng tới WCAG AA, chưa tuyên bố đạt chứng nhận.
+- Alert dùng role=alert cho lỗi; LoadingState và thông báo trạng thái dùng role=status. Không tạo toast giả hoặc thao tác không hoạt động. EmptyState có lời giải thích phù hợp.
+- Enum, API và code tiếng Anh; dùng nhãn tiếng Việt trong locales/vi-labels.ts. Số hiển thị theo vi-VN, dữ liệu số gốc không đổi.
+- Avatar dùng tên viết tắt dự phòng, chưa tải ảnh từ URL bên thứ ba trong component này. V4.4 sẽ nối Storage Service.
+- Không hiển thị raw JSON, secret, OTP/token trong log, lỗi kỹ thuật hoặc chỗ giữ chỗ Foundation trên giao diện người dùng.
+
+## Cấu trúc
+
+- frontend/src/components/ui/styles.ts: token dạng Tailwind class, cx.
+- frontend/src/components/ui/primitives.tsx: Button, TextInput, SelectInput, TextArea, Panel, PageHeader, Alert, LoadingState, EmptyState, RoleBadge, StatusBadge, Avatar, MetricCard.
+- frontend/src/components/common/PasswordField.tsx: shared password input.
+- frontend/src/components/ui/primitives.test.tsx: 8 test về hành vi native, nhãn, trạng thái và định dạng.
+
+## Cách dùng
+
+```tsx
+import { Button, Panel, TextInput, Alert } from '../components/ui/primitives'
+
+// Ví dụ cấu trúc; truyền handler thực tế trong feature.
+<Panel>
+  <label>Tiêu đề<TextInput name="title" required /></label>
+  <Button type="submit" busy={isSaving}>Lưu thay đổi</Button>
+  {errorMessage && <Alert tone="error">{errorMessage}</Alert>}
+</Panel>
+```
+
+Không nhét business logic vào primitives. Feature quyết định quyền, dữ liệu, validation và API. Khi thêm primitive, bổ sung test và cập nhật tài liệu. Modal/action menu, table pagination dùng chung sẽ triển khai khi v4.5/M2-B có nhu cầu cụ thể; không thêm component giả.
+
+## Kiểm chứng
+
+Chạy frontend npm run format, npm run check. Kiểm tra lại đăng nhập, OTP, khôi phục mật khẩu, hồ sơ, quản trị, submit bằng Enter, hiện/ẩn mật khẩu, bộ lọc và trạng thái loading/error/empty. Kiểm tra ở desktop và viewport nhỏ. Không đánh dấu PASS khi chưa có bằng chứng.
+
+
+## v4.6.2 — Bảng dữ liệu và trường mật khẩu
+
+- Bảng quản trị người dùng: cột tài khoản căn trái; tiêu đề và ô Vai trò, Trạng thái, Ngày tạo, Thao tác căn giữa ngang/dọc. Ngày `dd/MM/yyyy` và giờ `HH:mm` trên hai dòng theo múi giờ trình duyệt. Giữ bảng cuộn ngang và ActionMenu portal trên mobile.
+- Badge Bạn nhận diện tài khoản hiện tại; ô thao tác hiển thị dấu gạch ngang với thông tin hỗ trợ trình đọc màn hình, không có Dropdown. Hồ sơ riêng vẫn ở Cài đặt tài khoản.
+- PasswordField có hint tùy chọn, liên kết aria-describedby; không dùng hint tạo mật khẩu mới ở login. Dùng chung policy 8–72 byte UTF-8; không cắt mật khẩu khi paste; giữ nút hiện/ẩn.

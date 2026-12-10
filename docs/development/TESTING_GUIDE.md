@@ -15,7 +15,7 @@
 
 | ID | Yêu cầu | Tình huống | Kết quả mong đợi |
 | --- | --- | --- | --- |
-| T01 | AUTH-01 | Đăng ký bằng email hợp lệ, sau đó đăng ký trùng email | Chỉ tạo một user, mật khẩu chỉ lưu dạng hash, trả 409 khi trùng |
+| T01 | AUTH-01 | Đăng ký qua OTP/grant, request trùng email đã xác thực, mã sai/hết hạn/tái sử dụng | Chỉ tạo một user đã xác thực; mật khẩu chỉ lưu dạng hash; request trùng trả 202 chung, không tạo user mới; mã/grant không hợp lệ bị từ chối |
 | T02 | AUTH-02 | Nhập sai mật khẩu, đăng nhập, đăng xuất rồi dùng lại token | Trả 401 khi sai mật khẩu; tạo phiên hợp lệ khi đăng nhập đúng; từ chối phiên cũ sau đăng xuất |
 | T03 | AUTH-05/06 | Student gọi endpoint Admin / Admin khóa user | Trả 403 khi sai role / từ chối user đã bị khóa |
 | T04 | PATH-01/03 | CRUD path và item bằng tài khoản owner và tài khoản khác | Dữ liệu đúng; truy cập trái phép trả 404 |
@@ -70,3 +70,15 @@ Bằng chứng (đã loại bỏ dữ liệu riêng tư):
 ## 5. Điều kiện phát hành
 
 Các luồng thành công bắt buộc và kiểm thử quan trọng về authorization/ownership phải đạt yêu cầu. Không còn blocker mức critical/high trong luồng demo chính; luồng AI dùng provider thật đã được kiểm chứng; deployment công khai đã được kiểm thử nhanh; một thành viên khác đã kiểm tra hướng dẫn bằng bản clone sạch. Ghi rõ các giới hạn đã biết. Xem [Checklist khởi động và bàn giao](../project-management/KICKOFF_CHECKLIST.md) để đối chiếu bộ đầu ra.
+
+## M2-A v4.6 — Bộ kiểm thử hồi quy
+
+Xem [M2_A_ACCEPTANCE.md](M2_A_ACCEPTANCE.md) để chạy hai Quality Gate, integration PostgreSQL cô lập, đối chiếu T01–T03 và kiểm thử thủ công. Trạng thái của các test trong bảng là kỳ vọng, không phải kết quả đã chạy.
+
+## M2-B unified evidence
+
+T07/T08: run `python scripts/m2b_regression.py --run` after the guarded test migration. Covers account and course PostgreSQL integration, schema/state policy, Frontend routes and safe Markdown. See [M2-B acceptance](M2_B_ACCEPTANCE.md) and [course contract](M2_COURSES.md). Record real PASS/FAIL/BLOCKED evidence, including manual journeys and CI separately.
+
+## M2-B v1.0.2 lifecycle acceptance
+
+After the guarded migration, run `python scripts/m2b_regression.py --run`. The Course PostgreSQL integration suite must execute at least 10 tests (no skipped/pending tests). It covers lifecycle audit actor role, instructor/admin archive permissions, restore policy, dashboard status counts and preservation of existing enrollment/progress. The new migration must be applied to testing first and development only after current-source unified evidence passes.

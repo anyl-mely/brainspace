@@ -72,18 +72,20 @@ enum AiUsageStatus {
 }
 
 model User {
-  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt        DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
-  email            String            @unique @db.VarChar(254)
-  passwordHash     String            @map("password_hash")
-  displayName      String            @map("display_name") @db.VarChar(100)
-  avatarUrl        String?           @map("avatar_url")
+  id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  email            String              @unique @db.VarChar(254)
+  passwordHash     String              @map("password_hash")
+  emailVerifiedAt  DateTime?           @map("email_verified_at") @db.Timestamptz(3)
+  displayName      String              @map("display_name") @db.VarChar(100)
+  avatarUrl        String?             @map("avatar_url")
   bio              String?
-  preferences      Json              @default("{}")
-  role             UserRole          @default(STUDENT)
-  status           UserStatus        @default(ACTIVE)
+  preferences      Json                @default("{}")
+  role             UserRole            @default(STUDENT)
+  status           UserStatus          @default(ACTIVE)
   sessions         Session[]
+  emailTokens      AccountEmailToken[]
   topics           Topic[]
   learningPaths    LearningPath[]
   courses          Course[]
@@ -516,4 +518,86 @@ model LearningSession {
 
   @@index([userId, startAt])
   @@map("learning_sessions")
+}
+
+enum AccountEmailPurpose {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
+model AccountEmailToken {
+  otpHash            String?             @map("otp_hash")
+  verifiedAt         DateTime?           @map("verified_at") @db.Timestamptz(3)
+  failedAttempts     Int                 @default(0) @map("failed_attempts")
+  requestWindowStart DateTime?           @map("request_window_start") @db.Timestamptz(3)
+  requestCount       Int                 @default(0) @map("request_count")
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId             String              @map("user_id") @db.Uuid
+  purpose            AccountEmailPurpose
+  tokenHash          String              @unique @map("token_hash")
+  issuedAt           DateTime            @default(now()) @map("issued_at") @db.Timestamptz(3)
+  expiresAt          DateTime            @map("expires_at") @db.Timestamptz(3)
+  consumedAt         DateTime?           @map("consumed_at") @db.Timestamptz(3)
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, purpose])
+  @@map("account_email_tokens")
+}
+
+model RegistrationRequest {
+  otpHash            String?   @map("otp_hash")
+  verifiedAt         DateTime? @map("verified_at") @db.Timestamptz(3)
+  failedAttempts     Int       @default(0) @map("failed_attempts")
+  requestWindowStart DateTime? @map("request_window_start") @db.Timestamptz(3)
+  requestCount       Int       @default(0) @map("request_count")
+  email              String    @id @db.VarChar(254)
+  tokenHash          String    @unique @map("token_hash")
+  issuedAt           DateTime  @default(now()) @map("issued_at") @db.Timestamptz(3)
+  expiresAt          DateTime  @map("expires_at") @db.Timestamptz(3)
+
+  @@index([expiresAt])
+  @@map("registration_requests")
+}
+
+// Account administration history (append-only through application APIs).
+enum AdminAuditAction {
+  ROLE_CHANGED
+  STATUS_CHANGED
+  ROLE_AND_STATUS_CHANGED
+}
+
+model AdminAuditLog {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  actorId      String           @map("actor_id") @db.Uuid
+  targetId     String           @map("target_id") @db.Uuid
+  action       AdminAuditAction
+  beforeRole   UserRole         @map("before_role")
+  afterRole    UserRole         @map("after_role")
+  beforeStatus UserStatus       @map("before_status")
+  afterStatus  UserStatus       @map("after_status")
+
+  // Historical IDs intentionally survive account deletion. No email, secrets, or private content.
+  @@index([createdAt, id], map: "admin_audit_time_idx")
+  @@index([actorId, createdAt, id], map: "admin_audit_actor_idx")
+  @@index([targetId, createdAt, id], map: "admin_audit_target_idx")
+  @@index([action, createdAt, id], map: "admin_audit_action_idx")
+  @@map("admin_audit_logs")
+}
+
+// Historical moderation decisions: deliberately separate from account audit events.
+model CourseModerationLog {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  actorId      String       @map("actor_id") @db.Uuid
+  actorRole    UserRole     @map("actor_role")
+  courseId     String       @map("course_id") @db.Uuid
+  courseTitle  String       @map("course_title") @db.VarChar(150)
+  beforeStatus CourseStatus @map("before_status")
+  afterStatus  CourseStatus @map("after_status")
+  reason       String       @db.VarChar(1000)
+
+  @@index([createdAt, id], map: "course_moderation_time_idx")
+  @@index([courseId, createdAt, id], map: "course_moderation_course_idx")
+  @@map("course_moderation_logs")
 }

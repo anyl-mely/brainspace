@@ -32,7 +32,7 @@ export function createSessionVerifier(db: Database, secret: string): VerifySessi
         userId: parsed.data.sub,
         revokedAt: null,
         expiresAt: { gt: new Date() },
-        user: { status: 'ACTIVE' },
+        user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
       },
       select: { id: true, user: { select: { id: true, role: true } } },
     })

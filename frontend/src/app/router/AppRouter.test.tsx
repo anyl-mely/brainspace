@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { cleanup, render, screen } from '@testing-library/react'
 
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter, RouterProvider } from 'react-router'
 
 import AppProviders from '../providers/AppProviders'
 import { AuthContext } from '../../features/auth/auth.context'
@@ -13,7 +13,7 @@ import type { AuthState, UserRole } from '../../features/auth/auth.types'
 
 import { getPostLoginPath } from '../../features/auth/auth-policy'
 
-import { AppRoutes } from './AppRouter'
+import { createAppRoutes } from './app-routes'
 
 const guest: AuthState = {
   status: 'unauthenticated',
@@ -41,16 +41,33 @@ function renderRoutes(path: string, auth: AuthState = guest, state?: unknown) {
   return render(
     <AppProviders>
       <AuthContext.Provider value={auth}>
-        <MemoryRouter initialEntries={[entry]}>
-          <AppRoutes />
-        </MemoryRouter>
+        <RouterProvider
+          router={createMemoryRouter(createAppRoutes(), { initialEntries: [entry] })}
+        />
       </AuthContext.Provider>
     </AppProviders>,
   )
 }
 
+beforeEach(() => {
+  vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:3000/api/v1')
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockImplementation(async () =>
+      Response.json(
+        {
+          success: false,
+          error: { code: 'UNAUTHENTICATED', message: 'Authentication required.' },
+        },
+        { status: 401 },
+      ),
+    ),
+  )
+})
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('Authentication and authorization', () => {
@@ -59,7 +76,7 @@ describe('Authentication and authorization', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Course catalog',
+        name: 'Khám phá khóa học',
       }),
     ).toBeTruthy()
   })
@@ -71,7 +88,7 @@ describe('Authentication and authorization', () => {
 
       expect(
         await screen.findByRole('heading', {
-          name: 'Sign in',
+          name: 'Đăng nhập',
         }),
       ).toBeTruthy()
     },
@@ -80,22 +97,22 @@ describe('Authentication and authorization', () => {
   it('does not render protected content while checking session', async () => {
     renderRoutes('/app', checking)
 
-    expect(await screen.findByText('Checking your session...')).toBeTruthy()
+    expect(await screen.findByText('Đang kiểm tra phiên đăng nhập…')).toBeTruthy()
 
     expect(
       screen.queryByRole('heading', {
-        name: 'Dashboard',
+        name: 'Tổng quan học tập',
       }),
     ).toBeNull()
   })
 
   it.each<[UserRole, string, string]>([
-    ['STUDENT', '/app', 'Dashboard'],
-    ['STUDENT', '/profile', 'My profile'],
-    ['INSTRUCTOR', '/app', 'Dashboard'],
-    ['INSTRUCTOR', '/instructor/courses', 'My courses'],
-    ['ADMIN', '/admin', 'Admin dashboard'],
-    ['ADMIN', '/profile', 'My profile'],
+    ['STUDENT', '/app', 'Tổng quan học tập'],
+    ['STUDENT', '/profile', 'Hồ sơ cá nhân'],
+    ['INSTRUCTOR', '/app', 'Tổng quan học tập'],
+    ['INSTRUCTOR', '/instructor/courses', 'Khóa học của tôi'],
+    ['ADMIN', '/admin', 'Tổng quan quản trị'],
+    ['ADMIN', '/profile', 'Hồ sơ cá nhân'],
   ])('allows %s to access %s', async (role, path, title) => {
     renderRoutes(path, authenticated(role))
 
@@ -117,15 +134,15 @@ describe('Authentication and authorization', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: '403 — Access denied',
+        name: 'Không có quyền truy cập',
       }),
     ).toBeTruthy()
   })
 
   it.each<[UserRole, string]>([
-    ['STUDENT', 'Dashboard'],
-    ['INSTRUCTOR', 'My courses'],
-    ['ADMIN', 'Admin dashboard'],
+    ['STUDENT', 'Tổng quan học tập'],
+    ['INSTRUCTOR', 'Khóa học của tôi'],
+    ['ADMIN', 'Tổng quan quản trị'],
   ])('redirects authenticated %s away from login', async (role, title) => {
     renderRoutes('/login', authenticated(role))
 
@@ -141,7 +158,7 @@ describe('Authentication and authorization', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Dashboard',
+        name: 'Tổng quan học tập',
       }),
     ).toBeTruthy()
   })
@@ -151,7 +168,7 @@ describe('Authentication and authorization', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Learning paths',
+        name: 'Lộ trình học tập',
       }),
     ).toBeTruthy()
   })
@@ -161,7 +178,7 @@ describe('Authentication and authorization', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Dashboard',
+        name: 'Tổng quan học tập',
       }),
     ).toBeTruthy()
   })
@@ -169,15 +186,15 @@ describe('Authentication and authorization', () => {
   it('keeps the default application provider fail-closed', async () => {
     render(
       <AppProviders>
-        <MemoryRouter initialEntries={['/admin']}>
-          <AppRoutes />
-        </MemoryRouter>
+        <RouterProvider
+          router={createMemoryRouter(createAppRoutes(), { initialEntries: ['/admin'] })}
+        />
       </AppProviders>,
     )
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Sign in',
+        name: 'Đăng nhập',
       }),
     ).toBeTruthy()
   })
@@ -204,5 +221,47 @@ describe('Return path validation', () => {
         returnTo: '/app/paths?page=2#list',
       }),
     ).toBe('/app/paths?page=2#list')
+  })
+})
+
+describe('v4.5 audit route guards', () => {
+  it.each([
+    [null, 'Đăng nhập'],
+    ['STUDENT', 'Không có quyền truy cập'],
+    ['INSTRUCTOR', 'Không có quyền truy cập'],
+    ['ADMIN', 'Nhật ký quản trị'],
+  ] as const)('enforces audit access for %s', async (role, title) => {
+    renderRoutes('/admin/audit-logs', role ? authenticated(role) : guest)
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy()
+  })
+})
+
+describe('M2-B unified course routes', () => {
+  const id = '10000000-0000-4000-8000-000000000001'
+  it.each([
+    ['STUDENT', `/instructor/courses/${id}/edit`],
+    ['STUDENT', `/admin/courses/${id}`],
+    ['INSTRUCTOR', '/admin/course-audit-logs'],
+    ['ADMIN', `/app/enrollments/${id}`],
+  ] as const)('denies %s to %s', async (role, path) => {
+    renderRoutes(path, authenticated(role))
+    expect(await screen.findByRole('heading', { name: 'Không có quyền truy cập' })).toBeTruthy()
+  })
+  it.each([
+    ['INSTRUCTOR', `/instructor/courses/${id}/edit`, 'Quản lý khóa học'],
+    ['ADMIN', `/admin/courses/${id}`, 'Chi tiết kiểm duyệt'],
+    ['ADMIN', '/admin/course-audit-logs', 'Nhật ký kiểm duyệt khóa học'],
+    ['STUDENT', `/app/enrollments/${id}`, 'Không gian học khóa học'],
+  ] as const)('allows %s at %s', async (role, path, title) => {
+    renderRoutes(path, authenticated(role))
+    expect(await screen.findByRole('heading', { name: title })).toBeTruthy()
+  })
+  it('returns from login to a safe public course detail', () => {
+    expect(getPostLoginPath('STUDENT', { returnTo: `/courses/${id}` })).toBe(`/courses/${id}`)
+    expect(getPostLoginPath('INSTRUCTOR', { returnTo: `/courses/${id}?workspace=learning` })).toBe(
+      `/courses/${id}?workspace=learning`,
+    )
+    expect(getPostLoginPath('STUDENT', { returnTo: '//evil.example/courses/' + id })).toBe('/app')
+    expect(getPostLoginPath('STUDENT', { returnTo: '/courses/not-a-uuid' })).toBe('/app')
   })
 })
