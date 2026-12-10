@@ -1,0 +1,141 @@
+import { createRoutesFromElements, Navigate, Route } from 'react-router'
+
+import PagePlaceholder from '../../components/common/PagePlaceholder'
+import { CourseCatalogPage, CourseDetailPage } from '../../features/course/CoursePublicPages'
+import {
+  InstructorCoursesPage,
+  CreateCoursePage,
+  EditCoursePage,
+  CourseStudentsPage,
+} from '../../features/course/CourseTeachingPages'
+import { EnrollmentsPage, LearnCoursePage } from '../../features/course/CourseLearningPages'
+import {
+  CourseModerationPage,
+  CourseReviewPage,
+  CourseAuditPage,
+} from '../../features/course/CourseAdminPages'
+import {
+  RequestEmailPage,
+  VerifyEmailPage,
+  ResetPasswordPage,
+} from '../../features/account/EmailPages'
+import { LoginPage, RegisterPage, ProfilePage } from '../../features/account/AccountPages'
+import {
+  AdminDashboardPage,
+  AdminUsersPage,
+  AdminAuditPage,
+} from '../../features/account/AdminPages'
+import { WORKSPACE_ROLES } from '../../features/auth/auth-policy'
+import PublicLayout from '../../layouts/PublicLayout'
+
+import {
+  AdminLayout,
+  InstructorLayout,
+  LearnerLayout,
+  ProfileLayout,
+} from '../../layouts/WorkspaceLayouts'
+
+import GuestOnlyRoute from './GuestOnlyRoute'
+import ProtectedRoute from './ProtectedRoute'
+
+// Shared production/test route tree.
+export function createAppRoutes() {
+  const notFoundElement = (
+    <PagePlaceholder
+      title="Không tìm thấy trang"
+      description="Trang bạn yêu cầu không tồn tại hoặc đã được di chuyển."
+    />
+  )
+
+  return createRoutesFromElements(
+    <>
+      {/* Public routes */}
+      <Route element={<PublicLayout />}>
+        <Route index element={<Navigate to="/courses" replace />} />
+
+        <Route path="courses" element={<CourseCatalogPage />} />
+
+        <Route path="courses/:courseId" element={<CourseDetailPage />} />
+
+        <Route path="verify-email" element={<VerifyEmailPage />} />
+        <Route path="resend-verification" element={<RequestEmailPage />} />
+        <Route path="forgot-password" element={<RequestEmailPage reset />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
+
+        {/* Guest-only routes */}
+        <Route element={<GuestOnlyRoute />}>
+          <Route path="login" element={<LoginPage />} />
+
+          <Route path="register" element={<RegisterPage />} />
+        </Route>
+
+        <Route
+          path="forbidden"
+          element={
+            <PagePlaceholder
+              title="Không có quyền truy cập"
+              description="Bạn không có quyền truy cập trang này."
+            />
+          }
+        />
+      </Route>
+
+      {/* Student and Instructor */}
+      <Route element={<ProtectedRoute allowedRoles={WORKSPACE_ROLES['/app']} />}>
+        <Route path="app" element={<LearnerLayout />}>
+          <Route index element={<PagePlaceholder title="Tổng quan học tập" />} />
+          <Route path="paths" element={<PagePlaceholder title="Lộ trình học tập" />} />
+          <Route path="enrollments" element={<EnrollmentsPage />} />
+          <Route path="enrollments/:courseId" element={<LearnCoursePage />} />
+          <Route path="enrollments/:courseId/lessons/:lessonId" element={<LearnCoursePage />} />
+          <Route path="library" element={<PagePlaceholder title="Thư viện kiến thức" />} />
+          <Route path="notes" element={<PagePlaceholder title="Ghi chú thông minh" />} />
+          <Route path="tutor" element={<PagePlaceholder title="Gia sư AI" />} />
+          <Route path="quizzes" element={<PagePlaceholder title="Bài kiểm tra" />} />
+          <Route path="flashcards" element={<PagePlaceholder title="Thẻ ghi nhớ" />} />
+          <Route path="analytics" element={<PagePlaceholder title="Phân tích học tập" />} />
+          <Route path="*" element={notFoundElement} />
+        </Route>
+      </Route>
+
+      {/* Instructor only */}
+      <Route element={<ProtectedRoute allowedRoles={WORKSPACE_ROLES['/instructor']} />}>
+        <Route path="instructor" element={<InstructorLayout />}>
+          <Route index element={<Navigate to="/instructor/courses" replace />} />
+
+          <Route path="courses" element={<InstructorCoursesPage />} />
+          <Route path="courses/new" element={<CreateCoursePage />} />
+          <Route path="courses/:courseId/edit" element={<EditCoursePage />} />
+          <Route path="courses/:courseId/students" element={<CourseStudentsPage />} />
+          <Route path="*" element={notFoundElement} />
+        </Route>
+      </Route>
+
+      {/* Admin only */}
+      <Route element={<ProtectedRoute allowedRoles={WORKSPACE_ROLES['/admin']} />}>
+        <Route path="admin" element={<AdminLayout />}>
+          <Route index element={<AdminDashboardPage />} />
+          <Route path="users" element={<AdminUsersPage />} />
+          <Route path="audit-logs" element={<AdminAuditPage />} />
+          <Route path="courses" element={<CourseModerationPage />} />
+          <Route path="courses/:courseId" element={<CourseReviewPage />} />
+          <Route path="course-audit-logs" element={<CourseAuditPage />} />
+          <Route path="*" element={notFoundElement} />
+        </Route>
+      </Route>
+
+      {/* All authenticated users */}
+      <Route element={<ProtectedRoute allowedRoles={WORKSPACE_ROLES['/profile']} />}>
+        <Route path="profile" element={<ProfileLayout />}>
+          <Route index element={<ProfilePage />} />
+          <Route path="*" element={notFoundElement} />
+        </Route>
+      </Route>
+
+      {/* Not found */}
+      <Route element={<PublicLayout />}>
+        <Route path="*" element={notFoundElement} />
+      </Route>
+    </>,
+  )
+}

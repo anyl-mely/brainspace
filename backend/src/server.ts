@@ -1,14 +1,19 @@
 import { createDatabase, readDatabaseConfig } from './database/client.js'
 import { createSessionVerifier } from './modules/auth/session-verifier.js'
 import { createApp } from './app.js'
+import { createCourseRouter } from './modules/course/course.routes.js'
+import { createAccountRouter } from './modules/account/account.routes.js'
 import { readEnv } from './config/env.js'
 
 function main(): void {
   const config = readEnv()
   const databaseConfig = readDatabaseConfig()
   const db = createDatabase(databaseConfig.url)
+  const verifySession = createSessionVerifier(db, databaseConfig.jwtSecret)
   const app = createApp(config, {
-    verifySession: createSessionVerifier(db, databaseConfig.jwtSecret),
+    verifySession,
+    courseRouter: createCourseRouter(db, verifySession),
+    accountRouter: createAccountRouter(db, databaseConfig.jwtSecret, verifySession, config),
     checkDatabase: async () => {
       await db.$queryRaw`SELECT 1`
       return true

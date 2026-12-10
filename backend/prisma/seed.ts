@@ -28,9 +28,10 @@ async function main() {
     await db.$transaction(async (tx) => {
       const student = await tx.user.upsert({
         where: { email: 'student@example.test' },
-        update: {},
+        update: { emailVerifiedAt: new Date() },
         create: {
           email: 'student@example.test',
+          emailVerifiedAt: new Date(),
           displayName: 'Demo Student',
           passwordHash,
           role: 'STUDENT',
@@ -38,9 +39,10 @@ async function main() {
       })
       const instructor = await tx.user.upsert({
         where: { email: 'instructor@example.test' },
-        update: {},
+        update: { emailVerifiedAt: new Date() },
         create: {
           email: 'instructor@example.test',
+          emailVerifiedAt: new Date(),
           displayName: 'Demo Instructor',
           passwordHash,
           role: 'INSTRUCTOR',
@@ -48,9 +50,10 @@ async function main() {
       })
       await tx.user.upsert({
         where: { email: 'admin@example.test' },
-        update: {},
+        update: { emailVerifiedAt: new Date() },
         create: {
           email: 'admin@example.test',
+          emailVerifiedAt: new Date(),
           displayName: 'Demo Admin',
           passwordHash,
           role: 'ADMIN',

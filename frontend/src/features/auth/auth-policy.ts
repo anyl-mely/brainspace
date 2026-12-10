@@ -49,6 +49,14 @@ export function getPostLoginPath(role: UserRole, state: unknown): string {
       return fallback
     }
 
+    // Safe public course UUID return after login; no change to protected workspace rules.
+    if (
+      /^\/courses\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        url.pathname,
+      )
+    )
+      return `${url.pathname}${url.search}${url.hash}`
+
     const workspace = Object.entries(WORKSPACE_ROLES).find(
       ([root]) => url.pathname === root || url.pathname.startsWith(`${root}/`),
     )

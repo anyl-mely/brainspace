@@ -7,7 +7,7 @@ export default function AuthLoading() {
           className="size-6 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent"
         />
 
-        <p className="text-sm font-medium text-slate-600">Checking your session...</p>
+        <p className="text-sm font-medium text-slate-600">Đang kiểm tra phiên đăng nhập…</p>
       </div>
     </div>
   )

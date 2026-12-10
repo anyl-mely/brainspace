@@ -98,6 +98,8 @@ jobs:
           npm run db:grant-local
           npm run db:seed
           npm run db:verify
+          BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/account.integration.test.ts
+          BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/course.integration.test.ts
 
   rag-spike:
     name: rag-spike

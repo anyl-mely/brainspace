@@ -32,14 +32,19 @@ Danh sách sử dụng `?page=1&limit=20&search=react&sort=createdAt:desc` cùng
 | Phương thức | Đường dẫn (tính từ đường dẫn cơ sở) | Phạm vi quyền / chức năng |
 |---|---|---|
 | GET | /health | Công khai, chỉ cung cấp trạng thái dịch vụ |
-| POST | /auth/register | Công khai, vai trò mặc định là STUDENT |
+| POST | /auth/register, /auth/resend-verification | Công khai, yêu cầu OTP email; phản hồi chung 202 |
+| POST | /auth/verify-email, /auth/complete-registration | Xác thực OTP và hoàn tất đăng ký bằng grant một lần |
+| POST | /auth/forgot-password, /auth/verify-reset-code, /auth/reset-password | Khôi phục mật khẩu bằng OTP và grant riêng |
 | POST | /auth/login | Công khai, trả access token và refresh cookie |
 | POST | /auth/refresh | Yêu cầu phiên refresh hợp lệ |
 | POST | /auth/logout | Thu hồi phiên, xóa cookie |
 | GET/PATCH | /users/me | Đã xác thực, hồ sơ của chính người dùng |
+| POST/DELETE | /users/me/avatar | Đã xác thực, quản lý ảnh đại diện của chính mình |
+| GET | /users/me/avatar/:version | Đã xác thực, ảnh hiện tại của chính mình |
 | POST | /users/me/change-password | Đã xác thực, thu hồi các phiên |
 | GET | /admin/users | Admin, tìm kiếm/lọc người dùng |
 | PATCH | /admin/users/:id | Admin, chỉ cập nhật role/status trong danh sách cho phép |
+| GET | /admin/audit-logs | Admin, lọc và phân trang lịch sử thay đổi tài khoản |
 | GET | /admin/analytics | Admin, chỉ xem số lượng và mức sử dụng tổng hợp |
 | GET/POST | /learning-paths | Người học, xem danh sách/tạo mới |
 | GET/PATCH/DELETE | /learning-paths/:id | Người sở hữu |
@@ -59,7 +64,7 @@ Danh sách sử dụng `?page=1&limit=20&search=react&sort=createdAt:desc` cùng
 | POST | /courses/:id/reopen-draft | Giảng viên sở hữu khóa học, chuyển trạng thái theo quy tắc cho phép |
 | POST | /courses/:id/archive | Giảng viên sở hữu khóa học, ngừng nhận ghi danh mới |
 | GET | /admin/courses | Admin, hàng đợi kiểm duyệt |
-| PATCH | /admin/courses/:id/status | Admin, duyệt/từ chối kèm lý do |
+| PATCH | /admin/courses/:id/status | Admin, duyệt/từ chối kèm lý do và `expectedUpdatedAt`; phiên bản cũ trả 409 |
 | POST | /courses/:id/enroll | Người học, khóa học đã xuất bản, bảo đảm ghi danh duy nhất |
 | GET | /enrollments/me | Người học, các khóa học mình đã ghi danh |
 | GET | /lessons/:id | Người học đã ghi danh / giảng viên sở hữu khóa học / Admin trong phạm vi kiểm duyệt |
@@ -176,16 +181,23 @@ Database readiness được kiểm tra riêng tại deployment smoke.
 
 | Endpoint | Request | Success |
 |---|---|---|
-| POST /auth/register | email, password, displayName | 201, user |
+| POST /auth/register, /auth/resend-verification | email | 202, accepted true (generic) |
+| POST /auth/verify-email | email, code (6 chữ số) | 200, grant |
+| POST /auth/complete-registration | token (grant), displayName, password | 201, verified STUDENT user |
+| POST /auth/forgot-password | email | 202, accepted true (generic) |
+| POST /auth/verify-reset-code | email, code (6 chữ số) | 200, reset-only grant |
+| POST /auth/reset-password | token (grant), newPassword | 204, revoke sessions |
 | POST /auth/login | email, password | 200, user + accessToken, refresh cookie |
 | POST /auth/refresh | Refresh cookie | 200, user + accessToken, rotate cookie |
 | POST /auth/logout | Phiên hiện tại | 204, revoke session + clear cookie |
 | GET /users/me | Bearer token | 200, user |
-| PATCH /users/me | displayName, avatarUrl, bio, preferences | 200, user |
+| PATCH /users/me | displayName, bio, preferences | 200, user |
+| POST /users/me/avatar | Bearer, Origin, raw JPEG/PNG/WebP <= 2 MiB | 200, user |
+| GET /users/me/avatar/:version | Bearer, own current avatar version | 200, contentType + base64 |
+| DELETE /users/me/avatar | Bearer, Origin | 200, user (avatarUrl null) |
 | POST /users/me/change-password | currentPassword, newPassword | 204, revoke sessions |
 
-User DTO: id, email, displayName, avatarUrl, bio,
-preferences, role, status, createdAt, updatedAt.
+User DTO: id, email, displayName, avatarUrl, bio, preferences, role, status, createdAt, updatedAt, emailVerifiedAt (nullable).
 
 - Registration gán STUDENT và ACTIVE ở server.
 - Access token JWT hết hạn sau 15 phút.
@@ -209,7 +221,7 @@ preferences, role, status, createdAt, updatedAt.
 | Course | title, description, level, category | Owner instructor |
 | Chapter | title | Owner instructor |
 | Lesson | title, markdown, videoUrl, attachmentKey được phép | Owner instructor |
-| Course moderation | status, reason | ADMIN |
+| Course moderation | status, reason, expectedUpdatedAt (ISO UTC timestamp from reviewed Course); stale revision: HTTP 409 | ADMIN |
 | Lesson progress | completed: boolean | Enrolled learner |
 | Document | title, tagIds; file khi upload | Owner learner |
 | Tag | name | Owner learner |
@@ -318,3 +330,32 @@ Review của cả nhóm và nghiệm thu chính thức: pending.
 - GET /ready: public, 200 with data.status=ready when DB responds; 503 otherwise. No secrets.
 - GET /auth/session: Bearer access token, 200 with data.id and data.role from active server-side session; 401 when invalid. No token issuance in M1.
 - HS256 access JWT: issuer brainspace-api, audience brainspace-web, sub=user UUID, sid=session UUID, exp required. Role is loaded from active user/session, not trusted from claims.
+
+### Cập nhật Profile v4.4
+
+`avatarUrl` do server quản lý; không chấp nhận trường này trong PATCH hồ sơ. Endpoint avatar riêng yêu cầu Bearer token và kiểm tra quyền sở hữu. Chi tiết: [M2_PROFILE_STORAGE.md](../development/M2_PROFILE_STORAGE.md).
+
+### Quản trị tài khoản v4.5
+
+- Admin user DTO thêm `emailVerifiedAt` (nullable). PATCH `/admin/users/:id` nhận `role`/`status` và optional `expectedUpdatedAt` ISO UTC; 409 nếu dữ liệu thay đổi. Không cấp ADMIN qua API, không ghi audit khi no-op hoặc bị từ chối.
+- GET `/admin/audit-logs`: ADMIN; filter action, actorId, targetId, from (inclusive), to (exclusive), page, limit. Đọc audit không cấp quyền đọc dữ liệu học tập riêng tư. Chi tiết: [M2_ADMIN.md](../development/M2_ADMIN.md).
+
+### M2-A v4.6 — Đối chiếu hợp đồng hiện hành
+
+Luồng đăng ký/khôi phục dùng OTP 6 chữ số, thời hạn 5 phút, tối đa 5 lần sai, cooldown 60 giây, tối đa 5 lần cấp mã/giờ/email/mục đích. Grant 32 byte, 10 phút, một lần, tách mục đích. Request email trùng đã xác thực vẫn nhận 202 chung; không tạo thêm tài khoản. `avatarUrl` chỉ đọc qua DTO và do server quản lý. PATCH hồ sơ không nhận avatarUrl; dùng endpoint avatar riêng. Xem [M2_AUTH.md](../development/M2_AUTH.md) và [M2_A_ACCEPTANCE.md](../development/M2_A_ACCEPTANCE.md). Hai thay đổi AC #13/#14 cần ghi nhận khi nghiệm thu Issue.
+
+## M2-B v1.0 unified — contract implementation
+
+See [M2-B course API contract](../development/M2_COURSES.md#api-base-apiv1) for exact DTOs, input, lifecycle, scope and pagination. New GET `/courses/:id/content`, GET `/courses/:id/enrollment` and GET `/admin/course-audit-logs`. Video HTTPS is the selected resource alternative; no attachments or arbitrary storage keys accepted. Course moderation audit is distinct from account audit.
+
+### M2-B v1.0.2 — Course lifecycle, analytics and audit
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| POST | `/courses/:id/restore` | Instructor sở hữu, nếu chính Instructor đã Archive | Khôi phục ARCHIVED về DRAFT |
+| POST | `/admin/courses/:id/archive` | Admin | Archive khóa học PENDING/PUBLISHED, bắt buộc reason |
+| POST | `/admin/courses/:id/restore` | Admin | Khôi phục ARCHIVED về DRAFT, bắt buộc reason |
+| GET | `/admin/course-analytics` | Admin | Tổng số khóa học theo từng trạng thái |
+| GET | `/admin/course-audit-logs` | Admin | Nhật ký moderation và archive/restore, có actorRole và actorDisplayName |
+
+Account Audit và Course Lifecycle Audit tiếp tục lưu ở hai bảng riêng, nhưng được trình bày trong cùng trang Nhật ký quản trị bằng hai tab. Archive/Restore là soft state transition; không xóa Enrollment hoặc LessonProgress. Restore không tự xuất bản.

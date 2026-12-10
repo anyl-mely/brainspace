@@ -1,6 +1,6 @@
 import { createAuthRouter } from './modules/auth/auth.routes.js'
 import type { VerifySession } from './modules/auth/auth.middleware.js'
-import express from 'express'
+import express, { type Router } from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 
@@ -15,6 +15,8 @@ import { apiRouter } from './routes.js'
 
 export interface AppDependencies {
   verifySession?: VerifySession
+  accountRouter?: Router
+  courseRouter?: Router
   checkDatabase?: () => Promise<boolean>
 }
 
@@ -67,6 +69,8 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
     res.json({ success: true, data: { status: 'ready' } })
   })
   app.use('/api/v1/auth', createAuthRouter(dependencies.verifySession ?? (async () => null)))
+  if (dependencies.accountRouter) app.use('/api/v1', dependencies.accountRouter)
+  if (dependencies.courseRouter) app.use('/api/v1', dependencies.courseRouter)
   app.use('/api/v1', apiRouter)
 
   app.use((_req, _res, next) => {

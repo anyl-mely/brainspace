@@ -97,7 +97,7 @@ describe('Authentication foundation', () => {
           userId,
           revokedAt: null,
           expiresAt: { gt: expect.any(Date) },
-          user: { status: 'ACTIVE' },
+          user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
         }),
       }),
     )

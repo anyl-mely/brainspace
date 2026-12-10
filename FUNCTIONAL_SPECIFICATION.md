@@ -36,9 +36,9 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 
 | ID | Chức năng / actor | Acceptance criteria |
 |---|---|---|
-| AUTH-01 | Đăng ký (Guest) | Email hợp lệ, duy nhất; mật khẩu hash; role STUDENT do server gán; trả lỗi trường nhập nếu sai |
+| AUTH-01 | Đăng ký (Guest) | Email hợp lệ, duy nhất; xác thực OTP và grant một lần trước khi hoàn tất; mật khẩu hash; role STUDENT do server gán; request trùng email đã xác thực trả 202 chung và không tạo thêm user |
 | AUTH-02 | Đăng nhập / đăng xuất | Đúng thông tin tạo phiên; sai thông tin trả lỗi chung; logout vô hiệu hóa phiên phía server; token cũ không truy cập được |
-| AUTH-03 | Xem / sửa hồ sơ | Chỉ sửa tên, avatar URL, giới thiệu, preferences của mình; không sửa role/status bằng endpoint hồ sơ |
+| AUTH-03 | Xem / sửa hồ sơ | Chỉ sửa tên, giới thiệu, preferences của mình; ảnh đại diện quản lý qua API riêng, avatarUrl do server quản lý; không sửa role/status bằng endpoint hồ sơ |
 | AUTH-04 | Đổi mật khẩu | Kiểm tra mật khẩu hiện tại; hash mới; thu hồi phiên cũ theo chính sách |
 | AUTH-05 | Admin quản lý user | Tìm kiếm, lọc role/status; cấp Instructor, khóa/mở khóa; không tự hạ quyền hoặc khóa admin cuối cùng; khóa thu hồi phiên |
 | AUTH-06 | Guard | Guest gọi API riêng nhận 401; người có role sai nhận 403; không lộ dữ liệu riêng của user khác |
@@ -111,8 +111,8 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 
 ### UC-01 – Đăng ký và đăng nhập (AUTH-01/02)
 
-- Actor: Guest; precondition: chưa đăng nhập. Main flow: nhập email/mật khẩu → FE validate → BE validate, hash và lưu user → login → server cấp phiên → Dashboard.
-- Alternative: email trùng → 409; sai thông tin → 401; quá nhiều lần thử → 429.
+- Actor: Guest; precondition: chưa đăng nhập. Main flow: nhập email → nhận và xác thực OTP → nhận grant một lần → nhập họ tên/mật khẩu → server tạo STUDENT đã xác thực → login → server cấp phiên → Dashboard.
+- Alternative: request email trùng đã xác thực → 202 chung, không tạo user; OTP/grant không hợp lệ, hết hạn hoặc tái sử dụng → từ chối; sai credential → 401; quá nhiều lần thử → 429.
 - Postcondition: user có quyền đúng role, phiên có hạn và logout có hiệu lực.
 
 ### UC-02 – Tạo lộ trình bằng AI (PATH-02)
@@ -178,3 +178,5 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 ## 7. Nghiệm thu phát hành và đối chiếu yêu cầu
 
 Xem [Testing Guide](docs/development/TESTING_GUIDE.md) và [Kickoff checklist](docs/project-management/KICKOFF_CHECKLIST.md). Bản 1.0 chỉ được gọi là hoàn thành khi Auth, CRUD chính, list/detail, search/filter, validation, phân quyền và FE–BE–DB end-to-end chạy được; AI thực sự hoạt động; website public truy cập được; đủ tài liệu và demo. Các phần mở rộng không được làm chậm P0. Cả nhóm xác nhận các giới hạn và ưu tiên ở kickoff; nếu deadline ngắn, ghi thay đổi scope tại đây.
+
+> M2-A v4.6: AUTH-01/AUTH-03 và UC-01 phản ánh các cải tiến OTP v3 và avatar v4.4 đã triển khai. Acceptance Criteria #13/#14 ban đầu cần được đối chiếu/ghi nhận thay đổi trước khi đóng Issue; xem [M2_A_ACCEPTANCE.md](docs/development/M2_A_ACCEPTANCE.md).
