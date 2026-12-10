@@ -1,6 +1,6 @@
 # M2-A account implementation (#13, #14, #15)
 
-Status: implementation prepared; local and CI acceptance must be recorded after execution.
+Implementation merged with M2 (PR #52, `1cd243d`). See [current API contract](../design/API_SPECIFICATION.md#account-và-auth) for HTTP inputs, DTOs and limits. Local, browser and CI acceptance evidence is tracked in [M2-A acceptance](M2_A_ACCEPTANCE.md).
 
 ## Contracts
 
@@ -17,7 +17,7 @@ Status: implementation prepared; local and CI acceptance must be recorded after 
 
 Access token is held in browser memory only. Refresh is single-flight per tab; startup restores a valid cookie; one retry for requests rejected with 401. Cookies use host-only HttpOnly, SameSite=Lax, Secure in production, path `/api/v1/auth`. Exact Origin is required for register/login/refresh/logout/password change. Local frontend and API must use the same hostname (localhost). Do not use cross-site Vercel/Render cookies with this configuration without implementing and testing a same-site proxy or an explicitly designed cross-site CSRF strategy. Deployment #12 is deferred.
 
-Rate limits are in-memory per IP and endpoint for the single local server: 6 register, 12 login, 60 refresh, 10 password-change requests per minute. Proxy-aware and shared rate limiting must be reviewed before public deployment. Parallel tabs may race refresh rotation; failed refresh never clears the browser cookie at the server. Retry by reloading or sign in. No session secrets, raw refresh values, or passwords are logged or committed. Email verification extension adds a separate migration. Apply it to isolated dev/test DBs without reset.
+Rate limits use in-memory, process-local IP buckets. Login allows 12 requests/minute, refresh allows 60 and password change allows 10. Shared OTP bucket limits are recorded below. Parallel tabs may race refresh rotation. A failed refresh leaves the browser cookie in place. See [Technical Debt](../quality/TECHNICAL_DEBT.md) for proxy-aware and distributed limiting.
 
 ## Run and verify
 
@@ -44,8 +44,10 @@ Frontend: `npm run format` and `npm run check`. Manual demo: register a new stud
 - POST `/auth/register`, `/auth/resend-verification`: normalized email only, generic HTTP 202. No new user until completion. POST `/auth/verify-email`: email, code (exactly six decimal digits), returns `{ grant }` on successful verification. POST `/auth/complete-registration`: token (grant), displayName, password; creates verified STUDENT in a transaction, HTTP 201.
 - POST `/auth/forgot-password`: email, generic HTTP 202. POST `/auth/verify-reset-code`: email, code, returns a reset-only grant. POST `/auth/reset-password`: token (grant), newPassword; HTTP 204; consumes grant and revokes all sessions in one transaction. Existing verified active accounts only.
 - Codes: crypto.randomInt, five minutes, five failed attempts persisted in DB, 60-second cooldown, five issuances per hour per email/purpose, and shared process-local IP rate limits. HMAC-SHA256 with a purpose-specific key derived from JWT_SECRET; includes purpose, normalized email and issue timestamp. No raw OTP in DB, logs or HTTP responses. Resend invalidates prior code and grant. Successful OTP verification consumes code and issues separate 32-byte random grant; grant is hashed with purpose separation and valid for ten minutes, single-use. No session or access token is issued by verification.
-- Frontend three-stage form holds grant only in component memory. Timers are estimates; backend is authoritative. Refresh restarts the flow. Legacy link routes show the new OTP form; old links no longer accepted. New migration keeps existing users, learning data and active sessions. Legacy unverified students can reclaim their own account after verifying email; unverified privileged accounts require administrator-assisted recovery.
-- Existing Gmail SMTP configuration remains unchanged. CI uses injected mail sender and isolated test DB; never sends real email. Mailpit optional. Generic request responses do not prove delivery. Review timing side channels, distributed IP rate limits, cleanup of expired challenges, mail provider limits and cookie deployment before public release. No real SMTP secrets or codes in Git.
+- Frontend three-stage form holds the grant in component memory. Server time governs expiry and cooldown. Refresh restarts the flow. The OTP migration invalidates legacy email links and preserves existing user and session rows. The earlier email verification migration revoked sessions that were active when it ran. An ACTIVE legacy unverified STUDENT can reclaim their account after verifying email. Unverified privileged accounts require administrator-assisted recovery. [Email verification migration](../../backend/prisma/migrations/20261207_m2a_email_verification/migration.sql) · [OTP migration](../../backend/prisma/migrations/20261207_m2a_registration_otp/migration.sql)
+- Delivery uses Nodemailer SMTP. Gmail can be configured as an SMTP provider. There is no Gmail API integration. Development defaults to loopback SMTP, and [Mailpit Compose](../../backend/compose.mail.yaml) provides a local inbox. Production requires authenticated non-loopback SMTP and a configured sender. Transport uses implicit TLS when configured or on port 465, and otherwise requires TLS for non-loopback. CI uses an injected mail sender and isolated DB. A generic 202 can also follow an ineligible request, cooldown/quota or delivery failure.
+- Registration challenges are in `RegistrationRequest` by normalized email. Existing verified users cannot use this flow to replace their account. An ACTIVE legacy unverified STUDENT can complete registration and claim the original row. Password recovery uses `AccountEmailToken` by user and purpose. Completion creates/activates a verified ACTIVE STUDENT without issuing a session, while login and protected routes require ACTIVE and verified status.
+- HTTP buckets share 6 requests/minute across register/resend/forgot, 20 across verification endpoints and 10 across completion/reset. OTP exhaustion returns 400 `INVALID_OTP`. Compare [router](../../backend/src/modules/account/account.routes.ts), [OTP policy](../../backend/src/modules/account/otp.ts), [mailer](../../backend/src/modules/account/account-mail.ts), [OTP tests](../../backend/tests/otp.test.ts) and [DB integration tests](../../backend/tests/account.integration.test.ts). Production follow-ups are tracked in [Technical Debt](../quality/TECHNICAL_DEBT.md).
 
 ## Profile & avatar storage (v4.4)
 
@@ -57,7 +59,7 @@ See [M2_ADMIN.md](M2_ADMIN.md): atomic account-change audit, optional stale-writ
 
 ## M2-A final local acceptance (v4.6)
 
-Use [M2_A_ACCEPTANCE.md](M2_A_ACCEPTANCE.md) and `python scripts/m2a_regression.py --run` after formatting and preflight. OTP v3 and private avatar v4.4 supersede original register/URL-write contracts. Keep prior security policies; record actual test/CI evidence separately.
+Use the package scripts and isolated DB setup in the [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates). The historical M2-A runner checks branch `milestone/m2-core-crud` at preflight. OTP v3 and private avatar v4.4 supersede the original register/URL-write contracts. Record CI, browser and real SMTP evidence in the [acceptance record](M2_A_ACCEPTANCE.md).
 
 
 ## v4.6.2 — Password validation refinement

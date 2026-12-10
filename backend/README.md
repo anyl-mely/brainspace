@@ -1,65 +1,58 @@
-# BrainSpace Backend
+# BrainSpace — Backend
 
-M1 Foundation - Express modular monolith.
+Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Express 5, TypeScript và Zod. REST API chạy dưới `/api/v1`. Hợp đồng request/response và mã lỗi nằm trong [API Specification](../docs/design/API_SPECIFICATION.md#hợp-đồng-hiện-hành-m1m2).
 
-## Runtime
+## Kiến trúc Backend
 
-- Node.js 24.23.0
-- npm 11.21.3
-- Express 5
-- TypeScript
-- Zod
-- Vitest and Supertest
+[server.ts](src/server.ts) đọc cấu hình, tạo Prisma Client và lắp session verifier, routers và DB probe vào [createApp](src/app.ts). App dùng request ID, CORS, JSON parser, Helmet và error handler chung. Routes nghiệp vụ xác thực và kiểm tra input. Services xử lý quyền trên tài nguyên, trạng thái và giao dịch.
 
-## Development
+| Phạm vi                        | Trách nhiệm                                                                                          |
+| ------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| [Auth](src/modules/auth)       | Xác thực Bearer, kiểm role, xác minh session và cung cấp `GET /api/v1/auth/session`                  |
+| [Account](src/modules/account) | Đăng ký, OTP, login/refresh/logout, khôi phục hoặc đổi mật khẩu, hồ sơ, avatar và quản trị tài khoản |
+| [Course](src/modules/course)   | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                       |
+| [Health](src/modules/health)   | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness               |
 
-From backend/:
+## Auth, Account và email OTP
 
-    npm ci
-    cp -n .env.example .env
-    npm run dev
+- Đăng ký và khôi phục mật khẩu dùng OTP email. Backend giữ challenge dưới dạng hash và đổi mã hợp lệ lấy grant dùng một lần. Grant được giới hạn theo mục đích. Chính sách hết hạn, cooldown và giới hạn thử mã nằm trong [M2 Auth](../docs/development/M2_AUTH.md).
+- Login tạo phiên, trả access JWT ngắn hạn và đặt refresh cookie HttpOnly. Refresh xoay token được lưu dưới dạng hash. Mỗi request Bearer xác minh JWT và kiểm session còn hiệu lực, tài khoản ACTIVE và email đã xác thực trong DB. Logout, thao tác mật khẩu và thay đổi quyền/trạng thái tài khoản có thể thu hồi phiên theo từng chính sách. [Session verifier](src/modules/auth/session-verifier.ts) · [Account service](src/modules/account/account.service.ts)
+- Account cung cấp hồ sơ cá nhân và avatar. Admin có danh sách, lọc, đổi role/status và nhật ký thay đổi tài khoản. Các thay đổi quản trị có audit trong cùng transaction. [Account routes](src/modules/account/account.routes.ts) · [M2 Admin](../docs/development/M2_ADMIN.md)
 
-API base: http://localhost:3000/api/v1
+## Course Management
 
-Health:
+Catalog công khai chỉ liệt kê khóa học PUBLISHED. Instructor quản lý khóa học mình sở hữu, chỉnh sửa curriculum ở DRAFT và gửi kiểm duyệt. Admin duyệt hoặc từ chối với phiên bản đã xem. Archive/restore áp dụng quyền và quy tắc vòng đời riêng. Learner đủ điều kiện có thể ghi danh, học bài và hoàn thành hoặc hoàn tác tiến độ. Backend kiểm role, ownership, trạng thái và enrollment trước khi cho phép truy cập hoặc ghi. [Course routes](src/modules/course/course.routes.ts) · [M2 Courses](../docs/development/M2_COURSES.md)
 
-    curl -i http://localhost:3000/api/v1/health
+## PostgreSQL và Prisma
 
-CLIENT_URL contains the allowed frontend origin.
-Multiple exact origins may be separated by commas.
-Production origins must use HTTPS.
+Compose local dùng PostgreSQL 17 + pgvector. Development dùng `brainspace_dev` trên cổng loopback 15433 và Test dùng `brainspace_test` trên cổng loopback 5434, với volume riêng. Runtime kết nối bằng app role. Prisma ưu tiên `MIGRATION_DATABASE_URL` khi chạy migration. Dùng quy trình setup và target tương ứng trước khi chạy `db:deploy` hoặc `db:grant-local`. [Compose](compose.yaml) · [Prisma config](prisma.config.ts) · [Schema](prisma/schema.prisma) · [Migrations](prisma/migrations) · [Hướng dẫn PostgreSQL](../IMPLEMENTATION_GUIDE.md#3-postgresql-prisma-và-backend)
 
-Never commit .env or credentials.
+## SMTP và Object Storage
 
-## Quality gate
+- **SMTP:** Nodemailer gửi OTP cho đăng ký và khôi phục mật khẩu. Development có thể dùng Mailpit. Production cần SMTP relay ngoài loopback, sender và xác thực. CI dùng mail sender giả lập trong Account DB suite. Một response 202 thể hiện đã tiếp nhận yêu cầu, còn giao nhận email cần kiểm riêng. [Mailer](src/modules/account/account-mail.ts) · [Mailpit Compose](compose.mail.yaml)
+- **Object Storage:** Avatar dùng adapter filesystem private. Development mặc định lưu dưới `uploads/objects` khi chạy từ `backend/`. Test dùng thư mục tạm riêng. Production yêu cầu `STORAGE_LOCAL_ROOT` là đường dẫn tuyệt đối tới storage private lưu trữ bền vững. Avatar được phục vụ qua API yêu cầu Bearer và kiểm chủ sở hữu. [Storage adapter](src/storage/object-storage.ts) · [Profile Storage](../docs/development/M2_PROFILE_STORAGE.md)
 
-    npm run format
-    npm run check
-    npm audit
+## Health và Readiness
 
-## Production
+Hai endpoint thuộc lớp vận hành và không yêu cầu Bearer.
 
-    npm run build
-    npm start
+| Endpoint đầy đủ      | Hành vi                                                                                                                                                                                                                     |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/health` | HTTP liveness trong Health router. Trả 200 với `data.status: "ok"` và `data.service: "brainspace-api"`. Không truy vấn PostgreSQL                                                                                           |
+| `GET /api/v1/ready`  | Endpoint trên Express app gọi DB probe được inject khi khởi động. Probe dùng `SELECT 1` qua Prisma. Trả 200 với `data.status: "ready"` khi thành công hoặc 503 `SERVICE_UNAVAILABLE` nếu probe không khả dụng hoặc thất bại |
 
-## Scope
+[Health router](src/modules/health/health.routes.ts) · [Express app](src/app.ts) · [DB probe](src/server.ts)
 
-Health is HTTP service liveness only.
-Database readiness and authentication are implemented
-in the next Foundation tasks (#9 and #10).
+## Development và Testing
 
-The application does not contain mock authentication
-or trusted client-provided identities.
+Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest](package.json). Chuẩn bị PostgreSQL, áp dụng migrations cho đúng DB local và nạp cấu hình Development theo [Implementation Guide](../IMPLEMENTATION_GUIDE.md#3-postgresql-prisma-và-backend). Chạy các lệnh trong `backend/`:
 
-## Database and authentication foundation (#9, #10)
+| Lệnh                                | Mục đích                                                      |
+| ----------------------------------- | ------------------------------------------------------------- |
+| `npm ci`                            | Cài dependencies theo lockfile                                |
+| `npm run dev`                       | Khởi động API development. Hook `predev` tạo Prisma Client    |
+| `npm run test`                      | Chạy Vitest. Hai suite Account/Course DB mặc định bị skip     |
+| `npm run test -- tests/otp.test.ts` | Chạy unit tests của OTP                                       |
+| `npm run check`                     | Prisma validate, format check, lint, typecheck, test và build |
 
-Prisma 7 + PostgreSQL 17 + pgvector. The schema models all 26 baseline entities.
-Local dev/test use separate databases, volumes, and migration/application roles.
-See prisma/schema.prisma and the initial migration for constraints.
-Use migrate deploy (never reset a shared DB). Re-run db:grant-local after new local migrations.
-Use only synthetic demo data. The seed is local-only and does not create fake stored documents.
-Source metadata, cross-owner links, course progress ownership, immutable quiz snapshots and atomic reorder are also enforced by services in the corresponding feature issues.
-GET /api/v1/ready checks database availability; GET /api/v1/auth/session verifies a signed token and active persisted session.
-Auth skeleton does not issue tokens; registration/login/refresh/logout are #13.
-Restrict production DB credentials and use a separate migration role.
-Local setup and all test evidence must be verified before closing issues.
+API local mặc định dùng `http://localhost:3000/api/v1`. Hai suite DB cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)

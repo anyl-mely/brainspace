@@ -1,5 +1,7 @@
 # Thiết kế giao diện và điều hướng — BrainSpace 1.0
 
+Tài liệu giữ sitemap và wireframe theo baseline. Route và bề mặt đã triển khai tại M2 được ghi trong [Module Status](../development/MODULE_STATUS.md), [M2 Layout](../development/M2_LAYOUT.md) và [route tree](../../frontend/src/app/router/app-routes.tsx).
+
 **Issue:** [#5 — S0-04](https://github.com/anyl-mely/brainspace/issues/5) · **Milestone:** M1 - Foundation · **Phụ trách:** Dev A (Leader) · **Mã yêu cầu:** `NFR-01` · **Kiểm thử:** `T23`
 
 **Phiên bản thiết kế:** 0.1 — Đề xuất để nhóm review. **Ngày lập:** 28/11/2026. **Baseline:** [`a01942b`](https://github.com/anyl-mely/brainspace/tree/a01942bc76e0b22be17cfbbf92f80cf8a471c874). Đây là tài liệu thiết kế, không phải giao diện đã lập trình, API đang chạy, bản Figma hay kết quả kiểm thử ứng dụng. Các route Frontend (FE), tên màn hình, cách bố trí và dữ liệu mẫu là đề xuất thiết kế; hành vi nghiệp vụ giữ theo đặc tả đã có. API/DTO vẫn phải được xác nhận tại #4. Mã `UI-*` trong tài liệu chỉ là mã truy vết màn hình, khác với mã yêu cầu như `PATH-01`.

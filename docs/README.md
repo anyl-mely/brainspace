@@ -1,6 +1,17 @@
-# Tài liệu dự án BrainSpace 1.0
+# Project Knowledge Base BrainSpace
 
-Mục lục tài liệu làm việc của nhóm. [Giới thiệu dự án](../README.md) · [Đặc tả chức năng](../FUNCTIONAL_SPECIFICATION.md) · [Hướng dẫn triển khai](../IMPLEMENTATION_GUIDE.md) · [Quy định đóng góp](../CONTRIBUTING.md).
+Điểm tra cứu tài liệu làm việc theo checkpoint M1–M2. [Giới thiệu sản phẩm](../README.md) · [Đặc tả chức năng](../FUNCTIONAL_SPECIFICATION.md) · [Hướng dẫn triển khai](../IMPLEMENTATION_GUIDE.md) · [AGENTS.md](../AGENTS.md) · [Quy định đóng góp](../CONTRIBUTING.md)
+
+## BrainSpace tại checkpoint M1–M2
+
+| Tài liệu | Công dụng |
+| --- | --- |
+| [System Overview](architecture/SYSTEM_OVERVIEW.md) | Bản đồ repository, kiến trúc, dữ liệu, hạ tầng và tích hợp |
+| [Architecture Decisions](architecture/ARCHITECTURE_DECISIONS.md) | Quyết định kỹ thuật quan sát được và source evidence |
+| [Module Status](development/MODULE_STATUS.md) | Implementation, placeholder, test và dependencies |
+| [Technical Debt](quality/TECHNICAL_DEBT.md) | Giới hạn đã xác minh và điều kiện vận hành cần kiểm chứng |
+| [Documentation Audit](quality/DOCUMENTATION_AUDIT.md) | Đối chiếu thay đổi, nguồn và điểm còn mở |
+| [M3 Discovery](roadmap/M3_DISCOVERY.md) | Phương án, dependencies và quyết định chờ duyệt |
 
 ## 1. Quản lý dự án
 
@@ -14,10 +25,11 @@ Mục lục tài liệu làm việc của nhóm. [Giới thiệu dự án](../RE
 
 | Tài liệu | Công dụng |
 | --- | --- |
-| [Đặc tả API](design/API_SPECIFICATION.md) | Hợp đồng giao tiếp Frontend/Backend |
+| [Đặc tả API](design/API_SPECIFICATION.md#hợp-đồng-hiện-hành-m1m2) | Hợp đồng đang chạy tại M2, kèm thiết kế ban đầu và lịch sử |
 | [Thiết kế cơ sở dữ liệu](design/DATABASE_DESIGN.md) | Mô hình, quan hệ và ràng buộc dữ liệu |
 | [Thiết kế giao diện](design/UI_DESIGN.md) | Sitemap, route, quyền truy cập và luồng sử dụng |
 | [Danh mục wireframe](design/wireframes/README.md) | Bản thiết kế desktop/mobile |
+| [RAG Provider Spike](design/RAG_PROVIDER_SPIKE.md) | Phạm vi thử nghiệm trên fixture và kết quả smoke lịch sử |
 
 ## 3. Phát triển và chất lượng
 

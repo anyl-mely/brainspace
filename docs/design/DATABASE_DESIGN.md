@@ -2,6 +2,17 @@
 
 PostgreSQL + pgvector; đây là sơ đồ quan hệ thực thể (ERD) ở mức logic, **chưa phải migration/schema đã chạy**. Cả nhóm cần chốt kiểu dữ liệu, chỉ mục (index), cách xử lý khóa ngoại (FK actions) và giao dịch (transaction). Đề xuất dùng UUID làm khóa chính (PK), lưu các mốc thời gian theo UTC; không lưu riêng tiến độ nếu có thể tính từ dữ liệu gốc.
 
+**Bổ sung theo schema M1–M2 tại `1cd243d`.** Nguồn vật lý là [Prisma schema](../../backend/prisma/schema.prisma) và [SQL migrations](../../backend/prisma/migrations). M2 thêm email verification, registration gate và OTP, account audit, Course moderation và Course lifecycle audit. Model Roadmap có trong DB foundation nhưng trạng thái nghiệp vụ phụ thuộc route/service tương ứng.
+
+| Phạm vi | Ràng buộc hiện hành |
+|---|---|
+| Registration và recovery | RegistrationRequest có PK email, tokenHash unique và index expiresAt. AccountEmailToken có unique userId/purpose, FK Session/AccountEmailToken đến User theo cascade |
+| Audit | AdminAuditLog và CourseModerationLog giữ UUID lịch sử độc lập FK. Course lifecycle SQL kiểm các cặp trạng thái hợp lệ và lưu actor role. Service ghi event cùng transaction với thay đổi thành công |
+| Curriculum và progress | Course/Chapter và Chapter/Lesson cascade. LessonProgress unique theo enrollmentId/lessonId và Restrict ở FK lesson. Enrollment unique theo userId/courseId và Restrict theo course. Xóa curriculum kiểm từng dependency trên Lesson trong DRAFT, còn archive/restore giữ nguyên enrollment và progress |
+| Vector | Initial migration tạo extension `vector`. DocumentChunk dùng `vector(768)` nullable. Product retrieval chưa được mount, spike tìm kiếm cosine trên fixtures độc lập |
+
+Xem [kiến trúc & dữ liệu](../architecture/SYSTEM_OVERVIEW.md#postgresql-quan-hệ-và-migration), [Course policy](../development/M2_COURSES.md) và [module status](../development/MODULE_STATUS.md). Các mục thiết kế dưới đây lưu baseline/ý định dài hạn.
+
 ```mermaid
 erDiagram
     USERS ||--o{ SESSIONS : owns

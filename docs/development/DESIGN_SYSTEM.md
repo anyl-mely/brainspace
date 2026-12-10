@@ -1,5 +1,9 @@
 # BrainSpace — Design System 1.0
 
+## Thành phần hiện hành sau M2
+
+Tailwind theme và CSS trong [index.css](../../frontend/src/index.css) cùng với [styles](../../frontend/src/components/ui/styles.ts) và [primitives](../../frontend/src/components/ui/primitives.tsx) là nguồn thực thi. [ActionMenu](../../frontend/src/components/ui/ActionMenu.tsx) dùng chung cho bảng quản trị và Course editor. [ConfirmationDialog](../../frontend/src/components/ui/ConfirmationDialog.tsx) phục vụ xác nhận thao tác và cảnh báo bỏ draft. [ProfileAvatar](../../frontend/src/features/account/ProfileAvatar.tsx) lấy ảnh private qua API trước khi render và dùng initials nếu ảnh thiếu. Test jsdom kiểm tra hành vi component. Bố cục responsive, focus của native dialog và khả năng truy cập cần bằng chứng trình duyệt.
+
 ## Phạm vi v4.2
 
 Dùng React + TypeScript + Tailwind hiện có. Không đổi API, schema, quyền hoặc dữ liệu. Tiếng Việt là ngôn ngữ mặc định. Mục tiêu là các module tái sử dụng cùng primitives thay vì tự tạo UI tương tự. Chưa phải bộ UI hoàn chỉnh; layout/auth composition thuộc v4.3, avatar upload thuộc v4.4, dialog quản trị và audit log thuộc v4.5.

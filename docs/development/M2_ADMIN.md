@@ -1,5 +1,7 @@
 # M2-A v4.5 — Quản trị tài khoản & nhật ký
 
+**Đối chiếu tại `1cd243d`.** `/admin/audit-logs` trên Frontend có hai tab Account và Course. Account Audit đọc API `/admin/audit-logs`. Course Audit đọc `/admin/course-audit-logs`, cũng có trang riêng ở đường dẫn đó. Dashboard đọc bộ đếm tài khoản, tài nguyên và bản ghi usage AI từ `/admin/analytics`. `/admin/course-analytics` nhóm các khóa học theo trạng thái và trả tổng từ cùng kết quả nhóm. UI dùng tổng khóa học từ endpoint Account khi chưa có kết quả Course và tính số tài khoản bị khóa bằng `users - activeUsers`. Đây là thống kê quản trị. [Admin UI](../../frontend/src/features/account/AdminPages.tsx) · [Account service](../../backend/src/modules/account/account.service.ts) · [Course service](../../backend/src/modules/course/course-content.service.ts)
+
 ## Phạm vi
 
 - Dashboard chia nhóm số liệu hiện có; ACTIVE là trạng thái tài khoản, không phải đang online. `locked = users - activeUsers`; không có dữ liệu giả. Không thay đổi định nghĩa số liệu backend, không cấp quyền truy cập dữ liệu học tập riêng tư.
