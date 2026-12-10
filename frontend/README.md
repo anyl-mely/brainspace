@@ -6,13 +6,13 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 
 [AppProviders](src/app/providers/AppProviders.tsx) lắp TanStack Query và AuthProvider. [AppRouter](src/app/router/AppRouter.tsx) tạo browser Data Router từ cây route dùng chung. Public và workspace layouts cung cấp điều hướng theo vai trò.
 
-| Vị trí | Trách nhiệm |
-|---|---|
-| [features/auth](src/features/auth) | Trạng thái xác thực, khôi phục phiên, AccountContext và role policy |
-| [features/account](src/features/account) | Đăng ký, OTP, đăng nhập, khôi phục mật khẩu, Profile và Admin tài khoản |
-| [features/course](src/features/course) | Catalog, soạn khóa học, ghi danh, màn hình học và kiểm duyệt |
+| Vị trí                                                               | Trách nhiệm                                                              |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| [features/auth](src/features/auth)                                   | Trạng thái xác thực, khôi phục phiên, AccountContext và role policy      |
+| [features/account](src/features/account)                             | Đăng ký, OTP, đăng nhập, khôi phục mật khẩu, Profile và Admin tài khoản  |
+| [features/course](src/features/course)                               | Catalog, soạn khóa học, ghi danh, màn hình học và kiểm duyệt             |
 | [layouts](src/layouts) và [components/layout](src/components/layout) | Public layout, learner/instructor/admin workspace, Profile và điều hướng |
-| [lib/api](src/lib/api) và [components/ui](src/components/ui) | Fetch client, parse hợp đồng API và UI primitives dùng chung |
+| [lib/api](src/lib/api) và [components/ui](src/components/ui)         | Fetch client, parse hợp đồng API và UI primitives dùng chung             |
 
 ## Chức năng đã triển khai
 
@@ -22,14 +22,14 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 
 ## Routing và Authorization
 
-| Route | Phạm vi và màn hình |
-|---|---|
-| `/courses`, `/courses/:courseId` | Catalog và chi tiết công khai. Backend quyết định course nào có thể xem |
-| `/login`, `/register` | Guest-only. Các route xác minh OTP, gửi lại mã và đặt lại mật khẩu nằm dưới public layout |
-| `/app/*` | STUDENT và INSTRUCTOR. `/app/enrollments` và các route khóa học/bài học con đã triển khai |
-| `/instructor/*` | INSTRUCTOR. Danh sách, tạo, chỉnh sửa khóa học và theo dõi tiến độ học viên |
-| `/admin/*` | ADMIN. Dashboard, tài khoản, kiểm duyệt và audit |
-| `/profile` | User đã xác thực với role STUDENT, INSTRUCTOR hoặc ADMIN |
+| Route                            | Phạm vi và màn hình                                                                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| `/courses`, `/courses/:courseId` | Catalog và chi tiết công khai. Backend quyết định course nào có thể xem                   |
+| `/login`, `/register`            | Guest-only. Các route xác minh OTP, gửi lại mã và đặt lại mật khẩu nằm dưới public layout |
+| `/app/*`                         | STUDENT và INSTRUCTOR. `/app/enrollments` và các route khóa học/bài học con đã triển khai |
+| `/instructor/*`                  | INSTRUCTOR. Danh sách, tạo, chỉnh sửa khóa học và theo dõi tiến độ học viên               |
+| `/admin/*`                       | ADMIN. Dashboard, tài khoản, kiểm duyệt và audit                                          |
+| `/profile`                       | User đã xác thực với role STUDENT, INSTRUCTOR hoặc ADMIN                                  |
 
 `GuestOnlyRoute` và `ProtectedRoute` điều phối điều hướng. Backend thực thi role, ownership, enrollment và quyền trên tài nguyên. [Route tree](src/app/router/app-routes.tsx) · [Role policy](src/features/auth/auth-policy.ts)
 
@@ -50,13 +50,13 @@ Dùng Tailwind CSS, UI primitives và layout dùng chung. `ActionMenu` và `Conf
 
 Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest](package.json). Chuẩn bị API local và khai báo `VITE_API_BASE_URL` theo [Implementation Guide](../IMPLEMENTATION_GUIDE.md#4-frontend). Dùng cùng hostname cho Frontend và API trong development để refresh cookie hoạt động theo cấu hình same-site. Chạy các lệnh trong `frontend/`:
 
-| Lệnh | Mục đích |
-|---|---|
-| `npm ci` | Cài dependencies theo lockfile |
-| `npm run dev` | Khởi động Vite development server. Mặc định dùng localhost cổng 5173 |
-| `npm run test` | Chạy automated tests với Vitest |
-| `npm run test -- src/app/router/AppRouter.test.tsx` | Chạy test cây route và guards |
-| `npm run check` | Format check, lint, typecheck, test và build |
-| `npm run build` rồi `npm run preview` | Kiểm tra bản build tại local |
+| Lệnh                                                | Mục đích                                                             |
+| --------------------------------------------------- | -------------------------------------------------------------------- |
+| `npm ci`                                            | Cài dependencies theo lockfile                                       |
+| `npm run dev`                                       | Khởi động Vite development server. Mặc định dùng localhost cổng 5173 |
+| `npm run test`                                      | Chạy automated tests với Vitest                                      |
+| `npm run test -- src/app/router/AppRouter.test.tsx` | Chạy test cây route và guards                                        |
+| `npm run check`                                     | Format check, lint, typecheck, test và build                         |
+| `npm run build` rồi `npm run preview`               | Kiểm tra bản build tại local                                         |
 
 Public layout có công cụ chẩn đoán development gọi liveness của Backend. Test router và component có mocks. Nghiệm thu phiên browser, điều hướng editor và luồng gửi/nhận OTP cần môi trường chạy thực tế. [PublicLayout](src/layouts/PublicLayout.tsx) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
