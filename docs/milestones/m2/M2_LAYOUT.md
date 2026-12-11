@@ -1,6 +1,6 @@
-# BrainSpace — M2-A v4.3: Application Layouts
+# BrainSpace — M2-A v4.3: Bố cục ứng dụng
 
-**Layout hiện hành sau Hardening v2.** Cây route dùng chung chạy qua `createBrowserRouter` và `RouterProvider`. Test router dùng `createMemoryRouter`. Catalog, authoring, enrollment và Admin Course đã dùng page thật. Tổng quan Learner và các route giữ chỗ được liệt kê trong Module Status. AccountMenu đọc hồ sơ/avatar riêng qua AccountContext và dùng initials dự phòng. Các ghi chú v4.3 bên dưới mô tả mốc thiết kế. [Routes](../../frontend/src/app/router/app-routes.tsx) · [Layout](../../frontend/src/components/layout/LayoutChrome.tsx) · [AppRouter tests](../../frontend/src/app/router/AppRouter.test.tsx) · [Module Status](MODULE_STATUS.md)
+**Layout hiện hành sau Hardening v2.** Cây route dùng chung chạy qua `createBrowserRouter` và `RouterProvider`. Test router dùng `createMemoryRouter`. Catalog, authoring, enrollment và Admin Course đã dùng page thật. Tổng quan Learner và các route giữ chỗ được liệt kê trong Module Status. AccountMenu đọc hồ sơ/avatar riêng qua AccountContext và dùng initials dự phòng. Các ghi chú v4.3 bên dưới mô tả mốc thiết kế. [Routes](../../../frontend/src/app/router/app-routes.tsx) · [Layout](../../../frontend/src/components/layout/LayoutChrome.tsx) · [AppRouter tests](../../../frontend/src/app/router/AppRouter.test.tsx) · [Module Status](../../development/MODULE_STATUS.md)
 
 ## Phạm vi
 
@@ -41,7 +41,7 @@ Kế thừa Design System v4.2 và route/role policy hiện hành. Chỉ thay đ
 
 CI/review/merge M2 được nghiệm thu riêng theo workflow hiện tại.
 
-## Bổ sung M2-A v4.3.1 — Navigation & Workspace Refinement
+## Bổ sung M2-A v4.3.1 — Tinh chỉnh điều hướng và workspace
 
 - `workspace-navigation.ts` là nguồn cấu hình navigation (route, nhãn, icon, nhóm, exact match); `layout-policy.ts` giữ icon và nhận diện luồng Authentication. Không export utility từ module TSX. Không đổi `AppRouter`, `ProtectedRoute`, `GuestOnlyRoute` hay auth-policy.
 - Learner: Tổng quan; Học tập (Khám phá khóa học, Khóa học của tôi, Lộ trình); Tri thức & AI; Luyện tập; Phân tích; chuyển workspace nếu Instructor; Cài đặt tài khoản cuối. Instructor và Admin có menu riêng đúng quyền.
@@ -59,7 +59,7 @@ CI/review/merge M2 được nghiệm thu riêng theo workflow hiện tại.
 4. Desktop/tablet/mobile (1440/768/390 px), zoom, bàn phím, skip link, đóng/mở menu, click ngoài, Escape. Không có cuộn ngang toàn trang.
 5. Smoke regression: login/logout, refresh, role guards, OTP và password visibility. Không thay đổi API/schema/database/dependencies. CI/review/merge M2 vẫn là bước riêng.
 
-### UX Writing — Public Navigation (v4.3.1)
+### UX Writing — Điều hướng công khai (v4.3.1)
 
 - Header công khai dùng **Khám phá khóa học** cho cả Guest và người dùng đã đăng nhập; route catalog và query hint giữ nguyên.
 - Link về workspace lấy cả `publicLabel` và `homeTo` từ `getWorkspaceModel`: Student/Instructor đang học → Không gian học tập (`/app`); Instructor mặc định → Không gian giảng dạy (`/instructor/courses`); Admin → Quản trị hệ thống (`/admin`). Guest không thấy link workspace.

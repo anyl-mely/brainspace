@@ -1,12 +1,12 @@
 # M3 Discovery và đánh giá sẵn sàng
 
-**Pending Decision.** Phạm vi M3, thời lượng và Acceptance Criteria chờ người quản lý dự án phê duyệt. [Lộ trình cơ sở](../project-management/PROJECT_ROADMAP.md) từng nhóm công việc M3 dưới chủ đề AI. [Module Status](../development/MODULE_STATUS.md) phản ánh tiến độ implementation tại `1cd243d`.
+**Chờ phê duyệt.** Phạm vi M3, thời lượng và Acceptance Criteria chờ người quản lý dự án phê duyệt. [Lộ trình cơ sở](PROJECT_ROADMAP.md) từng nhóm công việc M3 dưới chủ đề AI. [Module Status](../development/MODULE_STATUS.md) phản ánh tiến độ implementation tại `1cd243d`.
 
-## Verified Facts
+## Nội dung đã xác minh
 
 - M1 có SPA/REST, PostgreSQL/Prisma, session verification và CI để tiếp tục làm discovery. M2 cung cấp Account/Profile/Admin và Course lifecycle, curriculum, enrollment/progress cùng các mẫu ownership, audit, pagination và transaction. CI đã có run thành công trên PR head và merge commit. [Kiến trúc](../architecture/SYSTEM_OVERVIEW.md) · [API](../design/API_SPECIFICATION.md) · [Bằng chứng CI](../development/TESTING_GUIDE.md#bằng-chứng-ci-m2).
 - Learning Path, Library/Notes, AI Tutor, Quiz/Flashcards và Learner Analytics có placeholder. Knowledge Graph, Gamification/Community và Reminder có định hướng sản phẩm. Schema đã có nền cho nhiều module dự kiến. Migrate/seed của M1 và các migration M2 đã có trong repo, nhưng cấu hình DB/extension ngoài local/CI cần kiểm chứng. [Route tree](../../frontend/src/app/router/app-routes.tsx), [schema](../../backend/prisma/schema.prisma), [migrations](../../backend/prisma/migrations).
-- M2 có code OTP và DB integration với mail sender giả lập. Kết quả CI xác nhận bài kiểm thử tại checkpoint. Browser và SMTP thực tế còn cần bằng chứng nghiệm thu riêng. [Account DB tests](../../backend/tests/account.integration.test.ts) · [M2-A acceptance](../development/M2_A_ACCEPTANCE.md)
+- M2 có code OTP và DB integration với mail sender giả lập. Kết quả CI xác nhận bài kiểm thử tại checkpoint. Browser và SMTP thực tế còn cần bằng chứng nghiệm thu riêng. [Account DB tests](../../backend/tests/account.integration.test.ts) · [M2-A acceptance](../milestones/m2/M2_A_ACCEPTANCE.md)
 - RAG spike thử PDF/TXT extraction, chunking, embeddings, cosine retrieval và kiểm source/trích đoạn citation trên fixture. Tài liệu spike ghi một live smoke của luồng RAG trên fixture. CI chạy các checks và extract/chunk fixture. Main API chưa nối pipeline, storage tài liệu, processing jobs hay kiểm quyền khi truy xuất tài liệu. Provider, quota, chi phí và chính sách dữ liệu cho sản phẩm vẫn cần quyết định. [Spike source](../../spikes/rag-provider) · [Smoke lịch sử](../design/RAG_PROVIDER_SPIKE.md#46-rag-generation-and-citation-validation) · [CI](../../.github/workflows/ci.yml)
 - Course Enrollment có tiến độ theo khóa học, Admin Dashboard có các bộ đếm quản trị. Learner Analytics vẫn có màn hình giữ chỗ và chưa có API tổng hợp theo người học. [Course Enrollment service](../../backend/src/modules/course/course-enrollment.service.ts) · [Admin Dashboard](../../frontend/src/features/account/AdminPages.tsx) · [Module Status](../development/MODULE_STATUS.md)
 
@@ -32,12 +32,12 @@ Các nhóm dưới đây là ứng viên sắp xếp discovery. Mỗi nhóm ch�
 | Deployment ảnh hưởng session/SMTP/storage | Xác nhận topology HTTPS/same-site, cấu hình private storage/SMTP và quan sát thử nghiệm. Bổ sung các điều kiện release theo môi trường do quản lý chọn |
 | Scope rẽ sang nhiều module đồng thời | Bắt đầu từ một luồng có đầu vào, ownership, trạng thái lỗi và dữ liệu kiểm thử rõ. Dùng traceability từ yêu cầu đến route, schema, tests và review |
 
-## Assumptions cần kiểm chứng
+## Giả định cần kiểm chứng
 
 - Nếu M3 chọn AI Tutor hỏi tài liệu, Library/READY và retrieval owner-scoped đi trước. Nếu chọn Learning Path thủ công, có thể khảo sát độc lập với RAG.
 - Models đã có giảm chi phí bắt đầu discovery. Mỗi tính năng vẫn cần kiểm lại unique/FK, migration an toàn, query plans và hành vi với dữ liệu hiện có.
 
-## Pending Decisions
+## Quyết định chờ phê duyệt
 
 1. Chọn luồng M3 ưu tiên, người chịu trách nhiệm review, thời lượng và tiêu chí nghiệm thu chính thức.
 2. Xác nhận file types, kích thước, retention, nhà cung cấp storage/AI, chính sách truyền dữ liệu và quota/budget. Chốt processing cùng request hay background jobs.

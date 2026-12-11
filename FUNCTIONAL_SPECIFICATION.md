@@ -4,7 +4,7 @@
 
 Các yêu cầu dưới đây mô tả baseline sản phẩm. Trạng thái triển khai được đối chiếu theo checkpoint bên dưới. Khi thay đổi phạm vi, cập nhật tài liệu và Issue liên quan qua PR.
 
-**Đối chiếu M1–M2 (`1cd243d`).** M1 có application shell, liveness/readiness, kiểm tra phiên, nền PostgreSQL/Prisma và CI. M2 phục vụ Authentication & Profile, Admin account/audit và vòng đời Course tối giản. Learning Path, Library/Notes, AI Tutor, Quiz/Flashcards và Learner Analytics còn màn hình chờ. RAG chạy độc lập trong spike. Xem [trạng thái từng module](docs/development/MODULE_STATUS.md), [kiến trúc hiện hành](docs/architecture/SYSTEM_OVERVIEW.md) và [M3 Discovery](docs/roadmap/M3_DISCOVERY.md) để phân biệt implementation và baseline sản phẩm.
+**Đối chiếu M1–M2 (`1cd243d`).** M1 có application shell, liveness/readiness, kiểm tra phiên, nền PostgreSQL/Prisma và CI. M2 phục vụ Authentication & Profile, Admin account/audit và vòng đời Course tối giản. Learning Path, Library/Notes, AI Tutor, Quiz/Flashcards và Learner Analytics còn màn hình chờ. RAG chạy độc lập trong spike. Xem [trạng thái từng module](docs/development/MODULE_STATUS.md), [kiến trúc hiện hành](docs/architecture/SYSTEM_OVERVIEW.md) và [M3 Discovery](docs/project-management/M3_DISCOVERY.md) để phân biệt implementation và baseline sản phẩm.
 
 ## 1. Mục tiêu và phạm vi
 
@@ -45,7 +45,7 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 | AUTH-05 | Admin quản lý user | Tìm kiếm, lọc role/status; cấp Instructor, khóa/mở khóa; không tự hạ quyền hoặc khóa admin cuối cùng; khóa thu hồi phiên |
 | AUTH-06 | Guard | Guest gọi API riêng nhận 401; người có role sai nhận 403; không lộ dữ liệu riêng của user khác |
 
-M2 triển khai khôi phục mật khẩu bằng OTP và grant dùng một lần, thu hồi phiên khi đổi/reset mật khẩu, và ghi audit khi Admin thực sự đổi role/status. UI hồ sơ cho sửa tên/giới thiệu và quản lý avatar. `preferences` có trong API nhưng UI hồ sơ không hiển thị trình sửa JSON. Email OTP gửi qua Nodemailer SMTP. Chi tiết chính sách và bằng chứng trong [M2 Auth](docs/development/M2_AUTH.md), [M2 Admin](docs/development/M2_ADMIN.md) và [OTP tests](backend/tests/otp.test.ts).
+M2 triển khai khôi phục mật khẩu bằng OTP và grant dùng một lần, thu hồi phiên khi đổi/reset mật khẩu, và ghi audit khi Admin thực sự đổi role/status. UI hồ sơ cho sửa tên/giới thiệu và quản lý avatar. `preferences` có trong API nhưng UI hồ sơ không hiển thị trình sửa JSON. Email OTP gửi qua Nodemailer SMTP. Chi tiết chính sách và bằng chứng trong [M2 Auth](docs/milestones/m2/M2_AUTH.md), [M2 Admin](docs/milestones/m2/M2_ADMIN.md) và [OTP tests](backend/tests/otp.test.ts).
 
 ### M02 — Lộ trình học tập (P0)
 
@@ -69,7 +69,7 @@ M2 triển khai khôi phục mật khẩu bằng OTP và grant dùng một lần
 | COURSE-06 | Lesson progress | Đánh dấu hoàn thành/hoàn tác; mỗi enrollment + lesson một bản ghi; % tính bằng server |
 | COURSE-07 | Tiến độ học viên | Instructor chỉ xem dữ liệu tiến độ của người học trong course mình quản lý, không xem tài liệu/quiz riêng |
 
-M2 triển khai Markdown giới hạn và liên kết video HTTPS. File đính kèm thuộc phương án mở rộng. Approve/reject yêu cầu `expectedUpdatedAt` từ phiên review. Quyết định stale trả 409. Archive/restore ghi audit và giữ enrollment/progress. Restore về DRAFT. Chỉ owner tự archive từ PUBLISHED với provenance hợp lệ hoặc Admin được restore. Xem [M2 Courses](docs/development/M2_COURSES.md), [Course API](docs/design/API_SPECIFICATION.md#course) và [Course integration tests](backend/tests/course.integration.test.ts).
+M2 triển khai Markdown giới hạn và liên kết video HTTPS. File đính kèm thuộc phương án mở rộng. Approve/reject yêu cầu `expectedUpdatedAt` từ phiên review. Quyết định stale trả 409. Archive/restore ghi audit và giữ enrollment/progress. Restore về DRAFT. Chỉ owner tự archive từ PUBLISHED với provenance hợp lệ hoặc Admin được restore. Xem [M2 Courses](docs/milestones/m2/M2_COURSES.md), [Course API](docs/design/API_SPECIFICATION.md#course) và [Course integration tests](backend/tests/course.integration.test.ts).
 
 ### M04 — Gia sư AI (P0)
 
@@ -185,4 +185,4 @@ M2 triển khai Markdown giới hạn và liên kết video HTTPS. File đính k
 
 Xem [Testing Guide](docs/development/TESTING_GUIDE.md) và [Kickoff checklist](docs/project-management/KICKOFF_CHECKLIST.md). Bản 1.0 chỉ được gọi là hoàn thành khi Auth, CRUD chính, list/detail, search/filter, validation, phân quyền và FE–BE–DB end-to-end chạy được; AI thực sự hoạt động; website public truy cập được; đủ tài liệu và demo. Các phần mở rộng không được làm chậm P0. Cả nhóm xác nhận các giới hạn và ưu tiên ở kickoff; nếu deadline ngắn, ghi thay đổi scope tại đây.
 
-> M2-A v4.6: AUTH-01/AUTH-03 và UC-01 phản ánh các cải tiến OTP v3 và avatar v4.4 đã triển khai. Acceptance Criteria #13/#14 ban đầu cần được đối chiếu/ghi nhận thay đổi trước khi đóng Issue; xem [M2_A_ACCEPTANCE.md](docs/development/M2_A_ACCEPTANCE.md).
+> M2-A v4.6: AUTH-01/AUTH-03 và UC-01 phản ánh các cải tiến OTP v3 và avatar v4.4 đã triển khai. Acceptance Criteria #13/#14 ban đầu cần được đối chiếu/ghi nhận thay đổi trước khi đóng Issue; xem [M2_A_ACCEPTANCE.md](docs/milestones/m2/M2_A_ACCEPTANCE.md).

@@ -11,7 +11,7 @@ PostgreSQL + pgvector; đây là sơ đồ quan hệ thực thể (ERD) ở mứ
 | Curriculum và progress | Course/Chapter và Chapter/Lesson cascade. LessonProgress unique theo enrollmentId/lessonId và Restrict ở FK lesson. Enrollment unique theo userId/courseId và Restrict theo course. Xóa curriculum kiểm từng dependency trên Lesson trong DRAFT, còn archive/restore giữ nguyên enrollment và progress |
 | Vector | Initial migration tạo extension `vector`. DocumentChunk dùng `vector(768)` nullable. Product retrieval chưa được mount, spike tìm kiếm cosine trên fixtures độc lập |
 
-Xem [kiến trúc & dữ liệu](../architecture/SYSTEM_OVERVIEW.md#postgresql-quan-hệ-và-migration), [Course policy](../development/M2_COURSES.md) và [module status](../development/MODULE_STATUS.md). Các mục thiết kế dưới đây lưu baseline/ý định dài hạn.
+Xem [kiến trúc & dữ liệu](../architecture/SYSTEM_OVERVIEW.md#postgresql-quan-hệ-và-migration), [Course policy](../milestones/m2/M2_COURSES.md) và [module status](../development/MODULE_STATUS.md). Các mục thiết kế dưới đây lưu baseline/ý định dài hạn.
 
 ```mermaid
 erDiagram

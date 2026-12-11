@@ -1,6 +1,6 @@
 # BrainSpace
 
-BrainSpace là ứng dụng học tập với React/TypeScript ở `frontend/`, Express/TypeScript ở `backend/` và PostgreSQL/Prisma ở `backend/prisma/`. M1 cung cấp nền ứng dụng. M2 cung cấp Account/Auth/Profile/Admin và Course Management. `spikes/rag-provider/` là thử nghiệm độc lập. Tra [mục lục tài liệu](docs/README.md), [kiến trúc](docs/architecture/SYSTEM_OVERVIEW.md) và [trạng thái module](docs/development/MODULE_STATUS.md). Phạm vi M3 chờ phê duyệt theo [M3 Discovery](docs/roadmap/M3_DISCOVERY.md).
+BrainSpace là ứng dụng học tập với React/TypeScript ở `frontend/`, Express/TypeScript ở `backend/` và PostgreSQL/Prisma ở `backend/prisma/`. M1 cung cấp nền ứng dụng. M2 cung cấp Account/Auth/Profile/Admin và Course Management. `spikes/rag-provider/` là thử nghiệm độc lập. Tra [mục lục tài liệu](docs/README.md), [kiến trúc](docs/architecture/SYSTEM_OVERVIEW.md) và [trạng thái module](docs/development/MODULE_STATUS.md). Phạm vi M3 chờ phê duyệt theo [M3 Discovery](docs/project-management/M3_DISCOVERY.md).
 
 ## Nguồn sự thật
 
@@ -48,4 +48,5 @@ Chọn kiểm tra theo phạm vi. Với Markdown, kiểm link/anchor, source ref
 
 - Xác minh repo, branch, HEAD và working tree. Làm trên branch task, tuân theo [Git Workflow](docs/development/GIT_WORKFLOW.md) và chỉ dẫn của người dùng. Giữ thay đổi sẵn có. Chỉ commit, push, merge, deploy hoặc thao tác DB theo ủy quyền của task và quyền môi trường. Hỏi quản lý nếu có quyết định sản phẩm, thao tác phá hủy hoặc mở rộng phạm vi.
 - Cập nhật tài liệu liên quan khi đổi hành vi. Ghi source evidence, trạng thái thực tế và pending decisions. Giữ tài liệu lịch sử và các links còn dùng.
+- Viết tài liệu chủ yếu bằng tiếng Việt. Khi dịch hoặc di chuyển tài liệu, bảo toàn định danh kỹ thuật và bằng chứng nghiệm thu theo [quy ước ngôn ngữ](CONTRIBUTING.md#quy-ước-ngôn-ngữ-tài-liệu).
 - Hoàn thành khi thay đổi đúng scope/AC, quyền và integrity đã được kiểm, kiểm thử phù hợp có bằng chứng, docs và diff đã được review, và giới hạn còn mở được báo cáo. Tuân theo review/CI của team khi đưa thay đổi qua PR.
