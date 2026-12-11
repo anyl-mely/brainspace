@@ -59,7 +59,7 @@ Dùng DB name/port theo bảng môi trường. Mật khẩu phải khớp file C
 | `PORT`, `CLIENT_URL` | API mặc định port 3000. `CLIENT_URL` mặc định là origin Frontend local port 5173 và nhận danh sách origin chính xác ngăn cách bằng dấu phẩy. Origin chỉ gồm scheme, host và port nếu cần. Production yêu cầu khai báo origin HTTPS |
 | `JWT_EXPIRES_IN`, `SESSION_TTL_DAYS` | Tùy chọn của phiên. Mặc định lần lượt 15 phút và 7 ngày. Xem giới hạn và định dạng tại [Account API](docs/design/API_SPECIFICATION.md#account-và-auth) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_FROM`, `SMTP_USER`, `SMTP_PASS` | Local dùng Mailpit qua loopback port 1025 hoặc một SMTP relay đã cấu hình. Production cần relay ngoài loopback, sender và cặp thông tin xác thực. Xem [Mailer](backend/src/modules/account/account-mail.ts) |
-| `STORAGE_LOCAL_ROOT` | Thư mục tuyệt đối nếu được cấu hình. Development mặc định lưu dưới `backend/uploads/objects` khi chạy từ `backend/`. Production yêu cầu đường dẫn private đã cấu hình. Xem [Profile Storage](docs/development/M2_PROFILE_STORAGE.md) |
+| `STORAGE_LOCAL_ROOT` | Thư mục tuyệt đối nếu được cấu hình. Development mặc định lưu dưới `backend/uploads/objects` khi chạy từ `backend/`. Production yêu cầu đường dẫn private đã cấu hình. Xem [Profile Storage](docs/milestones/m2/M2_PROFILE_STORAGE.md) |
 | `ALLOW_DEMO_SEED`, `DEMO_PASSWORD` | Chỉ cho seed local đã được phép. Seed yêu cầu `ALLOW_DEMO_SEED=1` và mật khẩu demo dài ít nhất 12 ký tự, tối đa 72 byte UTF-8. Xem [seed guard](backend/prisma/seed.ts) |
 
 **Frontend** đọc `frontend/.env` từ Vite. Cấu hình API base bao gồm `/api/v1`. Biến `VITE_*` được đưa vào client nên chỉ chứa cấu hình công khai.

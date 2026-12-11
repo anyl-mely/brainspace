@@ -84,12 +84,12 @@ Các luồng thành công bắt buộc và kiểm thử quan trọng về author
 
 ## M2-A v4.6 — Bộ kiểm thử hồi quy
 
-Trên branch hiện tại, dùng package scripts và hướng dẫn PostgreSQL cô lập. Dùng hồ sơ M2-A để đối chiếu T01–T03 và các bước kiểm thử thủ công. [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [M2-A acceptance](M2_A_ACCEPTANCE.md)
+Trên branch hiện tại, dùng package scripts và hướng dẫn PostgreSQL cô lập. Dùng hồ sơ M2-A để đối chiếu T01–T03 và các bước kiểm thử thủ công. [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [M2-A acceptance](../milestones/m2/M2_A_ACCEPTANCE.md)
 
-## M2-B unified evidence
+## Bằng chứng hồi quy hợp nhất M2-B
 
-Đối chiếu T07/T08 với hai Quality Gate, các suite PostgreSQL cô lập và kịch bản trình duyệt. Dùng package scripts trên branch hiện tại. Runner hồi quy lịch sử yêu cầu branch `milestone/m2-core-crud` và kiểm kết quả assertion trong báo cáo Vitest. [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [M2-B acceptance](M2_B_ACCEPTANCE.md) · [M2-B runner](../../scripts/m2b_regression.py)
+Đối chiếu T07/T08 với hai Quality Gate, các suite PostgreSQL cô lập và kịch bản trình duyệt. Dùng package scripts trên branch hiện tại. Runner hồi quy lịch sử yêu cầu branch `milestone/m2-core-crud` và kiểm kết quả assertion trong báo cáo Vitest. [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [M2-B acceptance](../milestones/m2/M2_B_ACCEPTANCE.md) · [M2-B runner](../../scripts/m2b_regression.py)
 
-## M2-B v1.0.2 lifecycle acceptance
+## Nghiệm thu vòng đời M2-B v1.0.2
 
 Course DB integration kiểm actor role trong audit, quyền archive/restore, số khóa học theo trạng thái và việc giữ enrollment/progress. Runner tại checkpoint `1cd243d` đòi ít nhất 18 assertion PASS cho suite Course DB và từ chối assertion bị skip/pending. Đây là điều kiện của runner, kết quả CI ở trên được ghi nhận theo job/step. [Course integration](../../backend/tests/course.integration.test.ts) · [Runner assertions](../../scripts/m2b_regression.py)

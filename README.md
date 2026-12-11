@@ -2,7 +2,7 @@
 
 BrainSpace là một không gian học tập cá nhân dành cho sinh viên và người tự học. Mục tiêu là nối các bước đặt mục tiêu, học, luyện tập, phân tích kết quả và ôn tập trong cùng một sản phẩm. Bản M1–M2 hiện có nền tảng ứng dụng, quản lý tài khoản và quy trình học qua khóa học. Các tính năng học tập có AI thuộc định hướng sản phẩm.
 
-**Checkpoint M1–M2:** PR #52 đã merge tại `1cd243d`. **M3 đang ở giai đoạn discovery và chưa được phê duyệt phạm vi.** [M3 Discovery](docs/roadmap/M3_DISCOVERY.md)
+**Checkpoint M1–M2:** PR #52 đã merge tại `1cd243d`. **M3 đang ở giai đoạn discovery và chưa được phê duyệt phạm vi.** [M3 Discovery](docs/project-management/M3_DISCOVERY.md)
 
 ## Chức năng đã triển khai
 

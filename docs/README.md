@@ -1,47 +1,67 @@
-# Project Knowledge Base BrainSpace
+# Tài liệu dự án BrainSpace
 
-Điểm tra cứu tài liệu làm việc theo checkpoint M1–M2. [Giới thiệu sản phẩm](../README.md) · [Đặc tả chức năng](../FUNCTIONAL_SPECIFICATION.md) · [Hướng dẫn triển khai](../IMPLEMENTATION_GUIDE.md) · [AGENTS.md](../AGENTS.md) · [Quy định đóng góp](../CONTRIBUTING.md)
+Mục lục cho nền tảng M1–M2 sau PR #53. Tra hợp đồng đã triển khai trong các tài liệu hiện hành, phạm vi dự kiến trong đặc tả và bằng chứng chạy trong hồ sơ nghiệm thu.
 
-## BrainSpace tại checkpoint M1–M2
+## Bắt đầu với BrainSpace
 
-| Tài liệu | Công dụng |
-| --- | --- |
-| [System Overview](architecture/SYSTEM_OVERVIEW.md) | Bản đồ repository, kiến trúc, dữ liệu, hạ tầng và tích hợp |
-| [Architecture Decisions](architecture/ARCHITECTURE_DECISIONS.md) | Quyết định kỹ thuật quan sát được và source evidence |
-| [Module Status](development/MODULE_STATUS.md) | Implementation, placeholder, test và dependencies |
-| [Technical Debt](quality/TECHNICAL_DEBT.md) | Giới hạn đã xác minh và điều kiện vận hành cần kiểm chứng |
-| [Documentation Audit](quality/DOCUMENTATION_AUDIT.md) | Đối chiếu thay đổi, nguồn và điểm còn mở |
-| [M3 Discovery](roadmap/M3_DISCOVERY.md) | Phương án, dependencies và quyết định chờ duyệt |
+| Tài liệu | Dùng để tra cứu |
+|---|---|
+| [README BrainSpace](../README.md) | Mục tiêu sản phẩm, phần đã triển khai và trạng thái M3 |
+| [Hướng dẫn triển khai](../IMPLEMENTATION_GUIDE.md) | Cài đặt, cấu hình và chạy Development, Test hoặc Production |
+| [Backend](../backend/README.md) · [Frontend](../frontend/README.md) | Kiến trúc và lệnh của từng package |
+| [Hướng dẫn đóng góp](../CONTRIBUTING.md) · [AGENTS.md](../AGENTS.md) | Quy ước nhóm và hướng dẫn làm việc cho agent |
 
-## 1. Quản lý dự án
+## Kiến trúc hệ thống
 
-| Tài liệu | Công dụng |
-| --- | --- |
-| [Lộ trình dự án](project-management/PROJECT_ROADMAP.md) | Kế hoạch, phân công và mốc nghiệm thu |
-| [Phân tích dependencies](project-management/DEPENDENCY_ANALYSIS.md) | Thứ tự ưu tiên, bàn giao và phối hợp song song |
-| [Checklist khởi động và bàn giao](project-management/KICKOFF_CHECKLIST.md) | Kiểm tra đầu ra và bằng chứng nghiệm thu |
+| Tài liệu | Dùng để tra cứu |
+|---|---|
+| [Tổng quan hệ thống](architecture/SYSTEM_OVERVIEW.md) | Cấu trúc repository, ranh giới runtime, dữ liệu và tích hợp hiện hành |
+| [Quyết định kiến trúc](architecture/ARCHITECTURE_DECISIONS.md) | Quyết định đã ghi nhận, căn cứ và ảnh hưởng kỹ thuật tại M1–M2 |
 
-## 2. Phân tích và thiết kế
+## Đặc tả và thiết kế
 
-| Tài liệu | Công dụng |
-| --- | --- |
-| [Đặc tả API](design/API_SPECIFICATION.md#hợp-đồng-hiện-hành-m1m2) | Hợp đồng đang chạy tại M2, kèm thiết kế ban đầu và lịch sử |
-| [Thiết kế cơ sở dữ liệu](design/DATABASE_DESIGN.md) | Mô hình, quan hệ và ràng buộc dữ liệu |
-| [Thiết kế giao diện](design/UI_DESIGN.md) | Sitemap, route, quyền truy cập và luồng sử dụng |
-| [Danh mục wireframe](design/wireframes/README.md) | Bản thiết kế desktop/mobile |
-| [RAG Provider Spike](design/RAG_PROVIDER_SPIKE.md) | Phạm vi thử nghiệm trên fixture và kết quả smoke lịch sử |
+| Tài liệu | Dùng để tra cứu |
+|---|---|
+| [Đặc tả chức năng](../FUNCTIONAL_SPECIFICATION.md) | Yêu cầu, phạm vi sản phẩm và baseline để đối chiếu |
+| [Đặc tả API](design/API_SPECIFICATION.md#hợp-đồng-hiện-hành-m1m2) | REST contract hiện hành ở M2 và phần thiết kế ban đầu được lưu riêng trong cùng tài liệu |
+| [Thiết kế cơ sở dữ liệu](design/DATABASE_DESIGN.md) | Mô hình, quan hệ, ràng buộc và phiên bản đối chiếu với Prisma |
+| [Thiết kế giao diện](design/UI_DESIGN.md) · [Wireframes](design/wireframes/README.md) | Sitemap, luồng sử dụng và thiết kế desktop/mobile |
+| [RAG Provider Spike](design/RAG_PROVIDER_SPIKE.md) | Thiết kế thử nghiệm, phạm vi fixture và kết quả smoke lịch sử |
 
-## 3. Phát triển và chất lượng
+## Hướng dẫn phát triển
 
-| Tài liệu | Công dụng |
-| --- | --- |
-| [Quy chuẩn viết code](development/CODING_CONVENTIONS.md) | Cấu trúc và quy ước mã nguồn |
-| [Quy trình Git/GitHub](development/GIT_WORKFLOW.md) | Branch, commit, PR, review và merge |
-| [Hướng dẫn kiểm thử](development/TESTING_GUIDE.md) | Ma trận test, bằng chứng và điều kiện phát hành |
+| Tài liệu | Dùng để tra cứu |
+|---|---|
+| [Quy chuẩn viết mã](development/CODING_CONVENTIONS.md) · [Quy trình Git/GitHub](development/GIT_WORKFLOW.md) | Cấu trúc source, branch, PR và review |
+| [Design System](development/DESIGN_SYSTEM.md) | UI primitives và quy ước dùng chung |
+| [Hướng dẫn kiểm thử](development/TESTING_GUIDE.md) | Ma trận test, CI, bằng chứng và điều kiện phát hành |
+| [Chất lượng sản phẩm](development/PRODUCT_QUALITY.md) | Quy tắc chất lượng áp dụng khi phát triển |
+| [Trạng thái module](development/MODULE_STATUS.md) | Tính năng hiện hành, placeholder, kế hoạch, test và dependencies |
 
-## 4. Cách sử dụng và cập nhật
+## Milestone và nghiệm thu
 
-- Xem [GitHub Issues](https://github.com/anyl-mely/brainspace/issues) và [Development Board](https://github.com/users/anyl-mely/projects/1) để biết trạng thái thực tế.
-- Chọn tài liệu theo Issue đang thực hiện. Đối chiếu phạm vi, dependencies, AC/DoD và hợp đồng kỹ thuật trước khi triển khai.
-- Cập nhật tài liệu qua PR khi thay đổi nghiệp vụ, thiết kế, API hoặc quy trình. Giữ tên file và định danh kỹ thuật theo quy ước của dự án.
-- Hai file chỉ dẫn tại đường dẫn cũ của Testing Guide và Database Design được giữ để các Issue hiện có không bị mất liên kết; chỉ sửa nội dung tại file chính trong thư mục mới.
+| Tài liệu M2 | Dùng để tra cứu |
+|---|---|
+| [Auth và Account](milestones/m2/M2_AUTH.md) · [Hồ sơ và lưu trữ avatar](milestones/m2/M2_PROFILE_STORAGE.md) | Hợp đồng, triển khai và các tinh chỉnh M2-A về xác thực, hồ sơ, storage |
+| [Quản trị và audit](milestones/m2/M2_ADMIN.md) · [Layout và điều hướng](milestones/m2/M2_LAYOUT.md) | Quyền Admin, nhật ký và các mốc tinh chỉnh giao diện |
+| [Course và ghi danh](milestones/m2/M2_COURSES.md) | Triển khai M2-B, vòng đời khóa học, quy tắc ghi danh và tiến độ |
+| [Hardening kỹ thuật hợp nhất](milestones/m2/M2_UNIFIED_TECHNICAL_HARDENING.md) | Kiểm revision, điều hướng editor, invalidate cache và điều kiện hồi quy |
+| [Nghiệm thu M2-A](milestones/m2/M2_A_ACCEPTANCE.md) · [Nghiệm thu M2-B](milestones/m2/M2_B_ACCEPTANCE.md) | Bằng chứng lịch sử, kết quả CI và các mục runtime/local cần ghi nhận riêng |
+
+## Quản lý dự án
+
+| Tài liệu | Dùng để tra cứu |
+|---|---|
+| [Lộ trình dự án](project-management/PROJECT_ROADMAP.md) · [Phân tích dependencies](project-management/DEPENDENCY_ANALYSIS.md) | Baseline kế hoạch, phân công, phụ thuộc và thứ tự bàn giao |
+| [Checklist khởi động và bàn giao](project-management/KICKOFF_CHECKLIST.md) | Điều kiện chuẩn bị và bằng chứng cần thu thập |
+| [M3 Discovery](project-management/M3_DISCOVERY.md) | Phương án, rủi ro và quyết định M3 chờ phê duyệt |
+| [GitHub Issues](https://github.com/anyl-mely/brainspace/issues) · [Development Board](https://github.com/users/anyl-mely/projects/1) | Trạng thái công việc, owner và quyết định của nhóm |
+
+## Chất lượng và Technical Debt
+
+| Tài liệu | Dùng để tra cứu |
+|---|---|
+| [Documentation Audit](quality/DOCUMENTATION_AUDIT.md) | Báo cáo lịch sử của Documentation Reconciliation và nguồn bằng chứng |
+| [Technical Debt](quality/TECHNICAL_DEBT.md) | Giới hạn đã xác minh, đánh giá mức ưu tiên và hạng mục cần kiểm chứng |
+
+Các đường dẫn [Testing Guide cũ](TESTING_GUIDE.md) và [Database Design cũ](DATABASE_DESIGN.md) được giữ để phục vụ liên kết đã có từ Issues và tài liệu cũ. Cập nhật nội dung tại tài liệu chính tương ứng.

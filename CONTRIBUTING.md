@@ -4,12 +4,10 @@
 
 ## Quy ước ngôn ngữ tài liệu
 
-- Tiếng Việt là ngôn ngữ diễn giải chính của tài liệu làm việc: tiêu đề, hướng dẫn, checklist, mô tả nghiệp vụ và kiểm thử.
-- Giữ nguyên tên file/đường dẫn, mã yêu cầu/test/Issue, lệnh, endpoint, JSON key, tên bảng/cột, kiểu dữ liệu, enum, mã lỗi và biến môi trường.
-- Thuật ngữ kỹ thuật quen dùng có thể giữ tiếng Anh; giải thích ngắn bằng tiếng Việt ở lần xuất hiện đầu tiên nếu cần.
-- README là trang giới thiệu công khai bằng tiếng Anh; tài liệu chi tiết và mẫu Issue/PR dùng tiếng Việt. Commit message và tên nhánh tiếp tục theo quy ước bên dưới.
-- Khi đổi tiêu đề, kiểm tra lại mục lục, anchor và liên kết. Việc dịch phải bảo toàn ý nghĩa kỹ thuật; thay đổi contract hoặc quy trình cần được nêu rõ trong PR.
-- Checkbox, trạng thái phê duyệt và kết quả kiểm thử chỉ cập nhật theo bằng chứng. Giữ nguyên các giá trị `PASS`, `FAIL`, `BLOCKED`, `NOT RUN` khi ghi kết quả.
+- Dùng tiếng Việt cho README, tài liệu kỹ thuật, hướng dẫn, checklist, báo cáo nghiệm thu và phần mô tả Issue/PR. Có thể giữ thuật ngữ kỹ thuật tiếng Anh quen dùng và giải thích ngắn khi cần. Commit message và tên nhánh theo quy ước Git bên dưới.
+- Khi dịch, giữ nguyên tên file, tên thư mục, ví dụ code, câu lệnh và định danh kỹ thuật như endpoint, JSON key, DTO, bảng/cột, enum, mã lỗi, biến môi trường, Issue ID, commit SHA và test ID.
+- Giữ nguyên ý nghĩa kỹ thuật, nghiệp vụ và phạm vi sản phẩm khi dịch. Checkbox, trạng thái phê duyệt và kết quả chỉ cập nhật theo bằng chứng. Giữ các giá trị `PASS`, `FAIL`, `SKIPPED`, `BLOCKED` và `NOT RUN` theo hồ sơ gốc.
+- Khi đổi tiêu đề hoặc vị trí tài liệu, cập nhật mục lục, anchor, liên kết nội bộ và tham chiếu đến source. Kiểm tra các đường dẫn đã chia sẻ trước khi di chuyển.
 
 ## Thỏa thuận làm việc
 

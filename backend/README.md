@@ -15,13 +15,13 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 
 ## Auth, Account và email OTP
 
-- Đăng ký và khôi phục mật khẩu dùng OTP email. Backend giữ challenge dưới dạng hash và đổi mã hợp lệ lấy grant dùng một lần. Grant được giới hạn theo mục đích. Chính sách hết hạn, cooldown và giới hạn thử mã nằm trong [M2 Auth](../docs/development/M2_AUTH.md).
+- Đăng ký và khôi phục mật khẩu dùng OTP email. Backend giữ challenge dưới dạng hash và đổi mã hợp lệ lấy grant dùng một lần. Grant được giới hạn theo mục đích. Chính sách hết hạn, cooldown và giới hạn thử mã nằm trong [M2 Auth](../docs/milestones/m2/M2_AUTH.md).
 - Login tạo phiên, trả access JWT ngắn hạn và đặt refresh cookie HttpOnly. Refresh xoay token được lưu dưới dạng hash. Mỗi request Bearer xác minh JWT và kiểm session còn hiệu lực, tài khoản ACTIVE và email đã xác thực trong DB. Logout, thao tác mật khẩu và thay đổi quyền/trạng thái tài khoản có thể thu hồi phiên theo từng chính sách. [Session verifier](src/modules/auth/session-verifier.ts) · [Account service](src/modules/account/account.service.ts)
-- Account cung cấp hồ sơ cá nhân và avatar. Admin có danh sách, lọc, đổi role/status và nhật ký thay đổi tài khoản. Các thay đổi quản trị có audit trong cùng transaction. [Account routes](src/modules/account/account.routes.ts) · [M2 Admin](../docs/development/M2_ADMIN.md)
+- Account cung cấp hồ sơ cá nhân và avatar. Admin có danh sách, lọc, đổi role/status và nhật ký thay đổi tài khoản. Các thay đổi quản trị có audit trong cùng transaction. [Account routes](src/modules/account/account.routes.ts) · [M2 Admin](../docs/milestones/m2/M2_ADMIN.md)
 
 ## Course Management
 
-Catalog công khai chỉ liệt kê khóa học PUBLISHED. Instructor quản lý khóa học mình sở hữu, chỉnh sửa curriculum ở DRAFT và gửi kiểm duyệt. Admin duyệt hoặc từ chối với phiên bản đã xem. Archive/restore áp dụng quyền và quy tắc vòng đời riêng. Learner đủ điều kiện có thể ghi danh, học bài và hoàn thành hoặc hoàn tác tiến độ. Backend kiểm role, ownership, trạng thái và enrollment trước khi cho phép truy cập hoặc ghi. [Course routes](src/modules/course/course.routes.ts) · [M2 Courses](../docs/development/M2_COURSES.md)
+Catalog công khai chỉ liệt kê khóa học PUBLISHED. Instructor quản lý khóa học mình sở hữu, chỉnh sửa curriculum ở DRAFT và gửi kiểm duyệt. Admin duyệt hoặc từ chối với phiên bản đã xem. Archive/restore áp dụng quyền và quy tắc vòng đời riêng. Learner đủ điều kiện có thể ghi danh, học bài và hoàn thành hoặc hoàn tác tiến độ. Backend kiểm role, ownership, trạng thái và enrollment trước khi cho phép truy cập hoặc ghi. [Course routes](src/modules/course/course.routes.ts) · [M2 Courses](../docs/milestones/m2/M2_COURSES.md)
 
 ## PostgreSQL và Prisma
 
@@ -30,7 +30,7 @@ Compose local dùng PostgreSQL 17 + pgvector. Development dùng `brainspace_dev`
 ## SMTP và Object Storage
 
 - **SMTP:** Nodemailer gửi OTP cho đăng ký và khôi phục mật khẩu. Development có thể dùng Mailpit. Production cần SMTP relay ngoài loopback, sender và xác thực. CI dùng mail sender giả lập trong Account DB suite. Một response 202 thể hiện đã tiếp nhận yêu cầu, còn giao nhận email cần kiểm riêng. [Mailer](src/modules/account/account-mail.ts) · [Mailpit Compose](compose.mail.yaml)
-- **Object Storage:** Avatar dùng adapter filesystem private. Development mặc định lưu dưới `uploads/objects` khi chạy từ `backend/`. Test dùng thư mục tạm riêng. Production yêu cầu `STORAGE_LOCAL_ROOT` là đường dẫn tuyệt đối tới storage private lưu trữ bền vững. Avatar được phục vụ qua API yêu cầu Bearer và kiểm chủ sở hữu. [Storage adapter](src/storage/object-storage.ts) · [Profile Storage](../docs/development/M2_PROFILE_STORAGE.md)
+- **Object Storage:** Avatar dùng adapter filesystem private. Development mặc định lưu dưới `uploads/objects` khi chạy từ `backend/`. Test dùng thư mục tạm riêng. Production yêu cầu `STORAGE_LOCAL_ROOT` là đường dẫn tuyệt đối tới storage private lưu trữ bền vững. Avatar được phục vụ qua API yêu cầu Bearer và kiểm chủ sở hữu. [Storage adapter](src/storage/object-storage.ts) · [Profile Storage](../docs/milestones/m2/M2_PROFILE_STORAGE.md)
 
 ## Health và Readiness
 

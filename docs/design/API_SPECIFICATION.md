@@ -53,7 +53,7 @@ Nguồn: [health route](../../backend/src/modules/health/health.routes.ts), [pro
 - `brainspace_refresh`: HttpOnly, SameSite=Lax, Secure ở production, host-only và path `/api/v1/auth`. JWT HS256 có `sub,sid,exp`, issuer `brainspace-api`, audience `brainspace-web`. Mặc định access 15 phút (1–15), phiên tuyệt đối 7 ngày (1–30). Refresh xoay hash SHA-256. Request Bearer lấy role/status hiện hành từ DB.
 - Trang trả `{items,pagination:{page,limit,total}}`. Account Admin page 1–100.000, limit 1–100, mặc định 1/20. Search tên/email trim tối đa 150. Sort `createdAt:desc` mặc định, `createdAt:asc,email:asc,email:desc`. Role filter nhận cả ADMIN. Audit action gồm `ROLE_CHANGED,STATUS_CHANGED,ROLE_AND_STATUS_CHANGED`, `from` inclusive, `to` exclusive, ISO UTC và from trước to. Audit ghi thay đổi thực tế, giữ Admin active cuối cùng và chặn tự khóa/tự hạ quyền.
 
-Nguồn: [routes](../../backend/src/modules/account/account.routes.ts), [schemas](../../backend/src/modules/account/account.schemas.ts), [account service](../../backend/src/modules/account/account.service.ts), [OTP logic](../../backend/src/modules/account/otp.ts), [registration](../../backend/src/modules/account/registration.service.ts), [recovery](../../backend/src/modules/account/email-token.service.ts), [account client](../../frontend/src/features/auth/account.api.ts), [email pages](../../frontend/src/features/account/EmailPages.tsx), [admin DTO](../../frontend/src/features/account/admin-data.ts), [account integration](../../backend/tests/account.integration.test.ts), [avatar details](../development/M2_PROFILE_STORAGE.md).
+Nguồn: [routes](../../backend/src/modules/account/account.routes.ts), [schemas](../../backend/src/modules/account/account.schemas.ts), [account service](../../backend/src/modules/account/account.service.ts), [OTP logic](../../backend/src/modules/account/otp.ts), [registration](../../backend/src/modules/account/registration.service.ts), [recovery](../../backend/src/modules/account/email-token.service.ts), [account client](../../frontend/src/features/auth/account.api.ts), [email pages](../../frontend/src/features/account/EmailPages.tsx), [admin DTO](../../frontend/src/features/account/admin-data.ts), [account integration](../../backend/tests/account.integration.test.ts), [avatar details](../milestones/m2/M2_PROFILE_STORAGE.md).
 
 ### Course
 
@@ -433,20 +433,20 @@ Review của cả nhóm và nghiệm thu chính thức: pending.
 
 ### Cập nhật Profile v4.4
 
-`avatarUrl` do server quản lý; không chấp nhận trường này trong PATCH hồ sơ. Endpoint avatar riêng yêu cầu Bearer token và kiểm tra quyền sở hữu. Chi tiết: [M2_PROFILE_STORAGE.md](../development/M2_PROFILE_STORAGE.md).
+`avatarUrl` do server quản lý; không chấp nhận trường này trong PATCH hồ sơ. Endpoint avatar riêng yêu cầu Bearer token và kiểm tra quyền sở hữu. Chi tiết: [M2_PROFILE_STORAGE.md](../milestones/m2/M2_PROFILE_STORAGE.md).
 
 ### Quản trị tài khoản v4.5
 
 - Admin user DTO thêm `emailVerifiedAt` (nullable). PATCH `/admin/users/:id` nhận `role`/`status` và optional `expectedUpdatedAt` ISO UTC; 409 nếu dữ liệu thay đổi. Không cấp ADMIN qua API, không ghi audit khi no-op hoặc bị từ chối.
-- GET `/admin/audit-logs`: ADMIN; filter action, actorId, targetId, from (inclusive), to (exclusive), page, limit. Đọc audit không cấp quyền đọc dữ liệu học tập riêng tư. Chi tiết: [M2_ADMIN.md](../development/M2_ADMIN.md).
+- GET `/admin/audit-logs`: ADMIN; filter action, actorId, targetId, from (inclusive), to (exclusive), page, limit. Đọc audit không cấp quyền đọc dữ liệu học tập riêng tư. Chi tiết: [M2_ADMIN.md](../milestones/m2/M2_ADMIN.md).
 
 ### M2-A v4.6 — Đối chiếu hợp đồng hiện hành
 
-Luồng đăng ký/khôi phục dùng OTP 6 chữ số, thời hạn 5 phút, tối đa 5 lần sai, cooldown 60 giây, tối đa 5 lần cấp mã/giờ/email/mục đích. Grant 32 byte, 10 phút, một lần, tách mục đích. Request email trùng đã xác thực vẫn nhận 202 chung; không tạo thêm tài khoản. `avatarUrl` chỉ đọc qua DTO và do server quản lý. PATCH hồ sơ không nhận avatarUrl; dùng endpoint avatar riêng. Xem [M2_AUTH.md](../development/M2_AUTH.md) và [M2_A_ACCEPTANCE.md](../development/M2_A_ACCEPTANCE.md). Hai thay đổi AC #13/#14 cần ghi nhận khi nghiệm thu Issue.
+Luồng đăng ký/khôi phục dùng OTP 6 chữ số, thời hạn 5 phút, tối đa 5 lần sai, cooldown 60 giây, tối đa 5 lần cấp mã/giờ/email/mục đích. Grant 32 byte, 10 phút, một lần, tách mục đích. Request email trùng đã xác thực vẫn nhận 202 chung; không tạo thêm tài khoản. `avatarUrl` chỉ đọc qua DTO và do server quản lý. PATCH hồ sơ không nhận avatarUrl; dùng endpoint avatar riêng. Xem [M2_AUTH.md](../milestones/m2/M2_AUTH.md) và [M2_A_ACCEPTANCE.md](../milestones/m2/M2_A_ACCEPTANCE.md). Hai thay đổi AC #13/#14 cần ghi nhận khi nghiệm thu Issue.
 
 ## M2-B v1.0 unified — contract implementation
 
-See [M2-B course API contract](../development/M2_COURSES.md#api-base-apiv1) for exact DTOs, input, lifecycle, scope and pagination. New GET `/courses/:id/content`, GET `/courses/:id/enrollment` and GET `/admin/course-audit-logs`. Video HTTPS is the selected resource alternative; no attachments or arbitrary storage keys accepted. Course moderation audit is distinct from account audit.
+Xem DTO, đầu vào, vòng đời, phạm vi quyền và phân trang trong [hợp đồng API khóa học M2-B](../milestones/m2/M2_COURSES.md#api-base-apiv1). M2-B bổ sung GET `/courses/:id/content`, GET `/courses/:id/enrollment` và GET `/admin/course-audit-logs`. Mốc này dùng liên kết video HTTPS và từ chối file đính kèm hoặc storage key tùy ý. Audit kiểm duyệt khóa học dùng nhật ký riêng với account audit.
 
 ### M2-B v1.0.2 — Course lifecycle, analytics and audit
 
