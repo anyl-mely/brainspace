@@ -1,6 +1,8 @@
 import { hash } from 'bcryptjs'
+import { performance } from 'node:perf_hooks'
 import type { Database } from '../../database/client.js'
 import type { AccountMailSender } from './account-mail.js'
+import { deliverOtp } from './otp-delivery.js'
 import {
   evaluateOtp,
   grantDigest,
@@ -14,32 +16,28 @@ import {
 const purpose = 'RESET_PASSWORD' as const
 export function createEmailTokenService(db: Database, mail: AccountMailSender, secret: string) {
   return {
-    async request(email: string) {
-      const code = await serial(db, async (tx) => {
+    async request(email: string, requestId: string | undefined) {
+      const startedAt = performance.now()
+      const issuance = await serial(db, async (tx) => {
         const user = await tx.user.findUnique({
           where: { email },
           select: { id: true, status: true, emailVerifiedAt: true },
         })
-        if (!user || user.status !== 'ACTIVE' || !user.emailVerifiedAt) return null
+        if (!user || user.status !== 'ACTIVE' || !user.emailVerifiedAt)
+          return { skipReason: 'INELIGIBLE' } as const
         const where = { userId_purpose: { userId: user.id, purpose } }
         const previous = await tx.accountEmailToken.findUnique({ where })
         const next = newChallenge(secret, purpose, email, previous, new Date())
-        if (!next) return null
+        if (next.skipReason) return next
         const data = { ...next.data, consumedAt: null }
         await tx.accountEmailToken.upsert({
           where,
           create: { userId: user.id, purpose, ...data },
           update: data,
         })
-        return next.code
+        return { code: next.code }
       })
-      if (code !== null) {
-        try {
-          await mail(email, purpose, code)
-        } catch {
-          console.warn('ACCOUNT_EMAIL_DELIVERY_FAILED')
-        }
-      }
+      await deliverOtp(mail, email, purpose, requestId, startedAt, issuance)
     },
     async verify(email: string, code: string) {
       const grant = await serial(db, async (tx) => {

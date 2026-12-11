@@ -15,7 +15,8 @@ const purpose = 'VERIFY_EMAIL' as const
 const now = new Date('2026-12-07T00:00:00Z')
 describe('Email OTP primitives', () => {
   it('generates six digits, binds hash to email, time and purpose', () => {
-    const next = newChallenge(secret, purpose, email, null, now)!
+    const next = newChallenge(secret, purpose, email, null, now)
+    if (next.skipReason) throw new Error('Expected OTP issuance')
     expect(next.code).toMatch(/^\d{6}$/)
     expect(next.data.otpHash).toMatch(/^[a-f0-9]{64}$/)
     expect(next.data.otpHash).not.toBe(next.code)
@@ -26,7 +27,8 @@ describe('Email OTP primitives', () => {
     expect(evaluateOtp(secret, purpose, email, next.data, next.code, now)).toBe('correct')
   })
   it('rejects expired, exhausted and already verified OTPs', () => {
-    const next = newChallenge(secret, purpose, email, null, now)!
+    const next = newChallenge(secret, purpose, email, null, now)
+    if (next.skipReason) throw new Error('Expected OTP issuance')
     expect(
       evaluateOtp(
         secret,
@@ -54,17 +56,19 @@ describe('Email OTP primitives', () => {
     expect(evaluateOtp(secret, purpose, email, next.data, wrong, now)).toBe('wrong')
   })
   it('enforces resend cooldown and five requests in an hourly window', () => {
-    const first = newChallenge(secret, purpose, email, null, now)!
+    const first = newChallenge(secret, purpose, email, null, now)
+    if (first.skipReason) throw new Error('Expected OTP issuance')
     expect(
       newChallenge(secret, purpose, email, first.data, new Date(now.getTime() + RESEND_MS - 1)),
-    ).toBeNull()
+    ).toEqual({ skipReason: 'COOLDOWN' })
     const next = newChallenge(
       secret,
       purpose,
       email,
       first.data,
       new Date(now.getTime() + RESEND_MS),
-    )!
+    )
+    if (next.skipReason) throw new Error('Expected OTP issuance')
     expect(next.code).not.toBe(first.code)
     expect(next.data.requestCount).toBe(2)
     expect(next.data.failedAttempts).toBe(0)
@@ -76,7 +80,7 @@ describe('Email OTP primitives', () => {
         { ...next.data, requestCount: 5 },
         new Date(now.getTime() + 2 * RESEND_MS),
       ),
-    ).toBeNull()
+    ).toEqual({ skipReason: 'QUOTA_EXHAUSTED' })
     expect(
       newChallenge(
         secret,
@@ -84,7 +88,7 @@ describe('Email OTP primitives', () => {
         email,
         { ...next.data, requestCount: 5 },
         new Date(now.getTime() + 60 * RESEND_MS),
-      )?.data.requestCount,
+      ).data?.requestCount,
     ).toBe(1)
   })
   it('issues an independent purpose-scoped high-entropy grant', () => {

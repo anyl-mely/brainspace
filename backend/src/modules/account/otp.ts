@@ -60,11 +60,12 @@ export function newChallenge(
   previous: OtpState | null,
   now: Date,
 ) {
-  if (previous && now.getTime() - previous.issuedAt.getTime() < RESEND_MS) return null
+  if (previous && now.getTime() - previous.issuedAt.getTime() < RESEND_MS)
+    return { skipReason: 'COOLDOWN' } as const
   const windowStart = previous?.requestWindowStart
   const sameWindow = windowStart != null && now.getTime() - windowStart.getTime() < HOUR_MS
   const count = sameWindow ? (previous?.requestCount ?? 0) : 0
-  if (count >= MAX_REQUESTS) return null
+  if (count >= MAX_REQUESTS) return { skipReason: 'QUOTA_EXHAUSTED' } as const
   let code: string
   do {
     code = String(randomInt(0, 1_000_000)).padStart(6, '0')
