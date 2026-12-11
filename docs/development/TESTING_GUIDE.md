@@ -14,13 +14,19 @@
 | Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
 | Foundation / routing | [HTTP liveness](../../backend/tests/app.test.ts), [readiness với DB probe giả lập và kiểm phiên](../../backend/tests/auth-foundation.test.ts), [frontend routes](../../frontend/src/app/router/AppRouter.test.tsx), [client contracts](../../frontend/src/lib/api/api-client.contract.test.ts) | Clone smoke với DB đang chạy và điều hướng browser |
-| Account / Admin | [OTP unit](../../backend/tests/otp.test.ts), [Account DB với mail sender giả lập](../../backend/tests/account.integration.test.ts), [avatar](../../backend/tests/avatar-storage.test.ts), [Admin UI](../../frontend/src/features/account/AdminExperience.test.tsx) | SMTP thật, responsive, keyboard và native focus |
+| Account / Admin | [OTP unit](../../backend/tests/otp.test.ts), [SMTP transport giả lập](../../backend/tests/account-mail.test.ts), [HTTP OTP với DB giả lập](../../backend/tests/account-otp-delivery.test.ts), [Account DB với mail sender giả lập](../../backend/tests/account.integration.test.ts), [OTP UI](../../frontend/src/features/account/EmailPages.test.tsx), [avatar](../../backend/tests/avatar-storage.test.ts), [Admin UI](../../frontend/src/features/account/AdminExperience.test.tsx) | SMTP thật, responsive, keyboard và native focus |
 | Course / Hardening | [Course integration](../../backend/tests/course.integration.test.ts), [transaction retry](../../backend/tests/course.transaction.test.ts), [editor](../../frontend/src/features/course/CourseTeachingPages.test.tsx), [review](../../frontend/src/features/course/CourseAdminPages.test.tsx) | Test DB cô lập · link/POP/refetch/reload, browser dialog và workspace regression |
 | RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · product integration cần test riêng khi có |
 
 ### Bằng chứng CI M2
 
 GitHub Actions báo SUCCESS cho ba job frontend, backend và rag-spike ở cả PR head `6811e8d` và merge commit `1cd243d`. Bước DB cô lập của backend cũng SUCCESS. Workflow chạy cả Account/Course DB integration trong bước đó với opt-in bật. Ghi nhận kết quả ở mức job/step. Số assertion từ logs, runtime browser và live SMTP vẫn cần bằng chứng riêng. [PR #52](https://github.com/anyl-mely/brainspace/pull/52) · [Run #3](https://github.com/anyl-mely/brainspace/actions/runs/48507644918) · [Run #4](https://github.com/anyl-mely/brainspace/actions/runs/48507956739).
+
+### Kiểm thử và tra cứu log Email OTP
+
+- Dùng SMTP giả lập để kiểm mã/lỗi SMTP đã lọc, số recipient và các tình huống relay từ chối hoặc timeout chưa rõ kết quả. Bộ test HTTP kiểm `requestId`, nội dung 202 chung, hai luồng cấp mã, giới hạn và challenge sau lỗi gửi. Suite Account DB cô lập dùng mail sender giả lập để kiểm grant hết hạn, single-use và thu hồi phiên sau reset. [SMTP tests](../../backend/tests/account-mail.test.ts) · [HTTP OTP tests](../../backend/tests/account-otp-delivery.test.ts) · [Account DB tests](../../backend/tests/account.integration.test.ts)
+- Tra `X-Request-Id` của response trong log backend. `OTP_SEND_SKIPPED` ghi `INELIGIBLE`, `COOLDOWN` hoặc `QUOTA_EXHAUSTED` cho vận hành nội bộ. Các sự kiện `SMTP_SEND_ATTEMPT`, `SMTP_SEND_RESULT` và `SMTP_SEND_FAILED` ghi trạng thái của lần gửi. `REGISTRATION_EMAIL_DELIVERY_FAILED` và `ACCOUNT_EMAIL_DELIVERY_FAILED` đánh dấu lỗi ở tầng service. HTTP 202 chỉ xác nhận tiếp nhận yêu cầu. Trạng thái `ACCEPTED` xác nhận relay tiếp nhận và việc thư vào hộp thư cần kiểm riêng. [OTP delivery](../../backend/src/modules/account/otp-delivery.ts) · [Mailer](../../backend/src/modules/account/account-mail.ts)
+- Component tests mô phỏng 202, lỗi mạng, 429 và OTP/grant bị API từ chối. UI hiển thị khoảng chờ gửi lại tối thiểu và để API quyết định hiệu lực. Dùng SMTP capture hoặc test transport cho nghiệm thu thủ công. Gửi qua SMTP thật cần môi trường và mailbox thử nghiệm được người phụ trách phê duyệt. [OTP component tests](../../frontend/src/features/account/EmailPages.test.tsx)
 
 ## 2. Ma trận kiểm thử nghiệm thu
 

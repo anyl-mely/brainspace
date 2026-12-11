@@ -402,6 +402,32 @@ describe.skipIf(!enabled)('M2-A account integration on isolated PostgreSQL', () 
     )
     expect((await finish(resetToken)).status).toBe(400)
     const recoveredPassword = 'Recovered-test-password-789!'
+    const recoveryKey = {
+      userId_purpose: { userId: persisted.id, purpose: 'RESET_PASSWORD' as const },
+    }
+    const resetGrant = await db.accountEmailToken.findUniqueOrThrow({ where: recoveryKey })
+    await db.accountEmailToken.update({
+      where: recoveryKey,
+      data: { expiresAt: new Date(Date.now() - 1) },
+    })
+    const expiredReset = await post('reset-password', {
+      token: resetToken,
+      newPassword: recoveredPassword,
+    })
+    expect(expiredReset.status).toBe(400)
+    expect(expiredReset.body.error.code).toBe('INVALID_EMAIL_TOKEN')
+    expect(
+      (
+        await request(app)
+          .get('/api/v1/users/me')
+          .set('Authorization', auth(afterChange.body.data.accessToken))
+      ).status,
+    ).toBe(200)
+    // Restore only the isolated fixture's deadline to exercise successful consumption and replay.
+    await db.accountEmailToken.update({
+      where: recoveryKey,
+      data: { expiresAt: resetGrant.expiresAt },
+    })
     expect(
       (await post('reset-password', { token: resetToken, newPassword: recoveredPassword })).status,
     ).toBe(204)
@@ -719,6 +745,55 @@ describe.skipIf(!enabled)('M2-A account integration on isolated PostgreSQL', () 
       ].sort(),
     )
   }, 120000)
+  it('preserves the persisted registration challenge after mail failure and allows a later resend', async () => {
+    const email = 'otp-delivery-' + run + '@example.test'
+    let attempts = 0
+    const config = readEnv({ NODE_ENV: 'test', CLIENT_URL: origin })
+    const verifySession = createSessionVerifier(db, secret)
+    const router = createAccountRouter(
+      db,
+      secret,
+      verifySession,
+      config,
+      async () => {
+        if (++attempts === 1) throw new Error('Simulated SMTP failure')
+      },
+      storage,
+    )
+    const isolated = createApp(config, { verifySession, accountRouter: router })
+    const send = (path: string) =>
+      request(isolated)
+        .post('/api/v1/auth/' + path)
+        .set('Origin', origin)
+        .send({ email })
+    try {
+      const failed = await send('register')
+      expect(failed.status).toBe(202)
+      const before = await db.registrationRequest.findUniqueOrThrow({ where: { email } })
+      expect(before.otpHash).toMatch(/^[a-f0-9]{64}$/)
+      expect(before.requestCount).toBe(1)
+      const skipped = await send('resend-verification')
+      expect(skipped.status).toBe(202)
+      expect(skipped.body).toEqual(failed.body)
+      expect(attempts).toBe(1)
+      expect(await db.registrationRequest.findUniqueOrThrow({ where: { email } })).toEqual(before)
+
+      await db.registrationRequest.update({
+        where: { email },
+        data: { issuedAt: new Date(Date.now() - 61_000) },
+      })
+      const resent = await send('resend-verification')
+      expect(resent.status).toBe(202)
+      expect(resent.body).toEqual(failed.body)
+      expect(attempts).toBe(2)
+      const after = await db.registrationRequest.findUniqueOrThrow({ where: { email } })
+      expect(after.requestCount).toBe(2)
+      expect(after.issuedAt.getTime()).toBeGreaterThanOrEqual(before.issuedAt.getTime())
+    } finally {
+      await db.registrationRequest.deleteMany({ where: { email } })
+    }
+  })
+
   it('limits repeated login requests', async () => {
     const config = readEnv({ NODE_ENV: 'test', CLIENT_URL: origin })
     const verifySession = createSessionVerifier(db, secret)

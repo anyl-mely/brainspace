@@ -135,7 +135,7 @@ export function createAccountRouter(
   const verifySchema = z.strictObject({ email: emailSchema, code: z.string().regex(/^\d{6}$/) })
   const requestRegistrationCode: RequestHandler = async (req, res) => {
     const { email } = registerSchema.parse(req.body)
-    await registration.request(email)
+    await registration.request(email, res.get('X-Request-Id'))
     send(res, { accepted: true }, 202)
   }
   router.post('/auth/register', noStore, origin, sendLimit, requestRegistrationCode)
@@ -149,7 +149,7 @@ export function createAccountRouter(
   })
   router.post('/auth/forgot-password', noStore, origin, sendLimit, async (req, res) => {
     const { email } = registerSchema.parse(req.body)
-    await emailTokens.request(email)
+    await emailTokens.request(email, res.get('X-Request-Id'))
     send(res, { accepted: true }, 202)
   })
   router.post('/auth/verify-reset-code', noStore, origin, verifyLimit, async (req, res) => {

@@ -29,7 +29,7 @@ Compose local dùng PostgreSQL 17 + pgvector. Development dùng `brainspace_dev`
 
 ## SMTP và Object Storage
 
-- **SMTP:** Nodemailer gửi OTP cho đăng ký và khôi phục mật khẩu. Development có thể dùng Mailpit. Production cần SMTP relay ngoài loopback, sender và xác thực. CI dùng mail sender giả lập trong Account DB suite. Một response 202 thể hiện đã tiếp nhận yêu cầu, còn giao nhận email cần kiểm riêng. [Mailer](src/modules/account/account-mail.ts) · [Mailpit Compose](compose.mail.yaml)
+- **SMTP:** Nodemailer gửi OTP cho đăng ký và khôi phục mật khẩu. Development có thể dùng Mailpit. Production cần SMTP relay ngoài loopback, sender và xác thực. HTTP 202 xác nhận tiếp nhận yêu cầu. Đối chiếu header `X-Request-Id` với trường `requestId` trong diagnostics để phân biệt bỏ qua, thử gửi, relay chấp nhận và thất bại. [Mailer](src/modules/account/account-mail.ts) · [Mailpit Compose](compose.mail.yaml) · [Kiểm thử và tra cứu log OTP](../docs/development/TESTING_GUIDE.md#kiểm-thử-và-tra-cứu-log-email-otp)
 - **Object Storage:** Avatar dùng adapter filesystem private. Development mặc định lưu dưới `uploads/objects` khi chạy từ `backend/`. Test dùng thư mục tạm riêng. Production yêu cầu `STORAGE_LOCAL_ROOT` là đường dẫn tuyệt đối tới storage private lưu trữ bền vững. Avatar được phục vụ qua API yêu cầu Bearer và kiểm chủ sở hữu. [Storage adapter](src/storage/object-storage.ts) · [Profile Storage](../docs/milestones/m2/M2_PROFILE_STORAGE.md)
 
 ## Health và Readiness

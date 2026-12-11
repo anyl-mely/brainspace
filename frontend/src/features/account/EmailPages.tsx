@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { z } from 'zod'
 import { apiRequest } from '../../lib/api/api-client'
+import { ApiError } from '../../lib/api/api-error'
 import { describeError, emailSchema, passwordSchema } from '../auth/account.api'
 import { useAccount } from '../auth/account.context'
 
@@ -15,7 +16,7 @@ const accepted = z.object({ accepted: z.literal(true) })
 const grantSchema = z.object({ grant: z.string().regex(/^[A-Za-z0-9_-]{43}$/) })
 const otpSchema = z.string().regex(/^\d{6}$/, 'Vui lòng nhập đúng 6 chữ số.')
 const generic =
-  'Nếu địa chỉ email đủ điều kiện, bạn sẽ nhận được mã xác thực. Hãy kiểm tra cả thư rác.'
+  'Yêu cầu đã được tiếp nhận. Nếu địa chỉ email đủ điều kiện, hệ thống sẽ xử lý yêu cầu gửi mã. Hãy kiểm tra Hộp thư đến và Thư rác.'
 function remaining(until: number, now: number) {
   return Math.max(0, Math.ceil((until - now) / 1000))
 }
@@ -35,19 +36,21 @@ function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
   const [pending, setPending] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [resendUntil, setResendUntil] = useState(0)
-  const [expiresAt, setExpiresAt] = useState(0)
+  const [grantEstimateUntil, setGrantEstimateUntil] = useState(0)
+  const grantInvalid = stage === 'complete' && !grant
   useEffect(() => {
-    if (stage !== 'code' && stage !== 'complete') return
+    if (stage !== 'code' && (stage !== 'complete' || grantInvalid)) return
     const interval = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(interval)
-  }, [stage])
+  }, [stage, grantInvalid])
   const cooldown = remaining(resendUntil, now)
-  const left = remaining(expiresAt, now)
+  const grantEstimate = remaining(grantEstimateUntil, now)
   function restart() {
     setCode('')
     setGrant('')
     setPassword('')
     setConfirm('')
+    setDisplayName('')
     setError('')
     setStage('email')
   }
@@ -74,7 +77,6 @@ function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
       setConfirm('')
       setNow(time)
       setResendUntil(time + 60_000)
-      setExpiresAt(time + 5 * 60_000)
       setStage('code')
     } catch (e) {
       setError(describeError(e))
@@ -84,7 +86,7 @@ function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (pending) return
+    if (pending || grantInvalid) return
     if (stage === 'email') {
       await sendCode()
       return
@@ -105,7 +107,7 @@ function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
         setGrant(result.grant)
         setCode('')
         setNow(time)
-        setExpiresAt(time + 10 * 60_000)
+        setGrantEstimateUntil(time + 10 * 60_000)
         setStage('complete')
       } else if (stage === 'complete') {
         if (password !== confirm) throw new Error('Mật khẩu xác nhận không khớp.')
@@ -137,6 +139,11 @@ function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
         setStage('done')
       }
     } catch (e) {
+      if (stage === 'complete' && e instanceof ApiError && e.code === 'INVALID_EMAIL_TOKEN') {
+        setGrant('')
+        setPassword('')
+        setConfirm('')
+      }
       setError(describeError(e))
     } finally {
       setPending(false)
@@ -212,15 +219,23 @@ function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
             />
           </label>
           <p className="text-sm text-slate-500">
-            {left
-              ? `Thời gian còn lại: ${clock(left)}`
-              : 'Mã có thể đã hết hạn. Vui lòng yêu cầu mã mới.'}
+            Mã có hiệu lực 5 phút kể từ khi được tạo. Hệ thống kiểm tra hiệu lực khi bạn gửi mã để
+            xác thực.
           </p>
         </>
       )}
-      {stage === 'complete' && (
+      {stage === 'complete' && !grantInvalid && (
         <>
-          <Alert tone="success">Email đã được xác thực. Hoàn tất trong {clock(left)}.</Alert>
+          {grantEstimate > 0 ? (
+            <Alert tone="success">
+              Email đã được xác thực. Thời gian hoàn tất ước tính còn {clock(grantEstimate)}.
+            </Alert>
+          ) : (
+            <Alert>
+              Phiên xác thực có thể đã hết hạn. Bạn có thể tiếp tục để hệ thống kiểm tra hoặc bắt
+              đầu lại.
+            </Alert>
+          )}
           {!reset && (
             <label className="block text-sm font-medium">
               Họ và tên
@@ -256,16 +271,12 @@ function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
         </>
       )}
       {error && <Alert tone="error">{error}</Alert>}
-      {stage !== 'done' && (
+      {stage !== 'done' && !grantInvalid && (
         <Button
           type="submit"
           fullWidth
           busy={pending}
-          disabled={
-            pending ||
-            (stage === 'code' && (code.length !== 6 || left === 0)) ||
-            (stage === 'complete' && left === 0)
-          }
+          disabled={pending || (stage === 'code' && code.length !== 6)}
         >
           {pending
             ? 'Đang xử lý…'

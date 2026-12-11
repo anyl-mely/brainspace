@@ -1,7 +1,9 @@
 import { hash } from 'bcryptjs'
+import { performance } from 'node:perf_hooks'
 import type { Database } from '../../database/client.js'
 import { AppError } from '../../shared/app-error.js'
 import type { AccountMailSender } from './account-mail.js'
+import { deliverOtp } from './otp-delivery.js'
 import {
   evaluateOtp,
   grantDigest,
@@ -28,30 +30,25 @@ function eligible(user: { role: string; status: string; emailVerifiedAt: Date | 
 }
 export function createRegistrationService(db: Database, mail: AccountMailSender, secret: string) {
   return {
-    async request(email: string) {
-      const code = await serial(db, async (tx) => {
+    async request(email: string, requestId: string | undefined) {
+      const startedAt = performance.now()
+      const issuance = await serial(db, async (tx) => {
         const existing = await tx.user.findUnique({
           where: { email },
           select: { role: true, status: true, emailVerifiedAt: true },
         })
-        if (!eligible(existing)) return null
+        if (!eligible(existing)) return { skipReason: 'INELIGIBLE' } as const
         const previous = await tx.registrationRequest.findUnique({ where: { email } })
         const next = newChallenge(secret, purpose, email, previous, new Date())
-        if (!next) return null
+        if (next.skipReason) return next
         await tx.registrationRequest.upsert({
           where: { email },
           create: { email, ...next.data },
           update: next.data,
         })
-        return next.code
+        return { code: next.code }
       })
-      if (code !== null) {
-        try {
-          await mail(email, purpose, code)
-        } catch {
-          console.warn('REGISTRATION_EMAIL_DELIVERY_FAILED')
-        }
-      }
+      await deliverOtp(mail, email, purpose, requestId, startedAt, issuance)
     },
     async verify(email: string, code: string) {
       const grant = await serial(db, async (tx) => {
