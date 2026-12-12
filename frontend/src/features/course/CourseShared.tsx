@@ -12,6 +12,7 @@ import {
   TextInput,
 } from '../../components/ui/primitives'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { cx, focusRing, tableScrollClass } from '../../components/ui/styles'
 import { courseError, type useConfirmedCommand } from './course-hooks'
 import {
   courseStatusLabel,
@@ -69,12 +70,14 @@ export function Pages({
   data,
   setPage,
   busy,
+  maxPage = Infinity,
 }: {
   data: { page: number; limit: number; total: number }
   setPage: (page: number) => void
   busy?: boolean
+  maxPage?: number
 }) {
-  const last = Math.max(1, Math.ceil(data.total / data.limit))
+  const last = Math.min(maxPage, Math.max(1, Math.ceil(data.total / data.limit)))
   return (
     <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
       <p>
@@ -103,15 +106,27 @@ export function CourseFilters({
   onApply,
   statuses = false,
   defaultStatus = '',
+  appliedFilters,
 }: {
   onApply: (value: Record<string, string>) => void
   statuses?: boolean
   defaultStatus?: string
+  appliedFilters?: Record<string, string>
 }) {
-  const [search, setSearch] = useState('')
-  const [category, setCategory] = useState('')
-  const [level, setLevel] = useState('')
-  const [status, setStatus] = useState(defaultStatus)
+  const appliedKey = JSON.stringify(appliedFilters)
+  const applied = {
+    search: appliedFilters?.search ?? '',
+    category: appliedFilters?.category ?? '',
+    level: appliedFilters?.level ?? '',
+    status: appliedFilters?.status ?? defaultStatus,
+  }
+  const [draft, setDraft] = useState({ key: appliedKey, values: applied })
+  const values = draft.key === appliedKey ? draft.values : applied
+  if (draft.key !== appliedKey) setDraft({ key: appliedKey, values: applied })
+  const { search, category, level, status } = values
+  function update(field: keyof typeof values, value: string) {
+    setDraft({ key: appliedKey, values: { ...values, [field]: value } })
+  }
   function apply(event: FormEvent) {
     event.preventDefault()
     onApply({ search, category, level, ...(statuses ? { status } : {}) })
@@ -124,7 +139,7 @@ export function CourseFilters({
           <TextInput
             value={search}
             maxLength={150}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => update('search', e.target.value)}
             placeholder="Tên khóa học"
           />
         </label>
@@ -133,13 +148,13 @@ export function CourseFilters({
           <TextInput
             value={category}
             maxLength={80}
-            onChange={(e) => setCategory(e.target.value)}
+            onChange={(e) => update('category', e.target.value)}
             placeholder="Tên danh mục chính xác"
           />
         </label>
         <label className="text-sm font-medium">
           Trình độ
-          <SelectInput value={level} onChange={(e) => setLevel(e.target.value)}>
+          <SelectInput value={level} onChange={(e) => update('level', e.target.value)}>
             <option value="">Tất cả</option>
             {levelSchema.options.map((v) => (
               <option key={v} value={v}>
@@ -151,7 +166,7 @@ export function CourseFilters({
         {statuses && (
           <label className="text-sm font-medium">
             Trạng thái
-            <SelectInput value={status} onChange={(e) => setStatus(e.target.value)}>
+            <SelectInput value={status} onChange={(e) => update('status', e.target.value)}>
               {!defaultStatus && <option value="">Tất cả</option>}
               {courseStatusSchema.options.map((v) => (
                 <option key={v} value={v}>
@@ -166,10 +181,10 @@ export function CourseFilters({
           <Button
             variant="secondary"
             onClick={() => {
-              setSearch('')
-              setCategory('')
-              setLevel('')
-              setStatus(defaultStatus)
+              setDraft({
+                key: appliedKey,
+                values: { search: '', category: '', level: '', status: defaultStatus },
+              })
               onApply(defaultStatus ? { status: defaultStatus } : {})
             }}
           >
@@ -294,19 +309,30 @@ export function CommandDialog({
 export function CourseTable({
   items,
   actions,
+  emptyState,
+  scrollLabel,
 }: {
   items: ManagedCourse[]
   actions: (item: ManagedCourse) => ReactNode
+  emptyState?: ReactNode
+  scrollLabel?: string
 }) {
   if (!items.length)
     return (
-      <EmptyState
-        title="Chưa có khóa học phù hợp."
-        description="Thử thay đổi bộ lọc hoặc tạo khóa học mới nếu có quyền."
-      />
+      emptyState ?? (
+        <EmptyState
+          title="Chưa có khóa học phù hợp."
+          description="Thử thay đổi bộ lọc hoặc tạo khóa học mới nếu có quyền."
+        />
+      )
     )
   return (
-    <div className="overflow-x-auto">
+    <div
+      className={scrollLabel ? cx(tableScrollClass, focusRing) : 'overflow-x-auto'}
+      role={scrollLabel ? 'region' : undefined}
+      aria-label={scrollLabel}
+      tabIndex={scrollLabel ? 0 : undefined}
+    >
       <table className="w-full min-w-[650px] text-sm">
         <caption className="sr-only">Danh sách khóa học</caption>
         <thead className="bg-slate-50">

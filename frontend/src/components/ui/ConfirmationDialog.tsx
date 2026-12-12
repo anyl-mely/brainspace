@@ -1,11 +1,16 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react'
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
 import { Alert, Button } from './primitives'
+
+const confirmVariants = { primary: 'primary', warning: 'warning', destructive: 'danger' } as const
 
 export function ConfirmationDialog({
   title,
   children,
   confirmLabel = 'Xác nhận',
   danger = false,
+  tone = danger ? 'destructive' : 'primary',
+  confirmDisabled = false,
+  fallbackFocus,
   busy = false,
   error,
   onCancel,
@@ -15,6 +20,9 @@ export function ConfirmationDialog({
   children: ReactNode
   confirmLabel?: string
   danger?: boolean
+  tone?: keyof typeof confirmVariants
+  confirmDisabled?: boolean
+  fallbackFocus?: RefObject<HTMLElement | null>
   busy?: boolean
   error?: string
   onCancel: () => void
@@ -27,13 +35,18 @@ export function ConfirmationDialog({
     const dialog = ref.current
     if (!dialog) return
     const previous = document.activeElement
+    const fallback = fallbackFocus?.current
     if (!dialog.open) dialog.showModal()
     dialog.querySelector<HTMLButtonElement>('[data-cancel]')?.focus()
     return () => {
       if (dialog.open) dialog.close()
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus()
+      if (previous instanceof HTMLElement && previous.isConnected && previous !== document.body) {
+        previous.focus()
+        if (document.activeElement === previous) return
+      }
+      fallback?.focus()
     }
-  }, [])
+  }, [fallbackFocus])
   return (
     <dialog
       ref={ref}
@@ -43,7 +56,7 @@ export function ConfirmationDialog({
         event.preventDefault()
         if (!busy) onCancel()
       }}
-      className="m-auto w-[calc(100%_-_2rem)] max-w-md rounded-xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/50"
+      className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/50"
     >
       <div className="space-y-4">
         <h2 id={titleId} className="text-xl font-semibold">
@@ -58,9 +71,9 @@ export function ConfirmationDialog({
             Hủy
           </Button>
           <Button
-            variant={danger ? 'danger' : 'primary'}
+            variant={confirmVariants[tone]}
             busy={busy}
-            disabled={!!error}
+            disabled={confirmDisabled || !!error}
             onClick={onConfirm}
           >
             {busy ? 'Đang xử lý…' : confirmLabel}

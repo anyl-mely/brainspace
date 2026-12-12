@@ -64,6 +64,16 @@ describe('User table alignment and own-account presentation', () => {
     expect(within(row).getByText('Không có thao tác quản trị cho tài khoản của bạn.')).toBeTruthy()
     expect(within(row).queryByText('Không thể tự đổi quyền hoặc trạng thái.')).toBeNull()
   })
+  it('contains positioned helper text inside the keyboard-reachable scroller', () => {
+    setup()
+    const scroller = screen.getByRole('region', { name: 'Bảng tài khoản' })
+    expect(scroller.classList.contains('relative')).toBe(true)
+    expect(scroller.classList.contains('overflow-x-auto')).toBe(true)
+    expect(scroller.tabIndex).toBe(0)
+    expect(
+      scroller.contains(screen.getByText('Không có thao tác quản trị cho tài khoản của bạn.')),
+    ).toBe(true)
+  })
   it('renders the creation date and time on separate lines in the browser timezone', () => {
     setup()
     const row = screen.getByText('student@example.test').closest('tr')!

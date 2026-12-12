@@ -9,11 +9,7 @@ import {
   CourseStudentsPage,
 } from '../../features/course/CourseTeachingPages'
 import { EnrollmentsPage, LearnCoursePage } from '../../features/course/CourseLearningPages'
-import {
-  CourseModerationPage,
-  CourseReviewPage,
-  CourseAuditPage,
-} from '../../features/course/CourseAdminPages'
+import { CourseModerationPage, CourseReviewPage } from '../../features/course/CourseAdminPages'
 import {
   RequestEmailPage,
   VerifyEmailPage,
@@ -24,6 +20,7 @@ import {
   AdminDashboardPage,
   AdminUsersPage,
   AdminAuditPage,
+  CourseAuditRedirect,
 } from '../../features/account/AdminPages'
 import { WORKSPACE_ROLES } from '../../features/auth/auth-policy'
 import PublicLayout from '../../layouts/PublicLayout'
@@ -119,7 +116,7 @@ export function createAppRoutes() {
           <Route path="audit-logs" element={<AdminAuditPage />} />
           <Route path="courses" element={<CourseModerationPage />} />
           <Route path="courses/:courseId" element={<CourseReviewPage />} />
-          <Route path="course-audit-logs" element={<CourseAuditPage />} />
+          <Route path="course-audit-logs" element={<CourseAuditRedirect />} />
           <Route path="*" element={notFoundElement} />
         </Route>
       </Route>

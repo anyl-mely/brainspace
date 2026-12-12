@@ -1,8 +1,8 @@
-import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import type { ComponentPropsWithoutRef, ComponentPropsWithRef, ReactNode } from 'react'
 import { roleLabel, statusLabel } from '../../locales/vi-labels'
 import { buttonBase, buttonVariants, cx, fieldClass, panelClass } from './styles'
 
-type ButtonProps = ComponentPropsWithoutRef<'button'> & {
+type ButtonProps = ComponentPropsWithRef<'button'> & {
   variant?: keyof typeof buttonVariants
   busy?: boolean
   fullWidth?: boolean
@@ -38,7 +38,7 @@ export function Button({
   )
 }
 
-export function TextInput({ className, ...props }: ComponentPropsWithoutRef<'input'>) {
+export function TextInput({ className, ...props }: ComponentPropsWithRef<'input'>) {
   return <input {...props} className={cx(fieldClass, className)} />
 }
 

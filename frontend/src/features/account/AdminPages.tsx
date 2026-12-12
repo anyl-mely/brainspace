@@ -1,5 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import {
+  useCallback,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
 import {
@@ -17,6 +25,14 @@ import {
   TextInput,
 } from '../../components/ui/primitives'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import {
+  cx,
+  focusRing,
+  primaryLinkClass,
+  secondaryLinkClass,
+  strongFieldBorders,
+  tableScrollClass,
+} from '../../components/ui/styles'
 import { AdminUsersTable } from './AdminUsersTable'
 import { roleLabel, statusLabel } from '../../locales/vi-labels'
 import { describeError, roleSchema, statusSchema } from '../auth/account.api'
@@ -30,21 +46,22 @@ import {
   buildAdminQuery,
   dateWindow,
   formatAdminDate,
+  readAdminPage,
   listAuditSchema,
   listUsersSchema,
   type AdminPatch,
   type AdminUser,
   type AuditEvent,
   type Pagination,
-  courseAnalyticsSchema,
-  courseAuditSchema,
 } from './admin-data'
+import { auditSchema, courseAnalyticsSchema, courseStatusLabel } from '../course/course-data'
+import { CourseStatus } from '../course/CourseShared'
 
-function QueryError({ error, retry }: { error: unknown; retry: () => void }) {
+function QueryError({ error, retry, busy }: { error: unknown; retry: () => void; busy?: boolean }) {
   return error ? (
     <div className="space-y-2">
       <Alert tone="error">{describeError(error)}</Alert>
-      <Button variant="secondary" onClick={retry}>
+      <Button variant="secondary" onClick={retry} busy={busy}>
         Thử lại
       </Button>
     </div>
@@ -60,7 +77,7 @@ function AdminPage({
   children: ReactNode
 }) {
   return (
-    <div className="space-y-5">
+    <div className={cx('space-y-5', strongFieldBorders)}>
       <PageHeader title={title} description={description} />
       {children}
     </div>
@@ -69,8 +86,51 @@ function AdminPage({
 function MetricGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3">
-      <h2 className="text-lg font-semibold text-slate-900">{title}</h2>
+      <h3 className="text-base font-semibold text-slate-900">{title}</h3>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{children}</div>
+    </section>
+  )
+}
+
+function AnalyticsSection({
+  title,
+  pending,
+  fetching,
+  error,
+  updatedAt,
+  retry,
+  children,
+}: {
+  title: string
+  pending: boolean
+  fetching: boolean
+  error: unknown
+  updatedAt: number
+  retry: () => void
+  children?: ReactNode
+}) {
+  const heading = useId()
+  return (
+    <section aria-labelledby={heading} className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={heading} className="text-lg font-semibold text-slate-900">
+          {title}
+        </h2>
+        {!error && (
+          <Button variant="secondary" busy={fetching} onClick={retry}>
+            Làm mới {title.toLocaleLowerCase('vi-VN')}
+          </Button>
+        )}
+      </div>
+      {pending && <LoadingState label={`Đang tải ${title.toLocaleLowerCase('vi-VN')}…`} />}
+      <QueryError error={error} retry={retry} busy={fetching} />
+      {updatedAt > 0 && (
+        <p className="text-xs text-slate-600">
+          {error ? 'Lần cập nhật thành công gần nhất' : 'Cập nhật'}:{' '}
+          {formatAdminDate(new Date(updatedAt).toISOString())}
+        </p>
+      )}
+      {children}
     </section>
   )
 }
@@ -96,74 +156,67 @@ export function AdminDashboardPage() {
       description="Số liệu tổng hợp thực tế. Không truy cập nội dung học tập riêng tư."
     >
       <div className="flex flex-wrap gap-2">
-        <Link
-          className="rounded-lg bg-indigo-600 px-4 py-3 text-sm font-semibold text-white"
-          to="/admin/users"
-        >
+        <Link className={primaryLinkClass} to="/admin/courses">
+          Kiểm duyệt khóa học
+        </Link>
+        <Link className={secondaryLinkClass} to="/admin/users">
           Quản lý người dùng
         </Link>
-        <Link
-          className="rounded-lg border border-slate-300 px-4 py-3 text-sm font-semibold"
-          to="/admin/audit-logs"
-        >
+        <Link className={secondaryLinkClass} to="/admin/audit-logs">
           Nhật ký quản trị
         </Link>
-        <Button
-          variant="secondary"
-          busy={query.isFetching || courseQuery.isFetching}
-          onClick={() => {
-            void query.refetch()
-            void courseQuery.refetch()
-          }}
-        >
-          Làm mới số liệu
-        </Button>
       </div>
-      {query.isPending && <LoadingState label="Đang tải thống kê…" />}
-      <QueryError
+      <AnalyticsSection
+        title="Thống kê chung"
+        pending={query.isPending}
+        fetching={query.isFetching}
         error={query.error}
-        retry={() => {
-          void query.refetch()
-        }}
-      />
-      {data && (
-        <>
-          <p className="text-xs text-slate-600">
-            Cập nhật: {formatAdminDate(new Date(query.dataUpdatedAt).toISOString())}. Tài khoản hoạt
-            động là tài khoản được phép sử dụng hệ thống, không phải số người đang trực tuyến.
-          </p>
-          <MetricGroup title="Tài khoản">
-            <MetricCard label="Tổng tài khoản" value={data.users} />
-            <MetricCard label="Tài khoản hoạt động" value={data.activeUsers} />
-            <MetricCard label="Tài khoản bị khóa" value={data.users - data.activeUsers} />
-            <MetricCard label="Giảng viên" value={data.instructors} />
-          </MetricGroup>
-          <MetricGroup title="Tài nguyên học tập">
-            <MetricCard label="Tổng khóa học" value={courseQuery.data?.total ?? data.courses} />
-            <MetricCard label="Tài liệu (không gồm đang xóa)" value={data.documents} />
-          </MetricGroup>
-          {courseQuery.isPending && <LoadingState label="Đang tải thống kê trạng thái khóa học…" />}
-          {courseQuery.data && (
-            <MetricGroup title="Trạng thái khóa học">
-              <MetricCard label="Đã xuất bản" value={courseQuery.data.published} />
-              <MetricCard label="Chờ kiểm duyệt" value={courseQuery.data.pending} />
-              <MetricCard label="Bản nháp" value={courseQuery.data.draft} />
-              <MetricCard label="Bị từ chối" value={courseQuery.data.rejected} />
-              <MetricCard label="Lưu trữ" value={courseQuery.data.archived} />
+        updatedAt={query.dataUpdatedAt}
+        retry={() => void query.refetch()}
+      >
+        {data && (
+          <>
+            <MetricGroup title="Tài khoản">
+              <MetricCard label="Tổng tài khoản" value={data.users} />
+              <MetricCard label="Tài khoản hoạt động" value={data.activeUsers} />
+              <MetricCard label="Tài khoản bị khóa" value={data.users - data.activeUsers} />
+              <MetricCard label="Giảng viên" value={data.instructors} />
             </MetricGroup>
-          )}
-          <QueryError
-            error={courseQuery.error}
-            retry={() => {
-              void courseQuery.refetch()
-            }}
-          />
-          <MetricGroup title="Sử dụng AI">
-            <MetricCard label="Yêu cầu AI đã ghi nhận" value={data.aiRequests} />
-            <MetricCard label="Token AI đã ghi nhận" value={data.aiTokens} />
-          </MetricGroup>
-        </>
-      )}
+            <p className="text-xs text-slate-600">
+              Số tài khoản có trạng thái hoạt động bao gồm cả người đang ngoại tuyến.
+            </p>
+            <MetricGroup title="Tài nguyên học tập">
+              {!courseQuery.data && (
+                <MetricCard label="Tổng khóa học (thống kê chung)" value={data.courses} />
+              )}
+              <MetricCard label="Tài liệu (không gồm đang xóa)" value={data.documents} />
+            </MetricGroup>
+            <MetricGroup title="Sử dụng AI">
+              <MetricCard label="Yêu cầu AI đã ghi nhận" value={data.aiRequests} />
+              <MetricCard label="Token AI đã ghi nhận" value={data.aiTokens} />
+            </MetricGroup>
+          </>
+        )}
+      </AnalyticsSection>
+      <AnalyticsSection
+        title="Trạng thái khóa học"
+        pending={courseQuery.isPending}
+        fetching={courseQuery.isFetching}
+        error={courseQuery.error}
+        updatedAt={courseQuery.dataUpdatedAt}
+        retry={() => void courseQuery.refetch()}
+      >
+        {courseQuery.data && (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <MetricCard label="Tổng khóa học" value={courseQuery.data.total} />
+            <MetricCard label="Chờ kiểm duyệt" value={courseQuery.data.pending} />
+            <MetricCard label="Đã xuất bản" value={courseQuery.data.published} />
+            <MetricCard label="Bản nháp" value={courseQuery.data.draft} />
+            <MetricCard label="Bị từ chối" value={courseQuery.data.rejected} />
+            <MetricCard label="Đã lưu trữ" value={courseQuery.data.archived} />
+          </div>
+        )}
+      </AnalyticsSection>
     </AdminPage>
   )
 }
@@ -171,15 +224,21 @@ function PageControls({
   pagination,
   onPage,
   busy,
+  label,
+  maxPage = 100000,
 }: {
   pagination: Pagination
   onPage: (page: number) => void
   busy: boolean
+  label: string
+  maxPage?: number
 }) {
-  const pages = Math.max(1, Math.ceil(pagination.total / pagination.limit))
+  const pages = Math.min(maxPage, Math.max(1, Math.ceil(pagination.total / pagination.limit)))
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <p className="text-sm text-slate-600">Tổng: {pagination.total.toLocaleString('vi-VN')}</p>
+    <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-slate-600" role="status">
+        {pagination.total.toLocaleString('vi-VN')} kết quả · Trang {pagination.page}/{pages}
+      </p>
       <div className="flex items-center gap-2">
         <Button
           variant="secondary"
@@ -188,9 +247,6 @@ function PageControls({
         >
           Trước
         </Button>
-        <span className="text-sm">
-          Trang {pagination.page}/{pages}
-        </span>
         <Button
           variant="secondary"
           disabled={busy || pagination.page >= pages}
@@ -199,16 +255,33 @@ function PageControls({
           Sau
         </Button>
       </div>
-    </div>
+    </nav>
   )
 }
-function UserDetails({ user, close }: { user: AdminUser; close: () => void }) {
+function UserDetails({
+  user,
+  close,
+  restoreFocus,
+}: {
+  user: AdminUser
+  close: () => void
+  restoreFocus: () => void
+}) {
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const panel = heading.current?.closest('[data-user-details]')
     heading.current?.focus()
-  }, [user.id])
+    return () => {
+      if (panel?.contains(document.activeElement)) {
+        // The opener can be removed later in the same table update.
+        queueMicrotask(() => {
+          if (document.activeElement === document.body) restoreFocus()
+        })
+      }
+    }
+  }, [user.id, restoreFocus])
   return (
-    <Panel>
+    <Panel data-user-details>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 ref={heading} tabIndex={-1} className="font-semibold">
           Chi tiết tài khoản
@@ -224,7 +297,7 @@ function UserDetails({ user, close }: { user: AdminUser; close: () => void }) {
           <p className="text-sm text-slate-600">{user.email}</p>
         </div>
       </div>
-      <dl className="grid gap-3 break-all text-sm sm:grid-cols-2">
+      <dl className="grid gap-3 text-sm wrap-anywhere sm:grid-cols-2">
         <div>
           <dt className="text-slate-500">ID tài khoản</dt>
           <dd>{user.id}</dd>
@@ -266,6 +339,13 @@ export function AdminUsersPage() {
   const account = useAccount()
   const auth = useAuth()
   const queryClient = useQueryClient()
+  const detailsOpener = useRef<HTMLButtonElement>(null)
+  const resultsHeading = useRef<HTMLHeadingElement>(null)
+  const restoreDetailsFocus = useCallback(() => {
+    const opener = detailsOpener.current
+    if (opener?.isConnected && !opener.disabled) opener.focus()
+    else resultsHeading.current?.focus()
+  }, [])
   const [draft, setDraft] = useState('')
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('')
@@ -337,6 +417,7 @@ export function AdminUsersPage() {
               value={draft}
               maxLength={150}
               placeholder="Tên hoặc email"
+              aria-describedby="admin-user-search-help"
               onChange={(e) => setDraft(e.target.value)}
             />
           </label>
@@ -389,6 +470,12 @@ export function AdminUsersPage() {
               <option value="email:desc">Email Z–A</option>
             </SelectInput>
           </label>
+          <p
+            id="admin-user-search-help"
+            className="text-sm text-slate-600 sm:col-span-2 xl:col-span-4"
+          >
+            Nhấn Tìm kiếm để áp dụng từ khóa. Vai trò, trạng thái và sắp xếp áp dụng ngay.
+          </p>
           <div className="flex flex-wrap gap-2 sm:col-span-2 xl:col-span-4">
             <Button type="submit">Tìm kiếm</Button>
             <Button
@@ -415,10 +502,26 @@ export function AdminUsersPage() {
             </Button>
           </div>
         </form>
+        <p className="text-sm text-slate-600" role="status">
+          Từ khóa đang áp dụng:{' '}
+          <span className="font-medium wrap-anywhere">{search || 'Tất cả tài khoản'}</span>
+        </p>
       </Panel>
       {success && <Alert tone="success">{success}</Alert>}
-      {details && <UserDetails user={details} close={() => setSelected(null)} />}
+      {details && (
+        <UserDetails
+          user={details}
+          restoreFocus={restoreDetailsFocus}
+          close={() => {
+            setSelected(null)
+            restoreDetailsFocus()
+          }}
+        />
+      )}
       <Panel>
+        <h2 ref={resultsHeading} tabIndex={-1} className={cx('font-semibold', focusRing)}>
+          Danh sách tài khoản
+        </h2>
         {query.isPending && <LoadingState label="Đang tải tài khoản…" />}
         <QueryError
           error={query.error}
@@ -438,11 +541,16 @@ export function AdminUsersPage() {
                 users={query.data.items}
                 currentUserId={auth.user?.id}
                 busy={mutation.isPending}
-                onDetails={setSelected}
+                onDetails={(id) => {
+                  const opener = document.activeElement
+                  detailsOpener.current = opener instanceof HTMLButtonElement ? opener : null
+                  setSelected(id)
+                }}
                 onChange={choose}
               />
             )}
             <PageControls
+              label="Phân trang người dùng"
               pagination={query.data.pagination}
               busy={query.isFetching}
               onPage={(value) => {
@@ -456,7 +564,12 @@ export function AdminUsersPage() {
       {pending && (
         <ConfirmationDialog
           title="Xác nhận thay đổi tài khoản"
-          danger={pending.patch.status === 'LOCKED' || pending.patch.role === 'STUDENT'}
+          tone={
+            pending.patch.status === 'LOCKED' || pending.patch.role === 'STUDENT'
+              ? 'destructive'
+              : 'primary'
+          }
+          fallbackFocus={resultsHeading}
           busy={mutation.isPending}
           error={mutationError}
           onCancel={() => {
@@ -513,23 +626,76 @@ function AuditPerson({ name, id }: { name: string | null; id: string }) {
     </div>
   )
 }
+function updateAuditParams(params: URLSearchParams, changes: Record<string, string>) {
+  const next = new URLSearchParams(params)
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) next.set(key, value)
+    else next.delete(key)
+  }
+  return next
+}
+
+const auditFields = {
+  actorId: '',
+  targetId: '',
+  action: '',
+  fromDay: '',
+  throughDay: '',
+}
+type AuditFilters = typeof auditFields
+type AuditErrors = Partial<Record<keyof AuditFilters, string>>
+const validUuid = (value: string) => !value || z.uuid().safeParse(value).success
+
+function auditFilterErrors(filters: AuditFilters): AuditErrors {
+  const errors: AuditErrors = {}
+  if (!validUuid(filters.actorId)) errors.actorId = 'ID người thực hiện không hợp lệ.'
+  if (!validUuid(filters.targetId)) errors.targetId = 'ID tài khoản đích không hợp lệ.'
+  if (filters.fromDay && !z.iso.date().safeParse(filters.fromDay).success)
+    errors.fromDay = 'Ngày bắt đầu không hợp lệ.'
+  if (filters.throughDay && !z.iso.date().safeParse(filters.throughDay).success)
+    errors.throughDay = 'Ngày kết thúc không hợp lệ.'
+  if (
+    !errors.fromDay &&
+    !errors.throughDay &&
+    filters.fromDay &&
+    filters.throughDay &&
+    filters.fromDay > filters.throughDay
+  )
+    errors.throughDay = 'Ngày kết thúc phải từ ngày bắt đầu trở đi.'
+  return errors
+}
+
 function AccountAuditLogPanel() {
   const account = useAccount()
   const auth = useAuth()
   const [params, setParams] = useSearchParams()
-  // The detail link supplies an initial, validated filter. An invalid hint is ignored and flagged.
-  const initialTarget = params.get('targetId') ?? ''
-  const [actorId, setActorId] = useState('')
-  const [targetId, setTargetId] = useState(initialTarget)
-  const [action, setAction] = useState('')
-  const [from, setFrom] = useState('')
-  const [through, setThrough] = useState('')
-  const validId = (id: string) => !id || z.uuid().safeParse(id.trim()).success
-  const [filters, setFilters] = useState<Record<string, string>>(() => ({
-    ...(validId(initialTarget) && initialTarget ? { targetId: initialTarget } : {}),
-  }))
-  const [error, setError] = useState(validId(initialTarget) ? '' : 'ID tài khoản không hợp lệ.')
-  const [page, setPage] = useState(1)
+  const inputId = useId()
+  const action = auditActionSchema.safeParse(params.get('action'))
+  const applied = {
+    actorId: params.get('actorId')?.trim() ?? '',
+    targetId: params.get('targetId')?.trim() ?? '',
+    action: action.success ? action.data : '',
+    fromDay: params.get('fromDay') ?? '',
+    throughDay: params.get('throughDay') ?? '',
+  }
+  const source = JSON.stringify(applied)
+  const [draft, setDraft] = useState({ source, fields: applied })
+  if (draft.source !== source) setDraft({ source, fields: applied })
+  const fields = draft.source === source ? draft.fields : applied
+  const errorsInUrl = auditFilterErrors(applied)
+  const [validation, setValidation] = useState<{ source: string; errors: AuditErrors } | null>(null)
+  const errors = validation?.source === source ? validation.errors : errorsInUrl
+  const page = readAdminPage(params.get('accountPage'), 100000)
+  const filters = {
+    actorId: errorsInUrl.actorId ? '' : applied.actorId,
+    targetId: errorsInUrl.targetId ? '' : applied.targetId,
+    action: applied.action,
+    ...dateWindow(
+      errorsInUrl.fromDay || errorsInUrl.throughDay ? '' : applied.fromDay,
+      errorsInUrl.throughDay || errorsInUrl.fromDay ? '' : applied.throughDay,
+    ),
+  }
+  const filterCount = Object.values(filters).filter(Boolean).length
   const queryString = buildAdminQuery(page, filters)
   const query = useQuery({
     queryKey: ['account', auth.user?.id, 'admin-audit', queryString],
@@ -537,6 +703,19 @@ function AccountAuditLogPanel() {
       account.request(`/admin/audit-logs?${queryString}`, listAuditSchema, { signal }),
     enabled: auth.status === 'authenticated' && auth.user.role === 'ADMIN',
   })
+
+  function update(field: keyof AuditFilters, value: string) {
+    setDraft({ source, fields: { ...fields, [field]: value } })
+    setValidation({ source, errors: { ...errors, [field]: undefined } })
+  }
+
+  function apply(next: AuditFilters) {
+    setDraft({ source, fields: next })
+    setValidation(null)
+    const nextParams = updateAuditParams(params, { ...next, accountPage: '' })
+    if (nextParams.toString() !== params.toString()) setParams(nextParams)
+  }
+
   return (
     <div className="space-y-5">
       <Panel>
@@ -544,28 +723,25 @@ function AccountAuditLogPanel() {
           className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-3"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!validId(actorId) || !validId(targetId)) {
-              setError('ID người thực hiện hoặc tài khoản đích không hợp lệ.')
+            const next = {
+              ...fields,
+              actorId: fields.actorId.trim(),
+              targetId: fields.targetId.trim(),
+            }
+            const issues = auditFilterErrors(next)
+            const firstInvalid = Object.keys(issues)[0]
+            if (firstInvalid) {
+              setValidation({ source, errors: issues })
+              const input = event.currentTarget.elements.namedItem(firstInvalid)
+              if (input instanceof HTMLElement) input.focus()
               return
             }
-            if (from && through && from > through) {
-              setError('Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.')
-              return
-            }
-            setError('')
-            setPage(1)
-            setFilters({
-              actorId: actorId.trim(),
-              targetId: targetId.trim(),
-              action,
-              ...dateWindow(from, through),
-            })
-            setParams(targetId.trim() ? { targetId: targetId.trim() } : {}, { replace: true })
+            apply(next)
           }}
         >
           <label className="text-sm font-medium">
             Hành động
-            <SelectInput value={action} onChange={(e) => setAction(e.target.value)}>
+            <SelectInput value={fields.action} onChange={(e) => update('action', e.target.value)}>
               <option value="">Tất cả hành động</option>
               {auditActionSchema.options.map((value) => (
                 <option key={value} value={value}>
@@ -574,55 +750,55 @@ function AccountAuditLogPanel() {
               ))}
             </SelectInput>
           </label>
-          <label className="text-sm font-medium">
-            ID người thực hiện
-            <TextInput
-              value={actorId}
-              maxLength={36}
-              onChange={(e) => setActorId(e.target.value)}
-              placeholder="UUID"
-            />
-          </label>
-          <label className="text-sm font-medium">
-            ID tài khoản đích
-            <TextInput
-              value={targetId}
-              maxLength={36}
-              onChange={(e) => setTargetId(e.target.value)}
-              placeholder="UUID"
-            />
-          </label>
-          <label className="text-sm font-medium">
-            Từ ngày
-            <TextInput type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          </label>
-          <label className="text-sm font-medium">
-            Đến hết ngày
-            <TextInput type="date" value={through} onChange={(e) => setThrough(e.target.value)} />
-          </label>
+          {(
+            [
+              ['actorId', 'ID người thực hiện'],
+              ['targetId', 'ID tài khoản đích'],
+              ['fromDay', 'Từ ngày'],
+              ['throughDay', 'Đến hết ngày'],
+            ] as const
+          ).map(([field, label]) => {
+            const isId = field === 'actorId' || field === 'targetId'
+            const hintId = `${inputId}-${field}`
+            return (
+              <div key={field} className="min-w-0">
+                <label htmlFor={`${hintId}-input`} className="text-sm font-medium">
+                  {label}
+                </label>
+                <TextInput
+                  id={`${hintId}-input`}
+                  name={field}
+                  type={isId ? 'text' : 'date'}
+                  value={fields[field]}
+                  maxLength={isId ? 36 : undefined}
+                  placeholder={isId ? 'UUID' : undefined}
+                  onChange={(e) => update(field, e.target.value)}
+                  aria-invalid={!!errors[field] || undefined}
+                  aria-describedby={errors[field] ? hintId : undefined}
+                />
+                {errors[field] && (
+                  <p id={hintId} role="alert" className="mt-1 text-xs text-red-800">
+                    {errors[field]}
+                  </p>
+                )}
+              </div>
+            )
+          })}
           <div className="flex flex-wrap gap-2">
             <Button type="submit">Áp dụng bộ lọc</Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setActorId('')
-                setTargetId('')
-                setAction('')
-                setFrom('')
-                setThrough('')
-                setFilters({})
-                setPage(1)
-                setError('')
-                setParams({}, { replace: true })
-              }}
-            >
+            <Button variant="secondary" onClick={() => apply(auditFields)}>
               Xóa lọc
             </Button>
           </div>
         </form>
-        {error && <Alert tone="error">{error}</Alert>}
         <p className="text-xs text-slate-500">
-          Ngày giờ hiển thị theo múi giờ trình duyệt. Bộ lọc gửi khoảng thời gian UTC đến server.
+          Khoảng ngày tính theo múi giờ trình duyệt và bao gồm hết ngày kết thúc.
+        </p>
+        <p role="status" className="text-sm text-slate-600">
+          {filterCount
+            ? `Đang áp dụng ${filterCount} bộ lọc.`
+            : 'Đang xem toàn bộ nhật ký tài khoản.'}{' '}
+          {JSON.stringify(fields) !== source && 'Có thay đổi chưa áp dụng.'}
         </p>
       </Panel>
       <Panel>
@@ -653,7 +829,12 @@ function AccountAuditLogPanel() {
                 description="Nhật ký chỉ ghi nhận thay đổi thành công từ khi tính năng được triển khai."
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div
+                className={cx(tableScrollClass, focusRing)}
+                role="region"
+                aria-label="Bảng nhật ký tài khoản"
+                tabIndex={0}
+              >
                 <table className="w-full min-w-[750px] text-left text-sm">
                   <caption className="sr-only">Nhật ký thay đổi tài khoản</caption>
                   <thead className="border-b border-slate-200 bg-slate-50">
@@ -675,7 +856,7 @@ function AccountAuditLogPanel() {
                     {query.data.items.map((event) => (
                       <tr key={event.id} className="border-b border-slate-100 align-top">
                         <td className="p-3 whitespace-nowrap">
-                          {formatAdminDate(event.createdAt)}
+                          <time dateTime={event.createdAt}>{formatAdminDate(event.createdAt)}</time>
                         </td>
                         <td className="p-3">
                           <AuditPerson name={event.actorDisplayName} id={event.actorId} />
@@ -694,9 +875,14 @@ function AccountAuditLogPanel() {
               </div>
             )}
             <PageControls
+              label="Phân trang nhật ký tài khoản"
               pagination={query.data.pagination}
               busy={query.isFetching}
-              onPage={setPage}
+              onPage={(next) =>
+                setParams(
+                  updateAuditParams(params, { accountPage: next === 1 ? '' : String(next) }),
+                )
+              }
             />
           </>
         )}
@@ -708,23 +894,32 @@ function AccountAuditLogPanel() {
 function CourseAuditLogPanel() {
   const account = useAccount()
   const auth = useAuth()
-  const [page, setPage] = useState(1)
-  const queryString = new URLSearchParams({ page: String(page), limit: '20' }).toString()
+  const [params, setParams] = useSearchParams()
+  const courseInput = useRef<HTMLInputElement>(null)
+  const errorId = useId()
+  const fromUrl = params.get('courseId')?.trim() ?? ''
+  const courseId = validUuid(fromUrl) ? fromUrl : ''
+  const initial = { source: fromUrl, value: fromUrl, invalid: !validUuid(fromUrl) }
+  const [draft, setDraft] = useState(initial)
+  if (draft.source !== fromUrl) setDraft(initial)
+  const field = draft.source === fromUrl ? draft : initial
+  const page = readAdminPage(params.get('page'), 1000)
+  const queryString = buildAdminQuery(page, { courseId })
   const query = useQuery({
     queryKey: ['account', auth.user?.id, 'course-audit', queryString],
     queryFn: ({ signal }) =>
-      account.request(`/admin/course-audit-logs?${queryString}`, courseAuditSchema, { signal }),
+      account.request(`/admin/course-audit-logs?${queryString}`, auditSchema, { signal }),
     enabled: auth.status === 'authenticated' && auth.user.role === 'ADMIN',
   })
-  const statusLabels: Record<'DRAFT' | 'PENDING' | 'PUBLISHED' | 'REJECTED' | 'ARCHIVED', string> =
-    {
-      DRAFT: 'Bản nháp',
-      PENDING: 'Chờ kiểm duyệt',
-      PUBLISHED: 'Đã xuất bản',
-      REJECTED: 'Bị từ chối',
-      ARCHIVED: 'Đã lưu trữ',
-    }
-  function actionLabel(before: keyof typeof statusLabels, after: keyof typeof statusLabels) {
+  function apply(value: string) {
+    const next = updateAuditParams(params, { courseId: value, page: '' })
+    setDraft({ source: fromUrl, value, invalid: false })
+    if (next.toString() !== params.toString()) setParams(next)
+  }
+  function actionLabel(
+    before: keyof typeof courseStatusLabel,
+    after: keyof typeof courseStatusLabel,
+  ) {
     if (before === 'PENDING' && after === 'PUBLISHED') return 'Phê duyệt khóa học'
     if (before === 'PENDING' && after === 'REJECTED') return 'Từ chối khóa học'
     if (after === 'ARCHIVED') return 'Lưu trữ khóa học'
@@ -735,8 +930,53 @@ function CourseAuditLogPanel() {
     <div className="space-y-4">
       <Panel>
         <p className="text-sm text-slate-600">
-          Lịch sử phê duyệt, từ chối, lưu trữ và khôi phục khóa học. Nhật ký tài khoản được lưu trữ
-          riêng.
+          Tra cứu các lần phê duyệt, từ chối, lưu trữ và khôi phục khóa học.
+        </p>
+        <form
+          className="flex flex-wrap items-end gap-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const value = field.value.trim()
+            if (!validUuid(value)) {
+              setDraft({ ...field, invalid: true })
+              courseInput.current?.focus()
+              return
+            }
+            apply(value)
+          }}
+        >
+          <div className="min-w-0 flex-1 basis-48">
+            <label htmlFor={`${errorId}-course`} className="text-sm font-medium">
+              ID khóa học
+            </label>
+            <TextInput
+              ref={courseInput}
+              id={`${errorId}-course`}
+              maxLength={36}
+              value={field.value}
+              aria-invalid={field.invalid || undefined}
+              aria-describedby={field.invalid ? errorId : undefined}
+              onChange={(event) =>
+                setDraft({ source: fromUrl, value: event.target.value, invalid: false })
+              }
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit">Áp dụng bộ lọc</Button>
+            <Button variant="secondary" onClick={() => apply('')}>
+              Xóa lọc
+            </Button>
+          </div>
+        </form>
+        {field.invalid && (
+          <p id={errorId} role="alert" className="text-sm text-red-800">
+            ID khóa học không hợp lệ.
+          </p>
+        )}
+        <p role="status" className="text-sm text-slate-600 wrap-anywhere">
+          {courseId
+            ? `Đang lọc theo khóa học ${courseId}.`
+            : 'Đang xem nhật ký của tất cả khóa học.'}
         </p>
       </Panel>
       <Panel>
@@ -767,7 +1007,12 @@ function CourseAuditLogPanel() {
                 description="Các quyết định và thao tác vòng đời thành công sẽ xuất hiện tại đây."
               />
             ) : (
-              <div className="overflow-x-auto">
+              <div
+                className={cx(tableScrollClass, focusRing)}
+                role="region"
+                aria-label="Bảng nhật ký khóa học"
+                tabIndex={0}
+              >
                 <table className="w-full min-w-[850px] text-left text-sm">
                   <caption className="sr-only">Nhật ký khóa học</caption>
                   <thead className="bg-slate-50">
@@ -785,29 +1030,32 @@ function CourseAuditLogPanel() {
                     {query.data.items.map((event) => (
                       <tr key={event.id} className="border-b border-slate-100 align-top">
                         <td className="whitespace-nowrap p-3">
-                          {formatAdminDate(event.createdAt)}
+                          <time dateTime={event.createdAt}>{formatAdminDate(event.createdAt)}</time>
                         </td>
                         <td className="p-3">
                           <p className="font-medium">
                             {event.actorDisplayName ?? 'Tài khoản không còn tồn tại'}
                           </p>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-slate-500 wrap-anywhere">
                             {roleLabel(event.actorRole)} · {event.actorId}
                           </p>
                         </td>
                         <td className="max-w-56 p-3">
-                          <p className="font-medium">{event.courseTitle}</p>
+                          <p className="font-medium wrap-anywhere">{event.courseTitle}</p>
                           <p className="break-all text-xs text-slate-500">{event.courseId}</p>
                         </td>
                         <td className="p-3">
                           <p className="font-medium">
                             {actionLabel(event.beforeStatus, event.afterStatus)}
                           </p>
-                          <p className="text-xs text-slate-500">
-                            {statusLabels[event.beforeStatus]} → {statusLabels[event.afterStatus]}
+                          <p className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+                            <span className="text-slate-600">
+                              {courseStatusLabel[event.beforeStatus]} →
+                            </span>
+                            <CourseStatus status={event.afterStatus} />
                           </p>
                         </td>
-                        <td className="max-w-64 whitespace-pre-wrap break-words p-3">
+                        <td className="max-w-64 whitespace-pre-wrap wrap-anywhere p-3">
                           {event.reason}
                         </td>
                       </tr>
@@ -817,9 +1065,13 @@ function CourseAuditLogPanel() {
               </div>
             )}
             <PageControls
+              label="Phân trang nhật ký khóa học"
+              maxPage={1000}
               pagination={query.data.pagination}
               busy={query.isFetching}
-              onPage={setPage}
+              onPage={(next) =>
+                setParams(updateAuditParams(params, { page: next === 1 ? '' : String(next) }))
+              }
             />
           </>
         )}
@@ -828,36 +1080,95 @@ function CourseAuditLogPanel() {
   )
 }
 
+const auditTabs = [
+  { value: 'accounts', label: 'Tài khoản' },
+  { value: 'courses', label: 'Khóa học' },
+] as const
+type AuditScope = (typeof auditTabs)[number]['value']
+
+export function CourseAuditRedirect() {
+  const [params] = useSearchParams()
+  return (
+    <Navigate
+      replace
+      to={{
+        pathname: '/admin/audit-logs',
+        search: updateAuditParams(params, { scope: 'courses' }).toString(),
+      }}
+    />
+  )
+}
+
 export function AdminAuditPage() {
   const [params, setParams] = useSearchParams()
+  const tabsId = useId()
+  const tabButtons = useRef<Partial<Record<AuditScope, HTMLButtonElement | null>>>({})
+  const [focusedTab, setFocusedTab] = useState<AuditScope | null>(null)
   const tab = params.get('scope') === 'courses' ? 'courses' : 'accounts'
-  function selectTab(next: 'accounts' | 'courses') {
-    setParams(next === 'courses' ? { scope: 'courses' } : {}, { replace: true })
+  function selectTab(next: AuditScope) {
+    if (next !== tab)
+      setParams(updateAuditParams(params, { scope: next === 'courses' ? 'courses' : '' }))
+  }
+  function navigateTabs(event: KeyboardEvent<HTMLButtonElement>, current: AuditScope) {
+    const other = current === 'accounts' ? 'courses' : 'accounts'
+    const next = { ArrowRight: other, ArrowLeft: other, Home: 'accounts', End: 'courses' } as const
+    if (
+      event.key === 'ArrowRight' ||
+      event.key === 'ArrowLeft' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      event.preventDefault()
+      tabButtons.current[next[event.key]]?.focus()
+    }
   }
   return (
     <AdminPage
       title="Nhật ký quản trị"
       description="Tra cứu lịch sử thay đổi tài khoản và vòng đời khóa học. Các nguồn nhật ký được lưu trữ riêng và hiển thị thống nhất."
     >
-      <div role="tablist" aria-label="Loại nhật ký" className="flex flex-wrap gap-2">
-        <Button
-          role="tab"
-          aria-selected={tab === 'accounts'}
-          variant={tab === 'accounts' ? 'primary' : 'secondary'}
-          onClick={() => selectTab('accounts')}
-        >
-          Tài khoản
-        </Button>
-        <Button
-          role="tab"
-          aria-selected={tab === 'courses'}
-          variant={tab === 'courses' ? 'primary' : 'secondary'}
-          onClick={() => selectTab('courses')}
-        >
-          Khóa học
-        </Button>
+      <div
+        role="tablist"
+        aria-label="Loại nhật ký"
+        className="flex flex-wrap gap-2"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setFocusedTab(null)
+        }}
+      >
+        {auditTabs.map(({ value, label }) => (
+          <Button
+            key={value}
+            ref={(node) => {
+              tabButtons.current[value] = node
+            }}
+            role="tab"
+            id={`${tabsId}-tab-${value}`}
+            aria-controls={`${tabsId}-panel-${value}`}
+            aria-selected={tab === value}
+            tabIndex={(focusedTab ?? tab) === value ? 0 : -1}
+            variant={tab === value ? 'primary' : 'secondary'}
+            onClick={() => selectTab(value)}
+            onFocus={() => setFocusedTab(value)}
+            onKeyDown={(event) => navigateTabs(event, value)}
+          >
+            {label}
+          </Button>
+        ))}
       </div>
-      {tab === 'accounts' ? <AccountAuditLogPanel /> : <CourseAuditLogPanel />}
+      {auditTabs.map(({ value }) => (
+        <div
+          key={value}
+          role="tabpanel"
+          id={`${tabsId}-panel-${value}`}
+          aria-labelledby={`${tabsId}-tab-${value}`}
+          hidden={tab !== value}
+          tabIndex={0}
+          className={focusRing}
+        >
+          {tab === value &&
+            (value === 'accounts' ? <AccountAuditLogPanel /> : <CourseAuditLogPanel />)}
+        </div>
+      ))}
     </AdminPage>
   )
 }

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../lib/api/api-error'
-import { useParams } from 'react-router'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router'
 import {
   PageHeader,
   Panel,
@@ -10,48 +10,60 @@ import {
   TextArea,
 } from '../../components/ui/primitives'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
+import { cx, secondaryLinkClass, strongFieldBorders } from '../../components/ui/styles'
+import { readAdminPage } from '../account/admin-data'
 import {
-  auditSchema,
   buildCourseQuery,
   courseStatusLabel,
+  courseStatusSchema,
+  levelSchema,
   managedListSchema,
   managedSchema,
   outlineSchema,
   lessonDetailSchema,
+  type ManagedCourse,
 } from './course-data'
 import { courseError, useCourseCommand, useCourseQuery } from './course-hooks'
-import {
-  CourseFilters,
-  CourseLink,
-  CourseStatus,
-  CourseTable,
-  Pages,
-  QueryState,
-} from './CourseShared'
+import { CourseFilters, CourseStatus, CourseTable, Pages, QueryState } from './CourseShared'
 import { CourseMarkdown, LessonVideo } from './CourseMarkdown'
 export function CourseModerationPage() {
-  const [filters, setFilters] = useState<Record<string, string>>({ status: 'PENDING' })
-  const [page, setPage] = useState(1)
+  const [params, setParams] = useSearchParams()
+  const level = levelSchema.safeParse(params.get('level'))
+  const status = courseStatusSchema.safeParse(params.get('status'))
+  const filters = {
+    search: (params.get('search') ?? '').trim().slice(0, 150),
+    category: (params.get('category') ?? '').trim().slice(0, 80),
+    level: level.success ? level.data : '',
+    status: status.success ? status.data : 'PENDING',
+  }
+  const page = readAdminPage(params.get('page'), 1000)
+  function navigate(nextFilters: Record<string, string>, nextPage = 1) {
+    const next = new URLSearchParams(buildCourseQuery(nextPage, nextFilters))
+    next.delete('limit')
+    if (nextPage === 1) next.delete('page')
+    if (next.get('status') === 'PENDING') next.delete('status')
+    if (next.toString() !== params.toString()) setParams(next)
+  }
   const query = useCourseQuery(
     `/admin/courses?${buildCourseQuery(page, filters)}`,
     managedListSchema,
   )
   return (
-    <div className="space-y-5">
+    <div className={cx('space-y-5', strongFieldBorders)}>
       <PageHeader
         title="Kiểm duyệt khóa học"
         description="Xem xét nội dung và quyết định xuất bản khóa học."
       />
       <div className="flex flex-wrap gap-2">
-        <CourseLink to="/admin/audit-logs?scope=courses">Nhật ký quản trị</CourseLink>
+        <Link className={secondaryLinkClass} to="/admin/audit-logs?scope=courses">
+          Nhật ký quản trị
+        </Link>
       </div>
       <CourseFilters
         statuses
         defaultStatus="PENDING"
-        onApply={(v) => {
-          setFilters(v)
-          setPage(1)
-        }}
+        appliedFilters={filters}
+        onApply={(value) => navigate(value)}
       />
       <Panel>
         <QueryState
@@ -65,13 +77,34 @@ export function CourseModerationPage() {
           <>
             <CourseTable
               items={query.data.items}
+              scrollLabel="Bảng khóa học kiểm duyệt"
+              emptyState={
+                <EmptyState
+                  title={
+                    filters.status === 'PENDING'
+                      ? 'Không có khóa học chờ duyệt phù hợp.'
+                      : 'Không có khóa học phù hợp.'
+                  }
+                  description="Thử thay đổi bộ lọc hoặc quay lại trang trước."
+                />
+              }
               actions={(row) => (
-                <CourseLink to={`/admin/courses/${row.id}`}>
+                <Link
+                  className={secondaryLinkClass}
+                  to={`/admin/courses/${row.id}`}
+                  state={{ moderationSearch: params.toString() }}
+                  aria-label={`${row.status === 'PENDING' ? 'Kiểm duyệt' : 'Xem chi tiết'}: ${row.title}`}
+                >
                   {row.status === 'PENDING' ? 'Kiểm duyệt' : 'Xem chi tiết'}
-                </CourseLink>
+                </Link>
               )}
             />
-            <Pages data={query.data.pagination} setPage={setPage} busy={query.isFetching} />
+            <Pages
+              data={query.data.pagination}
+              setPage={(nextPage) => navigate(filters, nextPage)}
+              busy={query.isFetching}
+              maxPage={1000}
+            />
           </>
         )}
       </Panel>
@@ -82,7 +115,79 @@ export function CourseReviewPage() {
   const { courseId = '' } = useParams()
   return <CourseReview key={courseId} courseId={courseId} />
 }
+
+type Decision = 'PUBLISHED' | 'REJECTED' | 'ARCHIVED' | 'DRAFT'
+type ReviewAction = Pick<ManagedCourse, 'status' | 'updatedAt' | 'title'> & {
+  target: Decision
+  reason: string
+}
+const decisionLabels = {
+  PUBLISHED: 'Phê duyệt và xuất bản',
+  REJECTED: 'Từ chối khóa học',
+  ARCHIVED: 'Lưu trữ khóa học',
+  DRAFT: 'Khôi phục về bản nháp',
+} satisfies Record<Decision, string>
+const reasonLimit = 1000
+const revisionChanged = 'Phiên bản khóa học đã thay đổi. Hủy và tải lại để xem dữ liệu mới.'
+
+function validReason(value: string) {
+  const trimmed = value.trim()
+  return !!trimmed && trimmed.length <= reasonLimit && !trimmed.includes('\u0000')
+}
+
+function sameRevision(course: ManagedCourse | undefined, action: ReviewAction) {
+  return course?.status === action.status && course.updatedAt === action.updatedAt
+}
+
+function DecisionReason({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const input = useId()
+  const hint = `${input}-hint`
+  const invalid = value.length > 0 && !validReason(value)
+  return (
+    <div className="text-sm font-medium">
+      <label htmlFor={input}>Lý do (bắt buộc)</label>
+      <TextArea
+        id={input}
+        rows={3}
+        required
+        maxLength={reasonLimit}
+        value={value}
+        aria-invalid={invalid || undefined}
+        aria-describedby={hint}
+        onChange={(e) => onChange(e.target.value)}
+      />
+      <span
+        id={hint}
+        className={cx('mt-1 block text-xs', invalid ? 'text-red-800' : 'text-slate-600')}
+      >
+        {invalid
+          ? 'Nhập lý do hợp lệ từ 1 đến 1.000 ký tự, không tính khoảng trắng ở hai đầu.'
+          : 'Nhập từ 1 đến 1.000 ký tự. Lý do được ghi vào nhật ký.'}{' '}
+        <span className="tabular-nums">
+          {value.length}/{reasonLimit.toLocaleString('vi-VN')}
+        </span>
+      </span>
+    </div>
+  )
+}
+
+function decisionImpact(action: ReviewAction) {
+  if (action.target === 'DRAFT')
+    return 'Khóa học trở về bản nháp và cần được duyệt lại trước khi xuất bản. Ghi danh và tiến độ hiện có được giữ.'
+  if (action.target === 'ARCHIVED')
+    return action.status === 'PUBLISHED'
+      ? 'Khóa học sẽ ẩn khỏi danh mục và dừng ghi danh mới. Học viên đã ghi danh vẫn được truy cập. Ghi danh và tiến độ được giữ.'
+      : 'Khóa học rời hàng đợi kiểm duyệt. Học viên không được truy cập nội dung chưa duyệt. Ghi danh và tiến độ được giữ.'
+  if (action.target === 'REJECTED')
+    return 'Khóa học không được xuất bản. Giảng viên có thể chỉnh sửa và gửi duyệt lại.'
+  return 'Khóa học được xuất bản và xuất hiện trong danh mục.'
+}
 function CourseReview({ courseId }: { courseId: string }) {
+  const { state } = useLocation()
+  const moderationSearch = typeof state?.moderationSearch === 'string' ? state.moderationSearch : ''
+  const previewHeading = useRef<HTMLHeadingElement>(null)
+  const backLink = useRef<HTMLAnchorElement>(null)
+  const previewId = useId()
   const query = useCourseQuery(
     `/courses/${encodeURIComponent(courseId)}`,
     managedSchema,
@@ -110,8 +215,15 @@ function CourseReview({ courseId }: { courseId: string }) {
     setReviewRevision(query.data.updatedAt)
   }
   const reviewChanged = reviewRevision !== null && query.data?.updatedAt !== reviewRevision
-  const [decision, setDecision] = useState<'PUBLISHED' | 'REJECTED' | 'ARCHIVED' | 'DRAFT' | null>(
-    null,
+  const [decision, setDecision] = useState<ReviewAction | null>(null)
+  const [checking, setChecking] = useState(false)
+  const [checkError, setCheckError] = useState('')
+  const pendingCheck = useRef<symbol | null>(null)
+  useEffect(
+    () => () => {
+      pendingCheck.current = null
+    },
+    [],
   )
   const mutation = useCourseCommand()
   const lesson = useCourseQuery(
@@ -133,16 +245,109 @@ function CourseReview({ courseId }: { courseId: string }) {
     !outline.error &&
     outline.data?.status === 'PENDING' &&
     (!lessonId || (!!lesson.data && !lesson.isFetching && !lesson.error))
-  function choose(target: 'PUBLISHED' | 'REJECTED' | 'ARCHIVED' | 'DRAFT') {
+  const trimmedReason = reason.trim()
+  const reasonValid = validReason(reason)
+  const metadataReady = !!query.data && !query.isFetching && !query.error
+  const lifecycleReady =
+    metadataReady && !mutation.isPending && !checking && !reviewConflict && !checkError
+  const dialogChanged = decision !== null && !!query.data && !sameRevision(query.data, decision)
+  const isModeration = decision?.target === 'PUBLISHED' || decision?.target === 'REJECTED'
+  const dialogError = dialogChanged
+    ? revisionChanged
+    : checkError ||
+      (mutation.error ? courseError(mutation.error) : query.error ? courseError(query.error) : '')
+
+  function choose(target: Decision) {
+    const course = query.data
+    if (!course || !metadataReady || !reasonValid || mutation.isPending || checking) return
     if ((target === 'PUBLISHED' || target === 'REJECTED') && !reviewReady) return
-    if (reason.trim() && reason.trim().length <= 1000) {
-      mutation.reset()
-      setDecision(target)
+    if (target === 'PUBLISHED' && !outline.data?.total) return
+    if ((target === 'ARCHIVED' || target === 'DRAFT') && !lifecycleReady) return
+    mutation.reset()
+    setDecision({
+      target,
+      reason: trimmedReason,
+      status: course.status,
+      updatedAt: course.updatedAt,
+      title: course.title,
+    })
+  }
+
+  async function confirm() {
+    if (!decision || !metadataReady || dialogError || mutation.isPending || pendingCheck.current)
+      return
+    if (isModeration && (!reviewReady || (decision.target === 'PUBLISHED' && !outline.data?.total)))
+      return
+    const action = decision
+    if (!isModeration) {
+      // Archive/restore accepts only a reason. Check the observed revision before dispatch.
+      const attempt = Symbol()
+      pendingCheck.current = attempt
+      setChecking(true)
+      try {
+        const latest = await query.refetch()
+        if (pendingCheck.current !== attempt) return
+        if (latest.error) {
+          setCheckError(courseError(latest.error))
+          return
+        }
+        if (!sameRevision(latest.data, action)) {
+          setCheckError(revisionChanged)
+          return
+        }
+      } catch (error) {
+        if (pendingCheck.current === attempt) setCheckError(courseError(error))
+        return
+      } finally {
+        if (pendingCheck.current === attempt) {
+          pendingCheck.current = null
+          setChecking(false)
+        }
+      }
     }
+    const path = isModeration
+      ? `/admin/courses/${courseId}/status`
+      : `/admin/courses/${courseId}/${action.target === 'ARCHIVED' ? 'archive' : 'restore'}`
+    mutation.mutate(
+      {
+        path,
+        method: isModeration ? 'PATCH' : 'POST',
+        json: isModeration
+          ? { status: action.target, reason: action.reason, expectedUpdatedAt: action.updatedAt }
+          : { reason: action.reason },
+        schema: managedSchema,
+      },
+      {
+        onSuccess: () => {
+          setDecision(null)
+          setReason('')
+          setReviewRevision(null)
+        },
+      },
+    )
+  }
+
+  async function refreshReview() {
+    const latest = await query.refetch()
+    if (latest.error || !latest.data) return
+    if (latest.data.status === 'PENDING') {
+      const content = await outline.refetch()
+      if (content.error || content.data?.status !== 'PENDING') return
+    }
+    setLessonId('')
+    setReviewRevision(latest.data.status === 'PENDING' ? latest.data.updatedAt : null)
+    setCheckError('')
+    mutation.reset()
   }
   return (
-    <div className="space-y-5">
-      <CourseLink to="/admin/courses">← Kiểm duyệt khóa học</CourseLink>
+    <div className={cx('space-y-5', strongFieldBorders)}>
+      <Link
+        ref={backLink}
+        className={secondaryLinkClass}
+        to={{ pathname: '/admin/courses', search: moderationSearch }}
+      >
+        Quay lại hàng đợi kiểm duyệt
+      </Link>
       <PageHeader title="Chi tiết kiểm duyệt" />
       <QueryState
         pending={query.isPending}
@@ -156,9 +361,16 @@ function CourseReview({ courseId }: { courseId: string }) {
           <Panel className="space-y-3">
             <CourseStatus status={query.data.status} />
             <h2 className="text-xl font-bold break-words">{query.data.title}</h2>
-            <p>
-              Giảng viên: {query.data.instructor.displayName} · {query.data.category}
-            </p>
+            <dl className="grid gap-2 text-sm sm:grid-cols-2">
+              <div className="min-w-0">
+                <dt className="text-slate-600">Giảng viên</dt>
+                <dd className="break-words font-medium">{query.data.instructor.displayName}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-slate-600">Danh mục</dt>
+                <dd className="break-words font-medium">{query.data.category}</dd>
+              </div>
+            </dl>
             <p className="whitespace-pre-wrap break-words">{query.data.description}</p>
             {query.data.moderationReason && (
               <Alert>Lý do kiểm duyệt: {query.data.moderationReason}</Alert>
@@ -197,6 +409,7 @@ function CourseReview({ courseId }: { courseId: string }) {
                               id={`review-lesson-${l.id}`}
                               type="button"
                               aria-pressed={lessonId === l.id}
+                              aria-controls={previewId}
                               className={`flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-indigo-600 ${lessonId === l.id ? 'bg-indigo-50 font-semibold text-indigo-800 ring-1 ring-indigo-200' : 'text-slate-800 hover:bg-slate-50'}`}
                               onClick={() =>
                                 setLessonId((current) => (current === l.id ? '' : l.id))
@@ -207,6 +420,15 @@ function CourseReview({ courseId }: { courseId: string }) {
                               </span>
                               <span className="min-w-0 break-words">{l.title}</span>
                             </button>
+                            {lessonId === l.id && (
+                              <Button
+                                variant="ghost"
+                                className="lg:hidden"
+                                onClick={() => previewHeading.current?.focus()}
+                              >
+                                Đến phần xem trước
+                              </Button>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -214,6 +436,7 @@ function CourseReview({ courseId }: { courseId: string }) {
                   ))}
                 </div>
                 <div
+                  id={previewId}
                   className="min-w-0 rounded-xl border border-slate-200 bg-white p-4"
                   aria-label="Nội dung bài học được chọn"
                 >
@@ -221,7 +444,13 @@ function CourseReview({ courseId }: { courseId: string }) {
                   outline.data.chapters.some((ch) => ch.lessons.some((l) => l.id === lessonId)) ? (
                     <div className="space-y-4">
                       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-                        <h3 className="font-semibold">Xem trước bài học</h3>
+                        <h3
+                          ref={previewHeading}
+                          tabIndex={-1}
+                          className="font-semibold focus:outline-2 focus:outline-indigo-600"
+                        >
+                          Xem trước bài học
+                        </h3>
                         <Button
                           variant="secondary"
                           onClick={() => {
@@ -262,38 +491,46 @@ function CourseReview({ courseId }: { courseId: string }) {
               </div>
             )}
           </Panel>
-          {query.data.status === 'PENDING' && (
-            <Panel className="space-y-3">
-              <h2 className="font-semibold">Quyết định kiểm duyệt</h2>
-              {(reviewChanged || reviewConflict) && (
+          {(query.data.status === 'PENDING' ||
+            query.data.status === 'PUBLISHED' ||
+            query.data.status === 'ARCHIVED') && (
+            <Panel>
+              {(reviewChanged || reviewConflict || checkError) && (
                 <Alert tone="error">
-                  Phiên bản khóa học đã thay đổi. Hãy tải lại và kiểm tra nội dung trước khi quyết
-                  định.
+                  {checkError ||
+                    'Phiên bản hoặc trạng thái khóa học có thể đã thay đổi. Tải lại và kiểm tra nội dung trước khi quyết định.'}
                 </Alert>
               )}
               <Button
                 variant="secondary"
-                disabled={mutation.isPending}
-                onClick={() => window.location.reload()}
+                disabled={mutation.isPending || checking}
+                busy={query.isFetching || outline.isFetching}
+                onClick={() => void refreshReview()}
               >
                 Tải lại bản kiểm duyệt
               </Button>
-              <label className="block text-sm font-medium">
-                Lý do (bắt buộc)
-                <TextArea
-                  rows={4}
-                  maxLength={1000}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Nhập nhận xét hoặc lý do quyết định…"
-                />
-              </label>
+            </Panel>
+          )}
+          {query.data.status === 'PENDING' && (
+            <Panel className="space-y-3">
+              <h2 className="font-semibold">Quyết định kiểm duyệt</h2>
+              {!reviewReady && !reviewChanged && !reviewConflict && (
+                <p className="text-sm text-slate-600">
+                  Để phê duyệt hoặc từ chối, hãy chờ nội dung tải xong và thử tải lại nếu có lỗi.
+                </p>
+              )}
+              {reviewReady && !outline.data?.total && (
+                <p className="text-sm text-slate-600">
+                  Khóa học cần ít nhất một bài để được phê duyệt.
+                </p>
+              )}
+              <DecisionReason value={reason} onChange={setReason} />
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="primary"
                   className="min-w-28"
                   disabled={
-                    !reason.trim() || !outline.data?.total || !reviewReady || mutation.isPending
+                    !reasonValid || !outline.data?.total || !reviewReady || mutation.isPending
                   }
                   onClick={() => choose('PUBLISHED')}
                 >
@@ -302,15 +539,15 @@ function CourseReview({ courseId }: { courseId: string }) {
                 <Button
                   variant="danger"
                   className="min-w-28"
-                  disabled={!reason.trim() || !reviewReady || mutation.isPending}
+                  disabled={!reasonValid || !reviewReady || mutation.isPending}
                   onClick={() => choose('REJECTED')}
                 >
                   Từ chối
                 </Button>
                 <Button
-                  variant="secondary"
+                  variant="warning"
                   className="min-w-28"
-                  disabled={!reason.trim()}
+                  disabled={!reasonValid || !lifecycleReady}
                   onClick={() => choose('ARCHIVED')}
                 >
                   Lưu trữ
@@ -321,20 +558,11 @@ function CourseReview({ courseId }: { courseId: string }) {
           {query.data.status === 'PUBLISHED' && (
             <Panel className="space-y-3">
               <h2 className="font-semibold">Vòng đời khóa học</h2>
-              <label className="block text-sm font-medium">
-                Lý do (bắt buộc)
-                <TextArea
-                  rows={3}
-                  maxLength={1000}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Nhập lý do lưu trữ khóa học..."
-                />
-              </label>
+              <DecisionReason value={reason} onChange={setReason} />
               <Button
-                variant="secondary"
+                variant="warning"
                 className="min-w-28"
-                disabled={!reason.trim()}
+                disabled={!reasonValid || !lifecycleReady}
                 onClick={() => choose('ARCHIVED')}
               >
                 Lưu trữ khóa học
@@ -344,17 +572,8 @@ function CourseReview({ courseId }: { courseId: string }) {
           {query.data.status === 'ARCHIVED' && (
             <Panel className="space-y-3">
               <h2 className="font-semibold">Khôi phục khóa học</h2>
-              <label className="block text-sm font-medium">
-                Lý do (bắt buộc)
-                <TextArea
-                  rows={3}
-                  maxLength={1000}
-                  value={reason}
-                  onChange={(e) => setReason(e.target.value)}
-                  placeholder="Nhập lý do khôi phục..."
-                />
-              </label>
-              <Button disabled={!reason.trim()} onClick={() => choose('DRAFT')}>
+              <DecisionReason value={reason} onChange={setReason} />
+              <Button disabled={!reasonValid || !lifecycleReady} onClick={() => choose('DRAFT')}>
                 Khôi phục về bản nháp
               </Button>
             </Panel>
@@ -364,137 +583,37 @@ function CourseReview({ courseId }: { courseId: string }) {
       )}
       {decision && (
         <ConfirmationDialog
-          title={
-            decision === 'PUBLISHED'
-              ? 'Phê duyệt và xuất bản?'
-              : decision === 'REJECTED'
-                ? 'Từ chối khóa học?'
-                : decision === 'ARCHIVED'
-                  ? 'Lưu trữ khóa học?'
-                  : 'Khôi phục về bản nháp?'
+          title={`${decisionLabels[decision.target]}?`}
+          confirmLabel={decisionLabels[decision.target]}
+          fallbackFocus={backLink}
+          tone={
+            decision.target === 'ARCHIVED'
+              ? 'warning'
+              : decision.target === 'REJECTED'
+                ? 'destructive'
+                : 'primary'
           }
-          danger={decision === 'REJECTED' || decision === 'ARCHIVED'}
-          busy={mutation.isPending}
-          error={
-            reviewChanged && (decision === 'PUBLISHED' || decision === 'REJECTED')
-              ? 'Phiên bản đã thay đổi. Hủy và tải lại bản kiểm duyệt.'
-              : mutation.error
-                ? courseError(mutation.error)
-                : ''
+          busy={checking || mutation.isPending}
+          confirmDisabled={
+            !metadataReady ||
+            (isModeration &&
+              (!reviewReady || (decision.target === 'PUBLISHED' && !outline.data?.total)))
           }
-          onCancel={() => setDecision(null)}
-          onConfirm={() => {
-            const moderation = decision === 'PUBLISHED' || decision === 'REJECTED'
-            if (mutation.isPending || (moderation && (!reviewReady || reviewRevision === null)))
-              return
-            const path = moderation
-              ? `/admin/courses/${courseId}/status`
-              : `/admin/courses/${courseId}/${decision === 'ARCHIVED' ? 'archive' : 'restore'}`
-            mutation.mutate(
-              {
-                path,
-                method: moderation ? 'PATCH' : 'POST',
-                json: moderation
-                  ? { status: decision, reason: reason.trim(), expectedUpdatedAt: reviewRevision }
-                  : { reason: reason.trim() },
-                schema: managedSchema,
-              },
-              {
-                onSuccess: () => {
-                  setDecision(null)
-                  setReason('')
-                },
-              },
-            )
+          error={dialogError}
+          onCancel={() => {
+            if (dialogChanged && !isModeration) setCheckError(revisionChanged)
+            setDecision(null)
           }}
+          onConfirm={() => void confirm()}
         >
-          <p>{query.data?.title}</p>
-          <p className="whitespace-pre-wrap">Lý do: {reason}</p>
-          <p>Thao tác thành công sẽ được ghi vào Nhật ký quản trị.</p>
+          <p className="font-semibold text-slate-900">{decision.title}</p>
+          <p>
+            {courseStatusLabel[decision.status]} → {courseStatusLabel[decision.target]}
+          </p>
+          <p>{decisionImpact(decision)}</p>
+          <p className="whitespace-pre-wrap">Lý do: {decision.reason}</p>
         </ConfirmationDialog>
       )}
-    </div>
-  )
-}
-export function CourseAuditPage() {
-  const [page, setPage] = useState(1)
-  const query = useCourseQuery(`/admin/course-audit-logs?${buildCourseQuery(page)}`, auditSchema)
-  return (
-    <div className="space-y-5">
-      <CourseLink to="/admin/courses">← Kiểm duyệt khóa học</CourseLink>
-      <PageHeader
-        title="Nhật ký kiểm duyệt khóa học"
-        description="Lịch sử quyết định kiểm duyệt thành công. Nhật ký tài khoản được giữ riêng."
-      />
-      <CourseLink to="/admin/audit-logs?scope=courses">Nhật ký quản trị</CourseLink>
-      <Panel>
-        <QueryState
-          pending={query.isPending}
-          error={query.error}
-          retry={() => {
-            void query.refetch()
-          }}
-        />
-        {query.data && !query.error && (
-          <>
-            {!query.data.items.length ? (
-              <EmptyState title="Chưa có quyết định kiểm duyệt nào." />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[800px] text-sm">
-                  <caption className="sr-only">Lịch sử kiểm duyệt khóa học</caption>
-                  <thead className="bg-slate-50">
-                    <tr>
-                      {['Khóa học', 'Người thực hiện (ID)', 'Trạng thái', 'Lý do', 'Thời gian'].map(
-                        (label, i) => (
-                          <th
-                            key={label}
-                            scope="col"
-                            className={`p-3 ${i === 0 || i === 1 || i === 3 ? 'text-left' : 'text-center'}`}
-                          >
-                            {label}
-                          </th>
-                        ),
-                      )}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {query.data.items.map((row) => (
-                      <tr key={row.id} className="border-b border-slate-100 align-middle">
-                        <td className="p-3 text-left break-words max-w-48">
-                          {row.courseTitle}
-                          <p className="break-all text-xs text-slate-500">{row.courseId}</p>
-                        </td>
-                        <td className="p-3 break-all max-w-40">
-                          <p className="font-medium">
-                            {row.actorDisplayName ?? 'Tài khoản không còn tồn tại'}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            {row.actorRole} · {row.actorId}
-                          </p>
-                        </td>
-                        <td className="p-3 text-center">
-                          <span className="text-xs text-slate-600">
-                            {courseStatusLabel[row.beforeStatus]} →
-                          </span>
-                          <CourseStatus status={row.afterStatus} />
-                        </td>
-                        <td className="p-3 max-w-60 whitespace-pre-wrap break-words">
-                          {row.reason}
-                        </td>
-                        <td className="p-3 text-center whitespace-nowrap">
-                          {new Date(row.createdAt).toLocaleString('vi-VN')}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            <Pages data={query.data.pagination} setPage={setPage} busy={query.isFetching} />
-          </>
-        )}
-      </Panel>
     </div>
   )
 }

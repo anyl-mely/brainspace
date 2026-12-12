@@ -40,6 +40,26 @@ describe('Shared UI primitives', () => {
     fireEvent.click(button)
     expect(onClick).not.toHaveBeenCalled()
   })
+  it('supports a warning button with the default focus, click and busy behavior', () => {
+    const onClick = vi.fn()
+    const { rerender } = render(
+      <Button variant="warning" onClick={onClick}>
+        Lưu trữ
+      </Button>,
+    )
+    const button = screen.getByRole('button', { name: 'Lưu trữ' })
+    expect(button.classList.contains('bg-amber-100')).toBe(true)
+    expect(button.classList.contains('focus-visible:outline-2')).toBe(true)
+    fireEvent.click(button)
+    expect(onClick).toHaveBeenCalledTimes(1)
+    rerender(
+      <Button variant="warning" busy onClick={onClick}>
+        Lưu trữ
+      </Button>,
+    )
+    fireEvent.click(button)
+    expect(onClick).toHaveBeenCalledTimes(1)
+  })
   it('preserves native form attributes and accessible labels', () => {
     render(
       <label>
