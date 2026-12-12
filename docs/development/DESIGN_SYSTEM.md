@@ -52,3 +52,17 @@ Chạy frontend npm run format, npm run check. Kiểm tra lại đăng nhập, O
 - Bảng quản trị người dùng: cột tài khoản căn trái; tiêu đề và ô Vai trò, Trạng thái, Ngày tạo, Thao tác căn giữa ngang/dọc. Ngày `dd/MM/yyyy` và giờ `HH:mm` trên hai dòng theo múi giờ trình duyệt. Giữ bảng cuộn ngang và ActionMenu portal trên mobile.
 - Badge Bạn nhận diện tài khoản hiện tại; ô thao tác hiển thị dấu gạch ngang với thông tin hỗ trợ trình đọc màn hình, không có Dropdown. Hồ sơ riêng vẫn ở Cài đặt tài khoản.
 - PasswordField có hint tùy chọn, liên kết aria-describedby; không dùng hint tạo mật khẩu mới ở login. Dùng chung policy 8–72 byte UTF-8; không cắt mật khẩu khi paste; giữ nút hiện/ẩn.
+
+## Ngữ nghĩa thao tác Admin
+
+| Button | Cách dùng |
+| --- | --- |
+| `primary` | Hành động chính, như phê duyệt hoặc khôi phục khóa học về bản nháp |
+| `secondary` | Thao tác trung tính, như hủy, quay lại hoặc làm mới |
+| `warning` | Thay đổi có tác động và có thể khôi phục, như lưu trữ khóa học |
+| `danger` | Thao tác có hậu quả nghiêm trọng, như từ chối khóa học hoặc khóa tài khoản |
+| `ghost` | Thao tác phụ, như chuyển focus đến nội dung xem trước |
+
+- `ConfirmationDialog` nhận `tone` là `primary`, `warning` hoặc `destructive`. Các caller dùng `danger` hiện có vẫn giữ màu xác nhận cũ. Dialog ưu tiên focus vào **Hủy**, hỗ trợ Escape và trả focus về nút mở hoặc điểm dự phòng nếu nút không còn khả dụng.
+- Điều hướng Admin dạng link dùng cùng chiều cao và focus ring với Button. Viền trường nhập Admin dùng token đậm hơn. Các màn hình khác kế thừa token mặc định.
+- Bảng Admin giữ cấu trúc bảng và cuộn ngang trong vùng có nhãn và focus riêng. ActionMenu tiếp tục dùng portal. Tab Nhật ký dùng mũi tên hoặc Home/End để chuyển focus, Enter hoặc Space để mở panel.

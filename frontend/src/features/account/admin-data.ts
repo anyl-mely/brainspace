@@ -80,33 +80,10 @@ export function buildAdminQuery(page: number, filters: Record<string, string>) {
     ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '')),
   }).toString()
 }
+export function readAdminPage(value: string | null, maxPage: number) {
+  const page = value && /^\d+$/.test(value) ? Number(value) : 1
+  return page >= 1 && page <= maxPage ? page : 1
+}
 export function canManageUser(currentId: string | undefined, user: AdminUser) {
   return !!currentId && currentId !== user.id
 }
-
-export const courseAnalyticsSchema = z.object({
-  total: z.number().int().nonnegative(),
-  draft: z.number().int().nonnegative(),
-  pending: z.number().int().nonnegative(),
-  published: z.number().int().nonnegative(),
-  rejected: z.number().int().nonnegative(),
-  archived: z.number().int().nonnegative(),
-})
-const courseAuditStatusSchema = z.enum(['DRAFT', 'PENDING', 'PUBLISHED', 'REJECTED', 'ARCHIVED'])
-export const courseAuditSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string(),
-      createdAt: z.string(),
-      actorId: z.string(),
-      actorRole: z.enum(['ADMIN', 'INSTRUCTOR']),
-      actorDisplayName: z.string().nullable(),
-      courseId: z.string(),
-      courseTitle: z.string(),
-      beforeStatus: courseAuditStatusSchema,
-      afterStatus: courseAuditStatusSchema,
-      reason: z.string(),
-    }),
-  ),
-  pagination: paginationSchema,
-})

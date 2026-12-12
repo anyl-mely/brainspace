@@ -1,4 +1,5 @@
 import { Avatar, RoleBadge, StatusBadge } from '../../components/ui/primitives'
+import { cx, focusRing, tableScrollClass } from '../../components/ui/styles'
 import { AdminUserActions } from './AdminUserActions'
 import { type AdminPatch, type AdminUser } from './admin-data'
 
@@ -28,7 +29,12 @@ export function AdminUsersTable({
   onChange: (user: AdminUser, patch: AdminPatch) => void
 }) {
   return (
-    <div className="overflow-x-auto">
+    <div
+      className={cx(tableScrollClass, focusRing)}
+      role="region"
+      aria-label="Bảng tài khoản"
+      tabIndex={0}
+    >
       <table className="w-full min-w-[690px] text-sm">
         <caption className="sr-only">Danh sách tài khoản</caption>
         <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">

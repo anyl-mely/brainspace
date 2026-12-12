@@ -92,6 +92,13 @@ Các luồng thành công bắt buộc và kiểm thử quan trọng về author
 
 Trên branch hiện tại, dùng package scripts và hướng dẫn PostgreSQL cô lập. Dùng hồ sơ M2-A để đối chiếu T01–T03 và các bước kiểm thử thủ công. [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [M2-A acceptance](../milestones/m2/M2_A_ACCEPTANCE.md)
 
+### Hồi quy trải nghiệm Admin
+
+- Chạy `npm run check` trong `frontend/`. Component tests kiểm bộ lọc, phân trang, hai nguồn analytics, điều hướng Audit, focus, lý do kiểm duyệt và snapshot của hộp thoại. [Admin pages](../../frontend/src/features/account/AdminPages.test.tsx) · [Course review](../../frontend/src/features/course/CourseAdminPages.test.tsx)
+- Kiểm trình duyệt ở 320, 390 và 1280 CSS px. Cuộn ngang bảng đến nút thao tác, mở menu bằng bàn phím, xem và đóng chi tiết. Thử phím mũi tên, Home/End và Enter/Space ở tab Nhật ký, rồi Tab vào panel. Kiểm Back/Forward của hàng đợi và đường dẫn cũ của Course Audit.
+- Thử lỗi từng nguồn Dashboard và xác nhận số liệu của nguồn còn lại vẫn hiển thị. Thử dialog Archive từ `PENDING`/`PUBLISHED` và Restore về `DRAFT`, gồm hủy, lý do và tác động hiển thị. Mô phỏng revision đổi khi dialog đang mở hoặc khi đọc lại trước khi gửi.
+- Approve/Reject tiếp tục gửi `expectedUpdatedAt`. Với Archive/Restore, Frontend đọc lại trạng thái và revision trước khi gửi request chỉ chứa `reason`. Backend kiểm tra transition trong giao dịch hiện có. Race giữa lần đọc cuối và lúc Backend khóa bản ghi vẫn có thể xảy ra vì Archive/Restore chưa có revision precondition.
+
 ## Bằng chứng hồi quy hợp nhất M2-B
 
 Đối chiếu T07/T08 với hai Quality Gate, các suite PostgreSQL cô lập và kịch bản trình duyệt. Dùng package scripts trên branch hiện tại. Runner hồi quy lịch sử yêu cầu branch `milestone/m2-core-crud` và kiểm kết quả assertion trong báo cáo Vitest. [Implementation Guide](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [M2-B acceptance](../milestones/m2/M2_B_ACCEPTANCE.md) · [M2-B runner](../../scripts/m2b_regression.py)

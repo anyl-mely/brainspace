@@ -154,4 +154,74 @@ describe('Confirmation dialog', () => {
     )
     expect((screen.getByRole('button', { name: 'Hủy' }) as HTMLButtonElement).disabled).toBe(false)
   })
+  it.each([
+    ['primary', 'bg-indigo-600'],
+    ['warning', 'bg-amber-100'],
+    ['destructive', 'bg-red-700'],
+  ] as const)(
+    'sets the confirmation tone for %s and keeps Escape available while checking data',
+    (tone, color) => {
+      const onCancel = vi.fn()
+      const onConfirm = vi.fn()
+      render(
+        <ConfirmationDialog
+          title="Xác nhận"
+          tone={tone}
+          confirmDisabled
+          onCancel={onCancel}
+          onConfirm={onConfirm}
+        >
+          Thao tác thử
+        </ConfirmationDialog>,
+      )
+      const modal = screen.getByRole('dialog', { name: 'Xác nhận' })
+      expect(modal.getAttribute('aria-describedby')).toBeTruthy()
+      const confirm = screen.getByRole('button', { name: 'Xác nhận' })
+      expect(confirm.classList.contains(color)).toBe(true)
+      fireEvent.click(confirm)
+      expect(onConfirm).not.toHaveBeenCalled()
+      fireEvent(modal, new Event('cancel', { cancelable: true }))
+      expect(onCancel).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('keeps the legacy danger prop and moves focus to a fallback when the opener disappears', () => {
+    const focus = { current: null as HTMLHeadingElement | null }
+    const noop = () => {}
+    function tree(open: boolean) {
+      return (
+        <>
+          <h2
+            ref={(node) => {
+              focus.current = node
+            }}
+            tabIndex={-1}
+          >
+            Danh sách
+          </h2>
+          {open ? (
+            <ConfirmationDialog
+              title="Xác nhận"
+              danger
+              fallbackFocus={focus}
+              onCancel={noop}
+              onConfirm={noop}
+            >
+              Thao tác thử
+            </ConfirmationDialog>
+          ) : (
+            <button>Mở</button>
+          )}
+        </>
+      )
+    }
+    const { rerender } = render(tree(false))
+    screen.getByRole('button', { name: 'Mở' }).focus()
+    rerender(tree(true))
+    expect(screen.getByRole('button', { name: 'Xác nhận' }).classList.contains('bg-red-700')).toBe(
+      true,
+    )
+    rerender(tree(false))
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Danh sách' }))
+  })
 })

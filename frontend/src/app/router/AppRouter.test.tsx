@@ -250,11 +250,15 @@ describe('M2-B unified course routes', () => {
   it.each([
     ['INSTRUCTOR', `/instructor/courses/${id}/edit`, 'Quản lý khóa học'],
     ['ADMIN', `/admin/courses/${id}`, 'Chi tiết kiểm duyệt'],
-    ['ADMIN', '/admin/course-audit-logs', 'Nhật ký kiểm duyệt khóa học'],
     ['STUDENT', `/app/enrollments/${id}`, 'Không gian học khóa học'],
   ] as const)('allows %s at %s', async (role, path, title) => {
     renderRoutes(path, authenticated(role))
     expect(await screen.findByRole('heading', { name: title })).toBeTruthy()
+  })
+  it('opens the Course tab of the unified audit page from the legacy Admin route', async () => {
+    renderRoutes('/admin/course-audit-logs', authenticated('ADMIN'))
+    expect(await screen.findByRole('heading', { name: 'Nhật ký quản trị' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Khóa học' }).getAttribute('aria-selected')).toBe('true')
   })
   it('returns from login to a safe public course detail', () => {
     expect(getPostLoginPath('STUDENT', { returnTo: `/courses/${id}` })).toBe(`/courses/${id}`)
