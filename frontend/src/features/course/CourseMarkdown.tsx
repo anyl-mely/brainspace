@@ -42,7 +42,9 @@ export function CourseMarkdown({ source }: { source: string }) {
       blocks.push(
         <pre
           key={start}
-          className="overflow-x-auto rounded-lg bg-slate-900 p-4 text-sm text-slate-100"
+          tabIndex={0}
+          aria-label="Đoạn mã"
+          className="max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-indigo-600 rounded-lg bg-slate-900 p-4 text-sm text-slate-100"
         >
           <code>{code.join('\n')}</code>
         </pre>,
@@ -84,7 +86,7 @@ export function CourseMarkdown({ source }: { source: string }) {
       )
   }
   return (
-    <div className="space-y-3 leading-relaxed text-slate-800">
+    <div className="min-w-0 space-y-3 [overflow-wrap:anywhere] leading-relaxed text-slate-800">
       {blocks.length ? blocks : <p className="text-slate-500">Chưa có nội dung văn bản.</p>}
     </div>
   )
@@ -93,7 +95,7 @@ export function LessonVideo({ url }: { url: string | null }) {
   const href = safeHttpsUrl(url)
   return href ? (
     <a
-      className="inline-flex rounded-lg border border-indigo-200 px-3 py-2 font-medium text-indigo-700 underline"
+      className="inline-flex max-w-full rounded-lg border border-indigo-200 px-3 py-2 font-medium text-indigo-700 underline"
       href={href}
       target="_blank"
       rel="noopener noreferrer"

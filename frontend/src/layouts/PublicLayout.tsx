@@ -10,6 +10,7 @@ import {
 } from '../components/layout/LayoutChrome'
 import { AuthExperience } from '../components/layout/AuthExperience'
 import { buttonBase, buttonVariants, cx, focusRing } from '../components/ui/styles'
+import { authReturnState } from '../features/auth/auth-policy'
 import { useAuth } from '../features/auth/auth.context'
 
 function navClass({ isActive }: { isActive: boolean }) {
@@ -22,10 +23,11 @@ function navClass({ isActive }: { isActive: boolean }) {
 
 export default function PublicLayout() {
   const auth = useAuth()
-  const { pathname, search } = useLocation()
+  const { pathname, search, state } = useLocation()
   const workspace =
     auth.status === 'authenticated' ? getWorkspaceModel(auth.user.role, pathname, search) : null
   const mode = authExperienceMode(pathname)
+  const returnState = authReturnState(mode ? state : { returnTo: pathname + search })
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -53,10 +55,14 @@ export default function PublicLayout() {
               </NavLink>
               {auth.status === 'unauthenticated' && (
                 <>
-                  <NavLink to="/login" className={navClass}>
+                  <NavLink to="/login" state={returnState} className={navClass}>
                     Đăng nhập
                   </NavLink>
-                  <NavLink to="/register" className={cx(buttonBase, buttonVariants.primary)}>
+                  <NavLink
+                    to="/register"
+                    state={returnState}
+                    className={cx(buttonBase, buttonVariants.primary)}
+                  >
                     Bắt đầu
                   </NavLink>
                 </>

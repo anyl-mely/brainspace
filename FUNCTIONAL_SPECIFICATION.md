@@ -69,6 +69,8 @@ M2 triển khai khôi phục mật khẩu bằng OTP và grant dùng một lần
 | COURSE-06 | Lesson progress | Đánh dấu hoàn thành/hoàn tác; mỗi enrollment + lesson một bản ghi; % tính bằng server |
 | COURSE-07 | Tiến độ học viên | Instructor chỉ xem dữ liệu tiến độ của người học trong course mình quản lý, không xem tài liệu/quiz riêng |
 
+**Hành trình học tập 02A–02E trên nền `f7dd021`.** Bộ lọc đã áp dụng và trang của danh mục nằm trong URL. Khi cần đăng nhập, người dùng có thể đăng ký qua OTP hoặc khôi phục mật khẩu rồi trở về chi tiết khóa học và chủ động ghi danh. Trang khóa học đã ghi danh mở bài chưa hoàn thành đầu tiên theo thứ tự chương và bài. Nếu đã hoàn thành hết, trang mở bài đầu để xem lại. URL bài học giữ nguyên khi đánh dấu hoặc hoàn tác. Khi mất phản hồi, ứng dụng đọc lại tiến độ trước khi xác nhận kết quả. [Kiểm thử hành trình](frontend/src/app/router/LearnerJourney.test.tsx) · [Kiểm thử trang học](frontend/src/features/course/CourseLearningPages.test.tsx)
+
 M2 triển khai Markdown giới hạn và liên kết video HTTPS. File đính kèm thuộc phương án mở rộng. Approve/reject yêu cầu `expectedUpdatedAt` từ phiên review. Quyết định stale trả 409. Archive/restore ghi audit và giữ enrollment/progress. Restore về DRAFT. Chỉ owner tự archive từ PUBLISHED với provenance hợp lệ hoặc Admin được restore. Xem [M2 Courses](docs/milestones/m2/M2_COURSES.md), [Course API](docs/design/API_SPECIFICATION.md#course) và [Course integration tests](backend/tests/course.integration.test.ts).
 
 ### M04 — Gia sư AI (P0)

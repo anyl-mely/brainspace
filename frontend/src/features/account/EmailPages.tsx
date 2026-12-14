@@ -3,7 +3,8 @@ import { Alert, Button, TextInput } from '../../components/ui/primitives'
 import { cx, fieldClass as field, panelClass } from '../../components/ui/styles'
 import { PasswordField } from '../../components/common/PasswordField'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { authReturnState } from '../auth/auth-policy'
+import { Link, useLocation } from 'react-router'
 import { z } from 'zod'
 import { apiRequest } from '../../lib/api/api-client'
 import { ApiError } from '../../lib/api/api-error'
@@ -24,6 +25,7 @@ function clock(seconds: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
+  const returnState = authReturnState(useLocation().state)
   const { clearLocalSession } = useAccount()
   const [stage, setStage] = useState<'email' | 'code' | 'complete' | 'done'>('email')
   const [email, setEmail] = useState('')
@@ -324,9 +326,11 @@ function OtpFlow({ reset, resend }: { reset: boolean; resend: boolean }) {
         </Alert>
       )}
       <p className="flex flex-wrap gap-4 text-sm text-indigo-600">
-        <Link to="/login">Đăng nhập</Link>
+        <Link state={returnState} to="/login">
+          Đăng nhập
+        </Link>
         {stage !== 'done' && (
-          <Link to={reset ? '/register' : '/forgot-password'}>
+          <Link state={returnState} to={reset ? '/register' : '/forgot-password'}>
             {reset ? 'Đăng ký' : 'Quên mật khẩu?'}
           </Link>
         )}

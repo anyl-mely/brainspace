@@ -60,6 +60,7 @@ function WorkspaceLayout() {
                         key={item.path}
                         to={item.to}
                         aria-current={current}
+                        aria-description={item.unavailable ? 'Tính năng chưa khả dụng' : undefined}
                         className={cx(
                           'flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium',
                           focusRing,
@@ -70,6 +71,14 @@ function WorkspaceLayout() {
                       >
                         <LayoutIcon name={item.icon} />
                         <span className="min-w-0 break-words">{item.label}</span>
+                        {item.unavailable && (
+                          <span
+                            aria-hidden="true"
+                            className="ml-auto shrink-0 rounded bg-slate-100 px-1.5 py-1 text-xs text-slate-600"
+                          >
+                            Chưa mở
+                          </span>
+                        )}
                       </Link>
                     )
                   })}

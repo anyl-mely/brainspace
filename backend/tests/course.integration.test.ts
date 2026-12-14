@@ -1115,4 +1115,66 @@ describe.skipIf(!enabled)('M2-B course integration on isolated PostgreSQL', () =
     expect(responses.map((response) => response.status).sort()).toEqual([200, 409])
     expect(await database().courseModerationLog.count({ where: { courseId: row.id } })).toBe(2)
   })
+  it('keeps partial percentages in 1–99 across learner and instructor endpoints', async () => {
+    const course = await fixtureCourse('Progress boundaries', 'PUBLISHED')
+    const db = database()
+    const lessons = Array.from({ length: 201 }, (_, index) => ({
+      id: randomUUID(),
+      title: 'Lesson ' + (index + 1),
+      sortOrder: index + 1,
+    }))
+    await db.chapter.create({
+      data: {
+        courseId: course.id,
+        title: 'Chapter',
+        sortOrder: 1,
+        lessons: { createMany: { data: lessons } },
+      },
+    })
+    const enrollment = await db.enrollment.create({
+      data: { courseId: course.id, userId: person('student').id },
+    })
+    const base = '/api/v1/courses/' + course.id
+    async function verify(progress: number, completed: number) {
+      const student = bearer('student')
+      const content = await request(app)
+        .get(base + '/content')
+        .set('Authorization', student)
+        .expect(200)
+      expect(content.body.data).toMatchObject({ total: 201, progress })
+      expect(content.body.data.completedIds).toHaveLength(completed)
+      const mine = await request(app)
+        .get('/api/v1/enrollments/me')
+        .set('Authorization', student)
+        .expect(200)
+      expect(mine.body.data.items).toContainEqual(
+        expect.objectContaining({ id: enrollment.id, total: 201, completed, progress }),
+      )
+      const students = await request(app)
+        .get(base + '/students/progress')
+        .set('Authorization', bearer('owner'))
+        .expect(200)
+      expect(students.body.data.items[0]).toMatchObject({ total: 201, completed, progress })
+    }
+    const complete = async (index: number, progress: number) => {
+      const result = await request(app)
+        .patch('/api/v1/lessons/' + lessons[index]!.id + '/progress')
+        .set('Authorization', bearer('student'))
+        .send({ completed: true })
+        .expect(200)
+      expect(result.body.data).toMatchObject({
+        completed: true,
+        completedCount: index + 1,
+        total: 201,
+        progress,
+      })
+      await verify(progress, index + 1)
+    }
+    await complete(0, 1)
+    await db.lessonProgress.createMany({
+      data: lessons.slice(1, 199).map(({ id }) => ({ lessonId: id, enrollmentId: enrollment.id })),
+    })
+    await complete(199, 99)
+    await complete(200, 100)
+  }, 30000)
 })

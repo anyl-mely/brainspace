@@ -151,6 +151,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         if (
           generation.current !== startedGeneration ||
           next.user.id !== first.user.id ||
+          next.user.role !== first.user.role ||
           options.signal?.aborted
         )
           throw error
