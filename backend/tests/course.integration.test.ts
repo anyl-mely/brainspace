@@ -117,6 +117,10 @@ describe.skipIf(!enabled)('M2-B course integration on isolated PostgreSQL', () =
     await makeUser('student', 'STUDENT', passwordHash)
     await makeUser('admin', 'ADMIN', passwordHash)
     await makeUser('admin2', 'ADMIN', passwordHash)
+    await makeUser('reader', 'STUDENT', passwordHash)
+    await makeUser('peer', 'INSTRUCTOR', passwordHash)
+    await makeUser('returning', 'STUDENT', passwordHash)
+    await makeUser('active', 'STUDENT', passwordHash)
     const verifySession = createSessionVerifier(db, secret)
     app = createApp(readEnv({ NODE_ENV: 'test', CLIENT_URL: 'http://localhost:5173' }), {
       verifySession,
@@ -1179,4 +1183,202 @@ describe.skipIf(!enabled)('M2-B course integration on isolated PostgreSQL', () =
     await complete(200, 100)
   }, 30000)
   registerLessonMoveTests({ database, person, bearer, fixtureCourse, secret })
+
+  describe('learner overview', () => {
+    const path = '/api/v1/enrollments/me/overview'
+    const get = (name: string) => request(app).get(path).set('Authorization', bearer(name))
+    const enroll = (name: string, courseId: string, enrolledAt = new Date()) =>
+      database().enrollment.create({ data: { userId: person(name).id, courseId, enrolledAt } })
+
+    it('requires a learner session and rejects client-supplied identity', async () => {
+      await request(app).get(path).expect(401)
+      await get('admin').expect(403)
+      await get('reader')
+        .query({ userId: person('student').id })
+        .expect(400)
+    })
+
+    it('isolates learners, follows curriculum order, and recomputes after completion and undo', async () => {
+      const db = database()
+      const course = await fixtureCourse('Learning order', 'PUBLISHED')
+      const chapter = async (sortOrder: number) =>
+        db.chapter.create({
+          data: { courseId: course.id, title: 'Chapter ' + sortOrder, sortOrder },
+        })
+      const second = await chapter(2)
+      const first = await chapter(1)
+      const ids = [randomUUID(), randomUUID(), randomUUID()]
+      await db.lesson.createMany({
+        data: [2, 1, 0].map((i) => ({
+          id: ids[i]!,
+          title: 'Lesson ' + i,
+          markdown: 'private content',
+          chapterId: i === 2 ? second.id : first.id,
+          sortOrder: i === 2 ? 1 : i + 2,
+        })),
+      })
+      const reader = await enroll('reader', course.id, new Date('2025-01-01'))
+      await db.lessonProgress.create({
+        data: { enrollmentId: reader.id, lessonId: ids[1]!, completedAt: new Date('2025-01-02') },
+      })
+      const mine = await get('reader').expect(200).expect('Cache-Control', 'no-store')
+      expect(mine.body.data).toMatchObject({
+        stats: { enrolled: 1, inProgress: 1, completedCourses: 0, completedLessons: 1 },
+        courses: [{ id: course.id, progress: { completed: 1, total: 3, percent: 33 } }],
+        nextLesson: { id: ids[0], courseId: course.id, chapterTitle: first.title },
+        activity: [
+          { lessonId: ids[1], at: '2025-01-02T00:00:00.000Z' },
+          { lessonId: null, at: '2025-01-01T00:00:00.000Z' },
+        ],
+      })
+      expect(mine.text).not.toContain('private content')
+      expect(mine.text).not.toContain(reader.id)
+      expect((await get('peer').expect(200)).body.data).toMatchObject({
+        stats: { enrolled: 0, inProgress: 0, completedCourses: 0, completedLessons: 0 },
+        courses: [],
+        nextLesson: null,
+        activity: [],
+      })
+      await enroll('peer', course.id)
+      const update = (index: number, completed: boolean) =>
+        request(app)
+          .patch('/api/v1/lessons/' + ids[index] + '/progress')
+          .set('Authorization', bearer('reader'))
+          .send({ completed })
+          .expect(200)
+      await update(0, true)
+      expect((await get('reader')).body.data.nextLesson.id).toBe(ids[2])
+      await update(2, true)
+      expect((await get('reader')).body.data).toMatchObject({
+        stats: { inProgress: 0, completedCourses: 1, completedLessons: 3 },
+        nextLesson: null,
+      })
+      await update(0, false)
+      const undone = (await get('reader')).body.data
+      expect(undone.nextLesson.id).toBe(ids[0])
+      expect(undone.activity).toHaveLength(3)
+      expect(undone.activity).not.toContainEqual(expect.objectContaining({ lessonId: ids[0] }))
+      expect((await get('peer')).body.data).toMatchObject({
+        stats: { enrolled: 1, inProgress: 0, completedCourses: 0, completedLessons: 0 },
+        courses: [{ progress: { percent: 0 } }],
+        nextLesson: { id: ids[0] },
+        activity: [{ lessonId: null }],
+      })
+    })
+
+    it('ranks active courses by completion time and ignores progress outside its curriculum', async () => {
+      const db = database()
+      const setup = async (
+        status: 'ARCHIVED' | 'PUBLISHED',
+        enrolled: string,
+        completed: string,
+      ) => {
+        const course = await fixtureCourse(status, status)
+        const chapter = await db.chapter.create({
+          data: { courseId: course.id, title: 'Chapter', sortOrder: 1 },
+        })
+        const enrollment = await enroll('active', course.id, new Date(enrolled))
+        const [first, next] = [randomUUID(), randomUUID()]
+        await db.lesson.createMany({
+          data: [
+            { id: first, chapterId: chapter.id, title: 'First', sortOrder: 1 },
+            { id: next, chapterId: chapter.id, title: 'Next', sortOrder: 2 },
+          ],
+        })
+        await db.lessonProgress.create({
+          data: { enrollmentId: enrollment.id, lessonId: first, completedAt: new Date(completed) },
+        })
+        return { enrollmentId: enrollment.id, courseId: course.id, next }
+      }
+      const latest = await setup('ARCHIVED', '2025-01-01', '2025-03-01')
+      const other = await setup('PUBLISHED', '2025-02-01', '2025-02-02')
+      // The two independent FKs do not on their own ensure membership in the same course.
+      await db.lessonProgress.create({
+        data: { enrollmentId: other.enrollmentId, lessonId: latest.next },
+      })
+      const { data } = (await get('active').expect(200)).body
+      expect(data.stats).toMatchObject({ inProgress: 2, completedLessons: 2 })
+      expect(data.nextLesson).toMatchObject({ courseId: latest.courseId, id: latest.next })
+      expect(data.activity[0].courseId).toBe(latest.courseId)
+      expect(data.activity).toHaveLength(4)
+    })
+
+    it('covers all pages and withholds inaccessible lessons, counts and activity after archive', async () => {
+      const db = database()
+      const course = await fixtureCourse('Archived', 'ARCHIVED')
+      const chapter = await db.chapter.create({
+        data: { courseId: course.id, title: 'Hidden chapter', sortOrder: 1 },
+      })
+      const id = randomUUID()
+      await db.lesson.createMany({
+        data: [
+          { chapterId: chapter.id, title: 'Hidden A', sortOrder: 1, id },
+          { chapterId: chapter.id, title: 'Hidden B', sortOrder: 2 },
+        ],
+      })
+      const row = await enroll('returning', course.id, new Date('2025-02-01'))
+      await db.lessonProgress.create({ data: { enrollmentId: row.id, lessonId: id } })
+      await db.courseModerationLog.create({
+        data: {
+          actorId: person('admin').id,
+          actorRole: 'ADMIN',
+          courseId: course.id,
+          courseTitle: course.title,
+          beforeStatus: 'PENDING',
+          afterStatus: 'ARCHIVED',
+          reason: 'Test',
+        },
+      })
+      const blocked = await get('returning').expect(200)
+      expect(blocked.body.data).toMatchObject({
+        stats: {
+          enrolled: 1,
+          unavailable: 1,
+          inProgress: 0,
+          completedCourses: 0,
+          completedLessons: 0,
+        },
+        courses: [{ id: course.id, progress: null }],
+        nextLesson: null,
+        activity: [],
+      })
+      expect(blocked.text).not.toContain('Hidden')
+      const more = Array.from({ length: 21 }, (_, i) => ({
+        ...input,
+        id: randomUUID(),
+        title: marker + ' More ' + i,
+        instructorId: person('owner').id,
+        status: 'PUBLISHED' as const,
+      }))
+      await db.course.createMany({ data: more })
+      await db.enrollment.createMany({
+        data: more.map(({ id }) => ({
+          courseId: id,
+          userId: person('returning').id,
+          enrolledAt: new Date('2025-03-01'),
+        })),
+      })
+      const empty = (await get('returning')).body.data
+      expect(empty.courses[0].progress).toEqual({ completed: 0, total: 0, percent: 0 })
+      expect(empty.nextLesson).toBeNull()
+      const fresh = await db.chapter.create({
+        data: { courseId: more[0]!.id, sortOrder: 1, title: 'Start here' },
+      })
+      await db.lesson.create({ data: { chapterId: fresh.id, title: 'New', sortOrder: 1 } })
+      expect((await get('returning')).body.data.nextLesson.courseId).toBe(more[0]!.id)
+      await db.course.update({ where: { id: course.id }, data: { status: 'PUBLISHED' } })
+      const restored = (await get('returning').expect(200)).body.data
+      expect(restored.stats).toEqual({
+        enrolled: 22,
+        unavailable: 0,
+        inProgress: 1,
+        completedCourses: 0,
+        completedLessons: 1,
+      })
+      expect(restored.nextLesson).toMatchObject({ courseId: course.id, title: 'Hidden B' })
+      expect(restored.courses).toHaveLength(3)
+      expect(restored.activity).toHaveLength(5)
+      expect(restored.activity[0].lessonId).toBe(id)
+    })
+  })
 })

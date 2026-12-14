@@ -4,6 +4,7 @@ import { ApiError } from '../../lib/api/api-error'
 import { useAccount } from '../auth/account.context'
 import { useAuth } from '../auth/auth.context'
 import { progressSchema } from './course-data'
+import { overviewPath } from './learning-overview'
 
 export function accessFailure(error: unknown) {
   return (
@@ -55,6 +56,7 @@ export function useLearningProgress(courseId: string, lessonId: string, lessonEr
             const path = queryKey[3]
             return (
               path === lessonPath ||
+              path === overviewPath ||
               (typeof path === 'string' && path.startsWith('/enrollments/me?'))
             )
           },

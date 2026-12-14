@@ -3,9 +3,15 @@ import type { AuthIdentity } from '../auth/auth.middleware.js'
 import type { PageQuery } from './course.schemas.js'
 import { canLearnCourse, conflict, notFound, requireRole, serialWrite } from './course.service.js'
 import { lockCourse, percentage } from './course-content.service.js'
+import { readLearningOverview } from './learning-overview.js'
 const roles = ['STUDENT', 'INSTRUCTOR'] as const
 export function createCourseEnrollmentService(db: Database) {
   return {
+    overview(identity: AuthIdentity) {
+      return db.$transaction((tx) => readLearningOverview(tx, identity.id), {
+        isolationLevel: 'RepeatableRead',
+      })
+    },
     async membership(identity: AuthIdentity, courseId: string) {
       return db.enrollment.findUnique({
         where: { userId_courseId: { userId: identity.id, courseId } },

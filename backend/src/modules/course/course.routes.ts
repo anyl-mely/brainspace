@@ -252,6 +252,10 @@ export function createCourseRouter(db: Database, verify: VerifySession) {
   router.get('/enrollments/me', noStore, auth, learner, async (req, res) => {
     send(res, await enrollment.list(identity(res), pageSchema.parse(req.query)))
   })
+  router.get('/enrollments/me/overview', noStore, auth, learner, async (req, res) => {
+    z.strictObject({}).parse(req.query)
+    send(res, await enrollment.overview(identity(res)))
+  })
   router.patch('/lessons/:id/progress', noStore, auth, learner, async (req, res) => {
     send(
       res,
