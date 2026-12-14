@@ -8,6 +8,7 @@ type NavDefinition = Readonly<{
   path: string
   icon: LayoutIconName
   exact?: boolean
+  unavailable?: boolean
 }>
 type SectionDefinition = Readonly<{ id: string; title: string; items: readonly NavDefinition[] }>
 export type NavigationItem = NavDefinition & { to: string }
@@ -26,30 +27,32 @@ const learnerSections: readonly SectionDefinition[] = [
     items: [
       { label: 'Khám phá khóa học', path: '/courses', icon: 'globe' },
       { label: 'Khóa học của tôi', path: '/app/enrollments', icon: 'book' },
-      { label: 'Lộ trình học tập', path: '/app/paths', icon: 'path' },
+      { label: 'Lộ trình học tập', path: '/app/paths', unavailable: true, icon: 'path' },
     ],
   },
   {
     id: 'knowledge',
     title: 'Tri thức & AI',
     items: [
-      { label: 'Thư viện kiến thức', path: '/app/library', icon: 'library' },
-      { label: 'Ghi chú', path: '/app/notes', icon: 'note' },
-      { label: 'Gia sư AI', path: '/app/tutor', icon: 'ai' },
+      { label: 'Thư viện kiến thức', path: '/app/library', unavailable: true, icon: 'library' },
+      { label: 'Ghi chú', path: '/app/notes', unavailable: true, icon: 'note' },
+      { label: 'Gia sư AI', path: '/app/tutor', unavailable: true, icon: 'ai' },
     ],
   },
   {
     id: 'practice',
     title: 'Luyện tập',
     items: [
-      { label: 'Bài kiểm tra', path: '/app/quizzes', icon: 'quiz' },
-      { label: 'Thẻ ghi nhớ', path: '/app/flashcards', icon: 'cards' },
+      { label: 'Bài kiểm tra', path: '/app/quizzes', unavailable: true, icon: 'quiz' },
+      { label: 'Thẻ ghi nhớ', path: '/app/flashcards', unavailable: true, icon: 'cards' },
     ],
   },
   {
     id: 'analytics',
     title: 'Phân tích',
-    items: [{ label: 'Phân tích học tập', path: '/app/analytics', icon: 'chart' }],
+    items: [
+      { label: 'Phân tích học tập', path: '/app/analytics', unavailable: true, icon: 'chart' },
+    ],
   },
 ]
 const instructorSections: readonly SectionDefinition[] = [

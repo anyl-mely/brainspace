@@ -70,22 +70,41 @@ export const membershipSchema = z.object({
   courseId: z.uuid(),
   enrolledAt: z.string(),
 })
-export const enrollmentSchema = z.object({
-  id: z.uuid(),
-  enrolledAt: z.string(),
-  course: courseSchema.pick({ id: true, title: true, status: true, instructor: true }),
-  total: z.number(),
-  completed: z.number(),
-  progress: z.number().min(0).max(100),
-  available: z.boolean(),
-})
+export const enrollmentSchema = z
+  .object({
+    id: z.uuid(),
+    enrolledAt: z.string(),
+    course: courseSchema.pick({ id: true, title: true, status: true, instructor: true }),
+    total: z.number().int().nonnegative(),
+    completed: z.number().int().nonnegative(),
+    progress: z.number().min(0).max(100),
+    available: z.boolean(),
+  })
+  .refine((row) => row.completed <= row.total)
+export function learningStatus({
+  available,
+  total,
+  completed,
+}: Pick<z.infer<typeof enrollmentSchema>, 'available' | 'total' | 'completed'>) {
+  if (!available) return 'UNAVAILABLE'
+  if (total === 0) return 'EMPTY'
+  if (completed === 0) return 'NOT_STARTED'
+  return completed === total ? 'COMPLETED' : 'IN_PROGRESS'
+}
+export const learningLabels = {
+  UNAVAILABLE: { label: 'Tạm thời không khả dụng', action: null },
+  EMPTY: { label: 'Chưa có bài học', action: null },
+  NOT_STARTED: { label: 'Chưa hoàn thành bài nào', action: 'Bắt đầu học' },
+  IN_PROGRESS: { label: 'Đang học', action: 'Tiếp tục học' },
+  COMPLETED: { label: 'Đã hoàn thành', action: 'Xem lại' },
+}
 export const studentsSchema = pageOf(
   z.object({
     id: z.uuid(),
     enrolledAt: z.string(),
     user: z.object({ id: z.uuid(), displayName: z.string() }),
-    completed: z.number(),
-    total: z.number(),
+    completed: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
     progress: z.number().min(0).max(100),
   }),
 )
@@ -112,12 +131,14 @@ export const courseAnalyticsSchema = z.object({
   archived: z.number().int().nonnegative(),
 })
 
-export const progressSchema = z.object({
-  completed: z.boolean(),
-  total: z.number(),
-  completedCount: z.number(),
-  progress: z.number().min(0).max(100),
-})
+export const progressSchema = z
+  .object({
+    completed: z.boolean(),
+    total: z.number().int().nonnegative(),
+    completedCount: z.number().int().nonnegative(),
+    progress: z.number().min(0).max(100),
+  })
+  .refine((row) => row.completedCount <= row.total)
 const text = (max: number, min = 0) =>
   z
     .string()
@@ -163,11 +184,39 @@ export function buildCourseQuery(page: number, filters: Record<string, string> =
   return params.toString()
 }
 export function catalogSuffix(role: string | undefined, search: string) {
-  const hints = new URLSearchParams(search).getAll('workspace')
-  return role === 'INSTRUCTOR' && hints.length === 1 && hints[0] === 'learning'
-    ? '?workspace=learning'
-    : ''
+  return role === 'INSTRUCTOR' ? catalogHint(search) : ''
 }
+export function catalogHint(search: string) {
+  const hints = new URLSearchParams(search).getAll('workspace')
+  return hints.length === 1 && hints[0] === 'learning' ? '?workspace=learning' : ''
+}
+export function readCatalogSearch(search: string) {
+  const params = new URLSearchParams(search)
+  function single(key: string, max: number) {
+    const values = params.getAll(key)
+    const value = values.length === 1 ? values[0].trim() : ''
+    return value.length <= max && !/[\p{Cc}\uFFFD]/u.test(value) ? value : ''
+  }
+  const level = levelSchema.safeParse(single('level', 20))
+  const page = single('page', 4)
+  return {
+    page: /^[1-9]\d{0,3}$/.test(page) && Number(page) <= 1000 ? Number(page) : 1,
+    filters: {
+      search: single('search', 150),
+      category: single('category', 80),
+      level: level.success ? level.data : '',
+    },
+  }
+}
+
+export function catalogSearch(hint: string, filters: Record<string, string>, page = 1) {
+  const params = new URLSearchParams(buildCourseQuery(page, filters))
+  params.delete('limit')
+  if (page === 1) params.delete('page')
+  if (hint) params.set('workspace', 'learning')
+  return params.size ? '?' + params.toString() : ''
+}
+
 export function shiftOrder(ids: readonly string[], id: string, direction: -1 | 1) {
   const result = [...ids]
   const index = result.indexOf(id)

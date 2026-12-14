@@ -66,3 +66,9 @@ Chạy frontend npm run format, npm run check. Kiểm tra lại đăng nhập, O
 - `ConfirmationDialog` nhận `tone` là `primary`, `warning` hoặc `destructive`. Các caller dùng `danger` hiện có vẫn giữ màu xác nhận cũ. Dialog ưu tiên focus vào **Hủy**, hỗ trợ Escape và trả focus về nút mở hoặc điểm dự phòng nếu nút không còn khả dụng.
 - Điều hướng Admin dạng link dùng cùng chiều cao và focus ring với Button. Viền trường nhập Admin dùng token đậm hơn. Các màn hình khác kế thừa token mặc định.
 - Bảng Admin giữ cấu trúc bảng và cuộn ngang trong vùng có nhãn và focus riêng. ActionMenu tiếp tục dùng portal. Tab Nhật ký dùng mũi tên hoặc Home/End để chuyển focus, Enter hoặc Space để mở panel.
+
+## Điều hướng và nội dung trang học
+
+- [Menu Learner](../../frontend/src/layouts/WorkspaceLayouts.tsx) giữ link của các màn hình chờ và thêm nhãn **Chưa mở** kèm mô tả cho công cụ hỗ trợ. Mục đang chọn vẫn dùng `aria-current`.
+- [Danh sách bài](../../frontend/src/features/course/Curriculum.tsx) dùng nút có `aria-expanded`, `aria-controls` dưới breakpoint `xl`. Bài đang học có `aria-current="page"`. Dấu hoàn thành đi kèm văn bản cho trình đọc màn hình. Người dùng bàn phím có thể bỏ qua danh sách dài để đến tiêu đề bài.
+- [Markdown bài học](../../frontend/src/features/course/CourseMarkdown.tsx) cho phép ngắt chuỗi dài trong đoạn và danh sách. Khối mã cuộn ngang trong vùng có nhãn và focus riêng. Link video HTTPS mở trang ngoài với `noopener noreferrer`. Giữ nguyên tập cú pháp Markdown giới hạn.

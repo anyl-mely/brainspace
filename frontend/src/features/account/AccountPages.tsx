@@ -5,7 +5,8 @@ import { Alert, Button, LoadingState, PageHeader, TextInput } from '../../compon
 import { fieldClass as field, panelClass as panel } from '../../components/ui/styles'
 import { PasswordField } from '../../components/common/PasswordField'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { authReturnState } from '../auth/auth-policy'
+import { Link, useLocation } from 'react-router'
 import { RegistrationOtpPage } from './EmailPages'
 import { useMutation } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -32,6 +33,7 @@ function Page({
   )
 }
 export function LoginPage() {
+  const returnState = authReturnState(useLocation().state)
   const account = useAccount()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -85,12 +87,16 @@ export function LoginPage() {
             {pending ? 'Đang xử lý…' : 'Đăng nhập'}
           </Button>
           <p className="flex flex-wrap gap-4 text-sm text-indigo-600">
-            <Link to="/resend-verification">Gửi lại mã xác thực</Link>
-            <Link to="/forgot-password">Quên mật khẩu?</Link>
+            <Link state={returnState} to="/resend-verification">
+              Gửi lại mã xác thực
+            </Link>
+            <Link state={returnState} to="/forgot-password">
+              Quên mật khẩu?
+            </Link>
           </p>
           <p className="text-sm text-slate-600">
             Bạn chưa có tài khoản?{' '}
-            <Link className="font-semibold text-indigo-600" to="/register">
+            <Link state={returnState} className="font-semibold text-indigo-600" to="/register">
               Đăng ký
             </Link>
           </p>

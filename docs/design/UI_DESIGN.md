@@ -6,6 +6,17 @@ Tài liệu giữ sitemap và wireframe theo baseline. Route và bề mặt đã
 
 **Phiên bản thiết kế:** 0.1 — Đề xuất để nhóm review. **Ngày lập:** 28/11/2026. **Baseline:** [`a01942b`](https://github.com/anyl-mely/brainspace/tree/a01942bc76e0b22be17cfbbf92f80cf8a471c874). Đây là tài liệu thiết kế, không phải giao diện đã lập trình, API đang chạy, bản Figma hay kết quả kiểm thử ứng dụng. Các route Frontend (FE), tên màn hình, cách bố trí và dữ liệu mẫu là đề xuất thiết kế; hành vi nghiệp vụ giữ theo đặc tả đã có. API/DTO vẫn phải được xác nhận tại #4. Mã `UI-*` trong tài liệu chỉ là mã truy vết màn hình, khác với mã yêu cầu như `PATH-01`.
 
+## Hành trình Learner hiện hành sau 02A–02E
+
+Bản thiết kế M1 bên dưới giữ các route dự kiến để đối chiếu. [Route tree hiện hành](../../frontend/src/app/router/app-routes.tsx) và các màn hình sau phản ánh implementation trên nền `f7dd021`.
+
+- [Danh mục và chi tiết](../../frontend/src/features/course/CoursePublicPages.tsx) dùng `search`, `category`, `level` và `page` trong URL. Chỉ áp dụng khi gửi biểu mẫu. Xóa lọc hoặc đổi bộ lọc đưa về trang 1 và giữ `workspace=learning` hợp lệ của Instructor. Phân biệt danh mục trống, không khớp, trang hết kết quả và lỗi API.
+- [Đích sau đăng nhập](../../frontend/src/features/auth/auth-policy.ts) nằm trong router state, qua cả đăng ký OTP và khôi phục. Chỉ quay về route hợp lệ theo role và UUID. Người học xác nhận ghi danh ở trang chi tiết. [Trang tổng quan](../../frontend/src/features/course/LearnerHome.tsx) dẫn đến danh mục và các khóa đã ghi danh. Dashboard và Analytics còn chờ.
+- [Khóa học của tôi](../../frontend/src/features/course/CourseLearningPages.tsx) dùng [trạng thái theo số bài](../../frontend/src/features/course/course-data.ts). Khóa tạm thời không khả dụng và khóa chưa có bài học không có nút vào học. Ba trạng thái còn lại có nút **Bắt đầu học**, **Tiếp tục học**, **Xem lại**. Chưa hoàn thành bài nào vẫn có thể đã xem bài.
+- `/app/enrollments/:courseId` mở bài chưa hoàn thành đầu tiên hoặc bài đầu để xem lại bằng cách thay mục lịch sử hiện tại bằng `/app/enrollments/:courseId/lessons/:lessonId`. Khóa trống hiển thị hướng dẫn. URL bài sai có đường quay lại khóa học. Đánh dấu và hoàn tác giữ nguyên bài. Khi hoàn thành cả khóa, người học có thể xem lại, hoàn tác hoặc về danh sách.
+- [Danh sách bài](../../frontend/src/features/course/Curriculum.tsx) thu gọn mặc định dưới 1280 CSS px. Màn hình lớn đặt danh sách có vùng cuộn riêng bên cạnh nội dung. Chọn bài chuyển focus đến tiêu đề. Code block có vùng cuộn ngang riêng.
+- [Cập nhật tiến độ](../../frontend/src/features/course/learning-progress.ts) khóa gửi trùng, đọc lại dữ liệu khi mất phản hồi và kiểm tra lại quyền khi bị từ chối. Nếu chưa thể xác nhận, người dùng có thể thử đồng bộ lại. Tiến độ không lưu lần truy cập gần nhất hay vị trí video.
+
 ## 1. Mục tiêu và phạm vi
 
 Issue #5 xác định cấu trúc thông tin, điều hướng (sitemap), bố cục low-fidelity (wireframe), phân quyền truy cập và trạng thái giao diện trước khi dựng Frontend ở #6. Đầu ra gồm tài liệu này, 13 bảng wireframe SVG (39 cặp màn hình desktop/mobile) và checklist review. Tất cả bảy module P0 đều được bao phủ; không thêm Knowledge Graph, community, leaderboard, notification email/push, marketplace, thanh toán, video streaming, OCR hay app mobile native vào MVP. Catalog công khai nằm trong Course Management, không phải module thứ tám.

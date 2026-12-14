@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 
 import { createMemoryRouter, RouterProvider } from 'react-router'
 
@@ -163,6 +163,24 @@ describe('Authentication and authorization', () => {
     ).toBeTruthy()
   })
 
+  it.each(['STUDENT', 'INSTRUCTOR'] as const)(
+    'exposes working learning actions on the %s landing',
+    async (role) => {
+      renderRoutes(
+        '/login',
+        authenticated(role),
+        role === 'INSTRUCTOR' ? { returnTo: '/app' } : undefined,
+      )
+      await screen.findByRole('heading', { name: 'Tổng quan học tập' })
+      const main = within(screen.getByRole('main'))
+      expect(main.getByRole('link', { name: 'Khóa học của tôi' }).getAttribute('href')).toBe(
+        '/app/enrollments',
+      )
+      expect(main.getByRole('link', { name: 'Khám phá khóa học' }).getAttribute('href')).toBe(
+        role === 'INSTRUCTOR' ? '/courses?workspace=learning' : '/courses',
+      )
+    },
+  )
   it('restores an allowed return path', async () => {
     renderRoutes('/login', authenticated('STUDENT'), { returnTo: '/app/paths' })
 

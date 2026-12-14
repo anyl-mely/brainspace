@@ -1,6 +1,6 @@
 # Đặc tả REST API — BrainSpace 1.0
 
-Đường dẫn cơ sở là `/api/v1`. Phần đầu ghi hợp đồng hiện hành tại `1cd243d` (M1–M2). Các mục đánh số bên dưới lưu thiết kế ban đầu và lịch sử thay đổi. Avatar upload nhận raw bytes. Tài liệu multipart thuộc thiết kế Library.
+Đường dẫn cơ sở là `/api/v1`. Phần đầu ghi hợp đồng M1–M2 tại `1cd243d` và quy tắc tính tiến độ 02C trên nền `f7dd021`. Các mục đánh số bên dưới lưu thiết kế ban đầu và lịch sử thay đổi. Avatar upload nhận raw bytes. Tài liệu multipart thuộc thiết kế Library.
 
 ## Hợp đồng hiện hành M1–M2
 
@@ -94,7 +94,8 @@ PublicCourse gồm `id,title,description,category,level,status,createdAt,updated
 | GET `/courses/:id/students/progress` | Owner · `page,limit` | 200 trang `{id,enrolledAt,user:{id,displayName},completed,total,progress}` |
 
 - Course 400 cho schema sai, 401/403 cho auth/role, 404 khi thiếu quyền theo ownership/visibility, 409 cho state/dependency/reorder conflict và khi hết retry ghi. Text trim và cấm null byte. Title 1–150, category 1–80, description ≤10.000, Markdown ≤20.000, HTTPS video URL ≤2.048 không có credentials, có thể null. Reorder nhận mảng UUID duy nhất, tối đa 200. Server kiểm tra đúng tập sibling. Reason trim 1–1.000 ký tự. Bắt buộc cho Admin. Approve/reject bắt buộc `expectedUpdatedAt` UTC ISO chính xác tới millisecond từ Course đã review. Archive/restore có contract riêng.
-- Learner đã ghi danh giữ quyền đọc khi archive từ PUBLISHED hoặc legacy được policy chấp nhận. Archive PENDING hoặc provenance mâu thuẫn/mơ hồ sẽ chặn. Instructor restore cần lifecycle event mới nhất là PUBLISHED → ARCHIVED bởi chính owner, với thời điểm không mơ hồ. Admin restore xử lý cả legacy. Restore về DRAFT và phải review lại. Progress là phần trăm làm tròn, 0 khi tổng bằng 0.
+- Learner đã ghi danh giữ quyền đọc khi archive từ PUBLISHED hoặc legacy được policy chấp nhận. Archive PENDING hoặc provenance mâu thuẫn/mơ hồ sẽ chặn. Instructor restore cần lifecycle event mới nhất là PUBLISHED → ARCHIVED bởi chính owner, với thời điểm không mơ hồ. Admin restore xử lý cả legacy. Restore về DRAFT và phải review lại.
+- Trường `progress` dùng chung cho outline, danh sách ghi danh, cập nhật tiến độ và danh sách học viên của Instructor. Với số bài hoàn thành C và tổng số bài T, server kiểm tra cả hai là số nguyên an toàn và `0 ≤ C ≤ T`. Khi C bằng 0, kết quả là 0 kể cả khi T bằng 0. Khi `C = T > 0`, kết quả là 100. Các trường hợp còn lại dùng `Math.round((C / T) * 100)` giới hạn trong 1–99. Ví dụ 1/201 trả 1 và 199/200 trả 99. Dữ liệu vi phạm bất biến gây lỗi nội bộ, không tự sửa số đếm. Hình dạng DTO giữ nguyên. [Kiểm thử policy](../../backend/tests/course.policy.test.ts)
 
 Nguồn: [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../../backend/src/modules/course/course.schemas.ts), [course service](../../backend/src/modules/course/course.service.ts), [content service](../../backend/src/modules/course/course-content.service.ts), [enrollment service](../../backend/src/modules/course/course-enrollment.service.ts), [frontend DTO](../../frontend/src/features/course/course-data.ts), [frontend request hooks](../../frontend/src/features/course/course-hooks.ts), [integration tests](../../backend/tests/course.integration.test.ts).
 

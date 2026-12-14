@@ -57,11 +57,17 @@ export async function lockCourse(tx: Prisma.TransactionClient, id: string) {
   await tx.$executeRaw`UPDATE courses SET updated_at = updated_at WHERE id = ${id}::uuid`
   return tx.course.findUniqueOrThrow({ where: { id }, select: managedSelect })
 }
-export function canLearn(status: string) {
-  return status === 'PUBLISHED' || status === 'ARCHIVED'
-}
 export function percentage(completed: number, total: number) {
-  return total === 0 ? 0 : Math.round((completed / total) * 100)
+  if (
+    !Number.isSafeInteger(completed) ||
+    !Number.isSafeInteger(total) ||
+    completed < 0 ||
+    completed > total
+  )
+    throw new RangeError('Invalid course progress counts')
+  if (completed === 0) return 0
+  if (completed === total) return 100
+  return Math.min(99, Math.max(1, Math.round((completed / total) * 100)))
 }
 export function canTransition(status: string, target: string, admin: boolean) {
   if (admin) {

@@ -8,11 +8,24 @@ import {
   reorderSchema,
 } from '../src/modules/course/course.schemas.js'
 import {
-  canLearn,
   canTransition,
   percentage,
   validateOrder,
 } from '../src/modules/course/course-content.service.js'
+import { canLearnCourse } from '../src/modules/course/course.service.js'
+
+function history(...events: [string, string][]) {
+  return {
+    courseModerationLog: {
+      findMany: async () =>
+        events.map(([beforeStatus, afterStatus]) => ({
+          beforeStatus,
+          afterStatus,
+          createdAt: new Date(0),
+        })),
+    },
+  } as unknown as Parameters<typeof canLearnCourse>[0]
+}
 const a = '10000000-0000-4000-8000-000000000001'
 const b = '10000000-0000-4000-8000-000000000002'
 const statuses = ['DRAFT', 'PENDING', 'PUBLISHED', 'REJECTED', 'ARCHIVED'] as const
@@ -38,11 +51,48 @@ describe('Course content and learning policy', () => {
       expect(canTransition(from, to, true)).toBe(adminTransitions.includes(`${from}:${to}`))
     },
   )
-  it.each(statuses)('checks learner access in %s', (status) =>
-    expect(canLearn(status)).toBe(['PUBLISHED', 'ARCHIVED'].includes(status)),
-  )
+  it.each(statuses)('checks learner access in %s with legacy history', async (status) => {
+    expect(await canLearnCourse(history(), { id: a, status })).toBe(
+      ['PUBLISHED', 'ARCHIVED'].includes(status),
+    )
+  })
+  it.each([
+    ['PUBLISHED', 'ARCHIVED', true],
+    ['PENDING', 'ARCHIVED', false],
+    ['PENDING', 'PUBLISHED', true],
+    ['ARCHIVED', 'DRAFT', false],
+    ['PENDING', 'REJECTED', false],
+  ] as const)('checks archived course provenance %s -> %s', async (before, after, allowed) => {
+    expect(await canLearnCourse(history([before, after]), { id: a, status: 'ARCHIVED' })).toBe(
+      allowed,
+    )
+  })
+  it('denies ambiguous archive timestamps', async () => {
+    expect(
+      await canLearnCourse(history(['PUBLISHED', 'ARCHIVED'], ['PENDING', 'ARCHIVED']), {
+        id: a,
+        status: 'ARCHIVED',
+      }),
+    ).toBe(false)
+  })
+  it.each([
+    [-1, 2],
+    [0, -1],
+    [3, 2],
+    [1, 0],
+    [0.5, 1],
+    [1, Infinity],
+    [NaN, 1],
+  ] as const)('rejects invalid counts %s/%s', (completed, total) => {
+    expect(() => percentage(completed, total)).toThrow(RangeError)
+  })
   it.each([
     [0, 0, 0],
+    [0, 20, 0],
+    [1, 1, 100],
+    [1, 201, 1],
+    [199, 200, 99],
+    [200, 200, 100],
     [0, 2, 0],
     [1, 2, 50],
     [2, 3, 67],

@@ -1,3 +1,5 @@
+import { matchPath } from 'react-router'
+import { z } from 'zod'
 import type { UserRole } from './auth.types'
 
 type WorkspacePath = '/app' | '/instructor' | '/admin' | '/profile'
@@ -23,50 +25,98 @@ export function hasAllowedRole(role: UserRole, allowedRoles: readonly UserRole[]
   return allowedRoles.includes(role)
 }
 
-export function getPostLoginPath(role: UserRole, state: unknown): string {
-  const fallback = getHomePath(role)
+// Only route shapes registered in app-routes. Never normalize an untrusted path
+// before checking it (dot segments, encoded separators and control characters).
+const returnRoutes = [
+  '/courses/:courseId',
+  '/profile',
+  '/app',
+  '/app/paths',
+  '/app/enrollments',
+  '/app/enrollments/:courseId',
+  '/app/enrollments/:courseId/lessons/:lessonId',
+  '/app/library',
+  '/app/notes',
+  '/app/tutor',
+  '/app/quizzes',
+  '/app/flashcards',
+  '/app/analytics',
+  '/instructor',
+  '/instructor/courses',
+  '/instructor/courses/new',
+  '/instructor/courses/:courseId/edit',
+  '/instructor/courses/:courseId/students',
+  '/admin',
+  '/admin/users',
+  '/admin/audit-logs',
+  '/admin/course-audit-logs',
+  '/admin/courses',
+  '/admin/courses/:courseId',
+]
+const idSchema = z.uuid()
+function validRoute(path: string) {
+  return returnRoutes.some((pattern) => {
+    const match = matchPath({ path: pattern, caseSensitive: true }, path)
+    return match && Object.values(match.params).every((id) => idSchema.safeParse(id).success)
+  })
+}
 
+const returnParams = new Set([
+  'workspace',
+  'page',
+  'search',
+  'category',
+  'level',
+  'status',
+  'scope',
+  'accountPage',
+  'action',
+  'actorId',
+  'targetId',
+  'courseId',
+  'fromDay',
+  'throughDay',
+])
+
+export function authReturnState(state: unknown) {
   if (
     typeof state !== 'object' ||
-    state === null ||
+    !state ||
     !('returnTo' in state) ||
     typeof state.returnTo !== 'string'
-  ) {
-    return fallback
-  }
-
+  )
+    return
   const target = state.returnTo
-
-  if (!target.startsWith('/') || target.startsWith('//') || target.includes('\\')) {
-    return fallback
-  }
-
-  try {
-    const origin = 'https://brainspace.invalid'
-    const url = new URL(target, origin)
-
-    if (url.origin !== origin) {
-      return fallback
-    }
-
-    // Safe public course UUID return after login; no change to protected workspace rules.
+  const path = target.split(/[?#]/, 1)[0]
+  if (
+    !path ||
+    !/^\/[a-z0-9/-]+$/i.test(path) ||
+    path.includes('//') ||
+    !validRoute(path) ||
+    /[\p{Cc}\\]/u.test(target)
+  )
+    return
+  const url = new URL(target, 'https://brainspace.invalid')
+  if (url.pathname !== path || (url.hash && !/^#[\w-]+$/.test(url.hash))) return
+  for (const [key, value] of url.searchParams) {
     if (
-      /^\/courses\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
-        url.pathname,
-      )
+      !returnParams.has(key) ||
+      url.searchParams.getAll(key).length !== 1 ||
+      /[\p{Cc}]/u.test(value)
     )
-      return `${url.pathname}${url.search}${url.hash}`
-
-    const workspace = Object.entries(WORKSPACE_ROLES).find(
-      ([root]) => url.pathname === root || url.pathname.startsWith(`${root}/`),
-    )
-
-    if (!workspace || !hasAllowedRole(role, workspace[1])) {
-      return fallback
-    }
-
-    return `${url.pathname}${url.search}${url.hash}`
-  } catch {
-    return fallback
+      return
+    if (key === 'workspace' && value !== 'learning') return
   }
+  return { returnTo: path + url.search + url.hash }
+}
+
+export function getPostLoginPath(role: UserRole, state: unknown): string {
+  const target = authReturnState(state)?.returnTo
+  if (!target) return getHomePath(role)
+  const path = target.split(/[?#]/, 1)[0] ?? ''
+  if (path.startsWith('/courses/')) return target
+  const workspace = Object.entries(WORKSPACE_ROLES).find(
+    ([root]) => path === root || path.startsWith(root + '/'),
+  )
+  return workspace && hasAllowedRole(role, workspace[1]) ? target : getHomePath(role)
 }

@@ -1,11 +1,13 @@
-import { useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router'
+import { Navigate, useLocation, useNavigate, useParams } from 'react-router'
 import { PageHeader, Panel, EmptyState, Alert, Button } from '../../components/ui/primitives'
 import { useAuth } from '../auth/auth.context'
 import {
   buildCourseQuery,
   catalogSchema,
   catalogSuffix,
+  catalogHint,
+  readCatalogSearch,
+  catalogSearch,
   detailSchema,
   levelLabel,
   membershipSchema,
@@ -15,26 +17,29 @@ import { CourseFilters, CourseLink, CourseStatus, Pages, QueryState } from './Co
 export function CourseCatalogPage() {
   const auth = useAuth()
   const location = useLocation()
-  const suffix = catalogSuffix(auth.user?.role, location.search)
-  const [filters, setFilters] = useState<Record<string, string>>({})
-  const [page, setPage] = useState(1)
+  const navigate = useNavigate()
+  const hint = catalogSuffix(auth.user?.role, location.search)
+  const { filters, page } = readCatalogSearch(location.search)
+  const suffix = catalogSearch(hint, filters, page)
+  const filtered = Object.values(filters).some(Boolean)
+  function apply(next: Record<string, string>, nextPage = 1) {
+    const search = catalogSearch(hint, next, nextPage)
+    if (search !== location.search) void navigate({ search })
+  }
   const query = useCourseQuery(
     `/courses?${buildCourseQuery(page, filters)}`,
     catalogSchema,
     'public',
   )
+  if (auth.status !== 'checking' && location.search !== suffix)
+    return <Navigate to={{ pathname: location.pathname, search: suffix }} replace />
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
       <PageHeader
         title="Khám phá khóa học"
         description="Tìm khóa học miễn phí phù hợp với mục tiêu học tập của bạn."
       />
-      <CourseFilters
-        onApply={(value) => {
-          setFilters(value)
-          setPage(1)
-        }}
-      />
+      <CourseFilters key={suffix} appliedFilters={filters} onApply={apply} />
       <QueryState
         pending={query.isPending}
         error={query.error}
@@ -45,14 +50,36 @@ export function CourseCatalogPage() {
       {query.data && !query.error && (
         <>
           {query.data.items.length === 0 ? (
-            <EmptyState
-              title="Chưa tìm thấy khóa học phù hợp."
-              description="Khóa học sẽ xuất hiện khi được kiểm duyệt và xuất bản."
-            />
+            page > 1 ? (
+              <EmptyState
+                title="Trang này không còn kết quả."
+                description="Quay lại trang đầu để xem kết quả hiện tại."
+                action={
+                  <Button variant="secondary" onClick={() => apply(filters)}>
+                    Về trang đầu
+                  </Button>
+                }
+              />
+            ) : filtered ? (
+              <EmptyState
+                title="Không tìm thấy khóa học phù hợp."
+                description="Thử đổi từ khóa, danh mục hoặc trình độ."
+                action={
+                  <Button variant="secondary" onClick={() => apply({})}>
+                    Xem toàn bộ danh mục
+                  </Button>
+                }
+              />
+            ) : (
+              <EmptyState
+                title="Chưa có khóa học công khai."
+                description="Hãy quay lại sau khi có khóa học được xuất bản."
+              />
+            )
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {query.data.items.map((course) => (
-                <Panel key={course.id} className="flex flex-col gap-3">
+                <Panel key={course.id} className="flex min-w-0 flex-col gap-3">
                   <div
                     className="flex h-24 items-center justify-center rounded-lg bg-indigo-50 text-3xl font-bold text-indigo-600"
                     aria-hidden="true"
@@ -69,7 +96,7 @@ export function CourseCatalogPage() {
                   <p className="text-sm text-slate-600">
                     {course.instructor.displayName} · {course.chapterCount} chương
                   </p>
-                  <div className="mt-auto flex items-center justify-between gap-2">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-semibold text-green-700">Miễn phí</span>
                     <CourseLink to={`/courses/${course.id}${suffix}`}>Xem chi tiết</CourseLink>
                   </div>
@@ -77,7 +104,14 @@ export function CourseCatalogPage() {
               ))}
             </div>
           )}
-          <Pages data={query.data.pagination} setPage={setPage} busy={query.isFetching} />
+          {query.data.items.length > 0 && (
+            <Pages
+              data={query.data.pagination}
+              setPage={(next) => apply(filters, next)}
+              maxPage={1000}
+              busy={query.isFetching}
+            />
+          )}
         </>
       )}
     </div>
@@ -88,7 +122,11 @@ export function CourseDetailPage() {
   const auth = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
-  const suffix = catalogSuffix(auth.user?.role, location.search)
+  const { filters, page } = readCatalogSearch(location.search)
+  const suffix = catalogSearch(catalogSuffix(auth.user?.role, location.search), filters, page)
+  // The role is unknown until login. Carry a single valid display hint through
+  // the guest journey. Workspace resolution still checks the actual role.
+  const returnSearch = catalogSearch(catalogHint(location.search), filters, page)
   const learner = auth.status === 'authenticated' && auth.user.role !== 'ADMIN'
   const query = useCourseQuery(
     `/courses/${encodeURIComponent(courseId)}`,
@@ -111,7 +149,7 @@ export function CourseDetailPage() {
     auth.user.id === course.instructorId &&
     auth.user.role === 'INSTRUCTOR'
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
       <CourseLink to={`/courses${suffix}`}>← Khám phá khóa học</CourseLink>
       <PageHeader title="Chi tiết khóa học" />
       <QueryState
@@ -140,7 +178,7 @@ export function CourseDetailPage() {
           {owner ? (
             <CourseLink to={`/instructor/courses/${course.id}/edit`}>Quản lý khóa học</CourseLink>
           ) : auth.status === 'unauthenticated' && course.status === 'PUBLISHED' ? (
-            <LinkToLogin returnTo={`${location.pathname}${location.search}`} />
+            <LinkToLogin returnTo={`${location.pathname}${returnSearch}`} />
           ) : learner ? (
             <>
               <QueryState
@@ -150,7 +188,7 @@ export function CourseDetailPage() {
                   void membership.refetch()
                 }}
               />
-              {membership.data ? (
+              {membership.data && !membership.error ? (
                 <CourseLink to={`/app/enrollments/${course.id}`}>Vào học</CourseLink>
               ) : (
                 membership.isSuccess &&
