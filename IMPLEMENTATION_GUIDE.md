@@ -43,7 +43,7 @@ TEST_MIGRATOR_PASSWORD='<local-test-migrator-password>'
 TEST_APP_PASSWORD='<local-test-app-password>'
 ```
 
-**Backend** dùng `backend/.env.local-db` cho development và `backend/.env.test-db` cho live DB tests trong các lệnh bên dưới. Các file này được nạp vào tiến trình npm bằng `source`. Lệnh Backend `dev` và `start` cũng hỗ trợ `backend/.env` nếu file có mặt. Giữ cấu hình từng môi trường tách riêng.
+Dùng Development (`backend/.env.local-db`) để nghiệm thu thủ công, trải nghiệm sản phẩm và demo. Kiểm thử tự động cần PostgreSQL, kể cả integration và trình duyệt tự động, dùng riêng `backend/.env.test-db` trên DB test cô lập. Nạp cấu hình trong shell hoặc tiến trình riêng cho từng môi trường để tránh dùng lại `DATABASE_URL` đã export. Lệnh Backend `dev` và `start` cũng hỗ trợ `backend/.env` nếu file có mặt.
 
 ```dotenv
 NODE_ENV='<environment>'
@@ -129,7 +129,7 @@ Mở [Frontend local](http://localhost:5173) sau khi API báo ready. Có thể k
 
 Chạy `npm run check` riêng trong `frontend/` và `backend/`. Cả hai gate kiểm định dạng, lint, typecheck, tests và build. Backend chạy thêm `db:validate`. CI còn có job riêng cho RAG spike. [Frontend scripts](frontend/package.json) · [Backend scripts](backend/package.json) · [CI workflow](.github/workflows/ci.yml)
 
-Hai live DB suite mặc định bị skip. Để chạy riêng, chuẩn bị `backend/.env.test-db` có `NODE_ENV=test` và đúng URLs của `brainspace_test`. Từ `backend/` đã cài dependencies, dùng PostgreSQL test cô lập. Các lệnh setup DB bên dưới chỉ dùng cho DB test đã xác nhận.
+Ba suite Account, Course và Learning Path mặc định bỏ qua kiểm thử DB. Để chạy riêng, chuẩn bị `backend/.env.test-db` có `NODE_ENV=test` và đúng URLs của `brainspace_test`. Từ `backend/` đã cài dependencies, dùng PostgreSQL test cô lập. Các lệnh setup DB bên dưới chỉ dùng cho DB test đã xác nhận.
 
 ```bash
 docker compose --env-file .env.db up -d --wait --wait-timeout 120 postgres-test
@@ -143,6 +143,7 @@ docker compose --env-file .env.db up -d --wait --wait-timeout 120 postgres-test
   npm run db:grant-local
   BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/account.integration.test.ts
   BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/course.integration.test.ts
+  BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/learning-path.integration.test.ts
 )
 ```
 

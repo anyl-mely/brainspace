@@ -202,7 +202,22 @@ describe('Workspace navigation composition', () => {
     renderWorkspace('/profile', 'STUDENT')
     const nav = openNavigation('Không gian học tập')
     expect(nav.getByRole('link', { name: 'Gia sư AI' })).toBeTruthy()
-    expect(nav.getAllByText('Chưa mở')).toHaveLength(7)
+    expect(nav.getAllByText('Chưa mở')).toHaveLength(6)
+    for (const name of [
+      'Thư viện kiến thức',
+      'Ghi chú',
+      'Gia sư AI',
+      'Bài kiểm tra',
+      'Thẻ ghi nhớ',
+      'Phân tích học tập',
+    ]) {
+      expect(nav.getByRole('link', { name }).getAttribute('aria-description')).toBe(
+        'Tính năng chưa khả dụng',
+      )
+    }
+    expect(
+      nav.getByRole('link', { name: 'Lộ trình học tập' }).hasAttribute('aria-description'),
+    ).toBe(false)
     expect(nav.getByRole('link', { name: 'Gia sư AI' }).getAttribute('aria-description')).toBe(
       'Tính năng chưa khả dụng',
     )

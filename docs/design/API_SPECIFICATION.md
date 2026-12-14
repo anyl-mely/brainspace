@@ -122,9 +122,36 @@ Hai mảng rỗng khi chưa ghi danh. Không có dữ liệu mở bài, thời l
 
 Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../../backend/src/modules/course/course.schemas.ts), [course service](../../backend/src/modules/course/course.service.ts), [content service](../../backend/src/modules/course/course-content.service.ts), [thứ tự khi chuyển](../../backend/src/modules/course/lesson-move.ts), [enrollment service](../../backend/src/modules/course/course-enrollment.service.ts), [frontend DTO](../../frontend/src/features/course/course-data.ts), [frontend request hooks](../../frontend/src/features/course/course-hooks.ts), [integration tests](../../backend/tests/course.integration.test.ts).
 
+### Learning Path Core
+
+[CORE-07](https://github.com/anyl-mely/brainspace/issues/19) và [CORE-08](https://github.com/anyl-mely/brainspace/issues/20) dùng `/api/v1`, Bearer, `Cache-Control: no-store` và envelope chung. Mỗi STUDENT hoặc INSTRUCTOR thao tác trong phạm vi tài khoản của mình. Server lấy `ownerId` từ phiên. Thiếu hoặc mất phiên trả 401, ADMIN trả 403, tài nguyên riêng tư không tồn tại hoặc thuộc người khác trả 404. Sai UUID, body ngoài danh sách trường, PATCH rỗng hoặc query danh sách sai trả 400.
+
+| Endpoint | Đầu vào | Kết quả |
+|---|---|---|
+| GET `/learning-paths` | `search,level,status,page,limit,sort` | 200 trang Path |
+| POST `/learning-paths` | `title,goal,level,targetDays,minutesPerDay` | 201 Path, chưa có nhiệm vụ |
+| GET `/learning-paths/:id` | UUID lộ trình | 200 Path kèm `items` theo `sortOrder` tăng dần |
+| PATCH `/learning-paths/:id` | Một hoặc nhiều trường như khi tạo | 200 Path |
+| DELETE `/learning-paths/:id` | UUID lộ trình | 204, xóa kèm nhiệm vụ và giữ các chủ đề |
+| POST `/learning-paths/:id/items` | `title` và đúng một trong `topicId,topicLabel`. Có thể thêm `description,estimatedMinutes,status` | 201 Item ở cuối lộ trình |
+| PATCH `/learning-path-items/:id` | Một hoặc nhiều trường của Item như khi tạo. Tối đa một trong `topicId,topicLabel` | 200 Item |
+| DELETE `/learning-path-items/:id` | UUID nhiệm vụ | 204 |
+| PATCH `/learning-paths/:id/items/reorder` | `{orderedIds: string[]}` theo thứ tự đích | 204 |
+| GET `/topics` | `search,page,limit,sort` | 200 trang Topic |
+| POST `/topics` | `{label}` | 201 Topic mới hoặc 200 Topic đã có |
+
+- Hai danh sách trả `{items,pagination:{page,limit,total}}`. `page` mặc định 1, tối đa 100.000. `limit` mặc định 20, tối đa 100. Chỉ nhận `sort=createdAt:desc`, thứ tự mặc định là `createdAt DESC, id DESC`. Lọc trước khi đếm và phân trang. Tìm chuỗi con literal tối đa 150 ký tự trong tiêu đề hoặc tên chủ đề chuẩn hóa, không phân biệt hoa thường.
+- Path gồm `id,title,goal,level,targetDays,minutesPerDay,createdAt,updatedAt,status,completed,total,progress`. Mục tiêu bắt buộc, tối đa 10.000 ký tự. Trình độ `BEGINNER`, `INTERMEDIATE` hoặc `ADVANCED`. Thời gian 1–365 ngày và 15–480 phút/ngày, số nguyên. Tiêu đề lộ trình và nhiệm vụ dài 1–150 ký tự sau trim. Các trường văn bản cấm byte NUL.
+- Item gồm `id,pathId,title,description,estimatedMinutes,sortOrder,status,topicId,topic`. Mô tả tối đa 10.000 ký tự, mặc định rỗng. Số phút là số nguyên không âm trong Int32, mặc định 0. Trạng thái mặc định `NOT_STARTED`, có thể đổi qua lại giữa ba giá trị. Server cấp thứ tự, không nhận `sortOrder` trong form.
+- Topic gồm `{id,label}`. Chuẩn hóa Unicode NFKC, trim, gộp khoảng trắng, kiểm tra 1–150 ký tự và chuyển chữ thường cho khóa tra cứu. Khóa duy nhất `(ownerId,normalizedName)` giữ nguyên ID và cách viết của lần tạo đầu. Khi gửi `topicLabel`, thao tác tìm hoặc tạo nằm trong cùng giao dịch với nhiệm vụ. `topicId` ngoài quyền trả 404.
+- Theo [Database Design](DATABASE_DESIGN.md), lộ trình có ít nhất một nhiệm vụ và tất cả hoàn thành là `COMPLETED`. Có nhiệm vụ đang học hoặc hoàn thành và vẫn còn nhiệm vụ chưa hoàn thành là `IN_PROGRESS`. Còn lại là `NOT_STARTED`, kể cả lộ trình trống. `progress` bằng `completed / total × 100`, trả 0 khi trống. Backend tính trên dữ liệu cùng snapshot, không lưu trạng thái lộ trình hay phần trăm.
+- Mỗi giao dịch sửa lộ trình hoặc nhiệm vụ khóa dòng lộ trình của người sở hữu trước khi ghi. Reorder yêu cầu toàn bộ ID hiện tại đúng một lần. Trùng UUID trả 400. Thiếu, thừa, sai parent hoặc hết vùng tạm Int32 trả 409 `CONFLICT`. Hai bước cập nhật chuyển sang vùng tạm rồi đánh số từ 0, cùng commit hoặc rollback. Nếu hai lần reorder đều hợp lệ trên cùng tập ID, lần ghi sau quyết định thứ tự. Khi gặp 409, đọc lại danh sách trước khi thử lại.
+
+[Routes](../../backend/src/modules/learning-path/learning-path.routes.ts) · [Validation](../../backend/src/modules/learning-path/learning-path.schemas.ts) · [Service](../../backend/src/modules/learning-path/learning-path.service.ts) · [Frontend DTO](../../frontend/src/features/learning-path/path-data.ts) · [Kiểm thử](../development/TESTING_GUIDE.md#learning-path-core). PATH-02 và POST `/learning-paths/generate` chỉ thuộc thiết kế.
+
 ## Thiết kế ban đầu và lịch sử hợp đồng
 
-Các mục dưới đây giữ baseline và ví dụ thiết kế của BrainSpace 1.0. Danh mục thiết kế bao gồm Learning Path, Library/Notes, AI Tutor, Quiz/Flashcards và Learning Analytics chưa có REST API tại commit đối chiếu. Tham khảo [Module Status](../development/MODULE_STATUS.md) trước khi dùng một endpoint trong mục này.
+Các mục dưới đây giữ baseline và ví dụ thiết kế của BrainSpace 1.0. Xem [Learning Path Core](#learning-path-core) cho hợp đồng thủ công hiện hành. Tham khảo [Module Status](../development/MODULE_STATUS.md) trước khi dùng một endpoint trong mục này.
 
 ## 1. Quy ước chung
 

@@ -17,6 +17,7 @@ export interface AppDependencies {
   verifySession?: VerifySession
   accountRouter?: Router
   courseRouter?: Router
+  learningPathRouter?: Router
   checkDatabase?: () => Promise<boolean>
 }
 
@@ -71,6 +72,7 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   app.use('/api/v1/auth', createAuthRouter(dependencies.verifySession ?? (async () => null)))
   if (dependencies.accountRouter) app.use('/api/v1', dependencies.accountRouter)
   if (dependencies.courseRouter) app.use('/api/v1', dependencies.courseRouter)
+  if (dependencies.learningPathRouter) app.use('/api/v1', dependencies.learningPathRouter)
   app.use('/api/v1', apiRouter)
 
   app.use((_req, _res, next) => {

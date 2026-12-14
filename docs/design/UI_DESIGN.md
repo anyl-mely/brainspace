@@ -19,12 +19,25 @@ Bản thiết kế M1 bên dưới giữ các route dự kiến để đối chi
 
 ### Learner Dashboard Core
 
-[Tổng quan học tập](../../frontend/src/features/course/LearnerHome.tsx) tại `/app` dùng LearnerLayout cho STUDENT và INSTRUCTOR. Lời chào dùng tên từ hồ sơ hiện tại nếu có. Hai lối tắt mở danh sách ghi danh và danh mục, giữ `workspace=learning` cho Instructor. Người chưa ghi danh thấy bốn số 0 và lời mời chọn khóa đầu tiên.
+[Tổng quan học tập](../../frontend/src/features/course/LearnerHome.tsx) tại `/app` dùng LearnerLayout cho STUDENT và INSTRUCTOR. Lời chào dùng tên từ hồ sơ hiện tại nếu có. Các lối tắt mở lộ trình cá nhân, danh sách ghi danh và danh mục, giữ `workspace=learning` cho Instructor khi xem danh mục. Người chưa ghi danh thấy bốn số 0 và lời mời chọn khóa đầu tiên.
 
 - **Bài học tiếp theo** mở thẳng URL bài còn thiếu theo [quy tắc chọn bài](API_SPECIFICATION.md#tổng-quan-học-tập). Nếu học xong mọi khóa, giao diện cho phép xem lại. Khóa trống hoặc tạm ẩn không có liên kết vào học. Khi quyền thay đổi, trang đích vẫn kiểm tra lại quyền và chương trình hiện hành.
 - Thống kê gồm số khóa ghi danh, đang học, đã hoàn thành và số bài hoàn thành. Nếu khóa bị chặn, trang giải thích vì sao số liệu tiến độ tạm loại khóa đó. Phần tóm tắt hiển thị tối đa ba khóa, phân biệt trạng thái bằng chữ và đặt tên thanh tiến độ theo khóa.
 - **Hoạt động gần đây** hiển thị tối đa năm lần ghi danh hoặc hoàn thành bài. Chọn 7 hoặc 30 ngày để giới hạn danh sách từ `asOf` lùi đúng số khoảng 24 giờ, gồm cả mốc đầu. Bộ lọc giữ nguyên số liệu toàn kỳ. Ngày giờ theo múi giờ trình duyệt.
 - Khi mở lại trang, chờ xác nhận dữ liệu trước khi hiển thị liên kết học. Lỗi hoặc ngoại tuyến có nút thử lại. Trên màn hình hẹp, thống kê chia hai cột, phần tiến độ và hoạt động xếp dọc. Dùng Tab đến liên kết và Enter để mở bài.
+
+### Learning Path Core
+
+STUDENT và INSTRUCTOR mở **Lộ trình học tập** từ sidebar hoặc **Lộ trình của tôi** trên Dashboard. ADMIN không được vào các route này. Các thống kê Dashboard vẫn chỉ dùng dữ liệu Course.
+
+| Màn hình | Hành vi hiện hành |
+|---|---|
+| [UI-PATH-01](../../frontend/src/features/learning-path/PathList.tsx) · `/app/paths` | Danh sách mới nhất trước, tìm tiêu đề, lọc trạng thái và trình độ. Nút **Áp dụng** đưa về trang đầu. URL giữ `search,status,level,page` khi đi qua chi tiết và biểu mẫu. Phân biệt chưa có lộ trình với không có kết quả lọc. |
+| [UI-PATH-02](../../frontend/src/features/learning-path/PathEditor.tsx) · `/app/paths/new` và `/app/paths/:pathId/edit` | Kiểm tiêu đề, mục tiêu, trình độ và giới hạn thời gian. Lưu thành công mở chi tiết. Cảnh báo khi rời trang hoặc tải lại với nội dung chưa lưu. |
+| [UI-PATH-04](../../frontend/src/features/learning-path/PathDetail.tsx) · `/app/paths/:pathId` | Hiển thị mục tiêu, lịch học, số nhiệm vụ và phần trăm từ API với cùng thanh tiến độ như Dashboard. Chọn trạng thái trên từng hàng. Dùng Tab rồi Enter hoặc Space ở nút lên hoặc xuống. Trình đọc màn hình nhận vị trí mới. |
+| [Biểu mẫu nhiệm vụ](../../frontend/src/features/learning-path/ItemEditor.tsx) | Nhập tiêu đề, mô tả, số phút, trạng thái. Tìm chủ đề cá nhân và chọn gợi ý bằng ID hoặc nhập nhãn để tạo khi lưu. Hủy thay đổi cần xác nhận. |
+
+Danh sách và chi tiết tải lại sau khi ghi. Lỗi đọc có nút **Thử lại**. Lỗi lưu giữ nội dung biểu mẫu khi tài nguyên còn truy cập được. Xóa lộ trình hoặc nhiệm vụ dùng hộp thoại xác nhận, mặc định focus vào **Hủy**. Trên màn hình hẹp, các trường và thao tác xuống dòng. [Hợp đồng API](API_SPECIFICATION.md#learning-path-core) · [T04, T05, T23](../development/TESTING_GUIDE.md#learning-path-core). UI-PATH-03 và sinh bản nháp bằng AI vẫn thuộc thiết kế.
 
 ## 1. Mục tiêu và phạm vi
 
