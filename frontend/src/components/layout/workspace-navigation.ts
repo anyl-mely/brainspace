@@ -27,7 +27,7 @@ const learnerSections: readonly SectionDefinition[] = [
     items: [
       { label: 'Khám phá khóa học', path: '/courses', icon: 'globe' },
       { label: 'Khóa học của tôi', path: '/app/enrollments', icon: 'book' },
-      { label: 'Lộ trình học tập', path: '/app/paths', unavailable: true, icon: 'path' },
+      { label: 'Lộ trình học tập', path: '/app/paths', icon: 'path' },
     ],
   },
   {

@@ -9,13 +9,14 @@
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
 - **E2E thủ công hoặc Playwright:** login → upload → Tutor → Quiz → Analytics → ôn tập Flashcards; luồng kiểm duyệt khóa học là luồng phụ.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
-- **CI:** ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng hai suite DB với `BRAINSPACE_RUN_DB_TESTS=1`. Chạy Vitest mặc định để lại hai suite DB ở trạng thái skip. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
+- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng ba suite Account, Course và Learning Path với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
 | Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
 | Foundation / routing | [HTTP liveness](../../backend/tests/app.test.ts), [readiness với DB probe giả lập và kiểm phiên](../../backend/tests/auth-foundation.test.ts), [frontend routes](../../frontend/src/app/router/AppRouter.test.tsx), [client contracts](../../frontend/src/lib/api/api-client.contract.test.ts) | Clone smoke với DB đang chạy và điều hướng browser |
 | Account / Admin | [OTP unit](../../backend/tests/otp.test.ts), [SMTP transport giả lập](../../backend/tests/account-mail.test.ts), [HTTP OTP với DB giả lập](../../backend/tests/account-otp-delivery.test.ts), [Account DB với mail sender giả lập](../../backend/tests/account.integration.test.ts), [OTP UI](../../frontend/src/features/account/EmailPages.test.tsx), [avatar](../../backend/tests/avatar-storage.test.ts), [Admin UI](../../frontend/src/features/account/AdminExperience.test.tsx) | SMTP thật, responsive, keyboard và native focus |
 | Course / Hardening | [Course integration](../../backend/tests/course.integration.test.ts), [transaction retry](../../backend/tests/course.transaction.test.ts), [editor](../../frontend/src/features/course/CourseTeachingPages.test.tsx), [review](../../frontend/src/features/course/CourseAdminPages.test.tsx) | Test DB cô lập · link/POP/refetch/reload, browser dialog và workspace regression |
+| Learning Path Core | [Validation và tiến độ](../../backend/tests/learning-path.test.ts), [API với PostgreSQL](../../backend/tests/learning-path.integration.test.ts), [form và cache](../../frontend/src/features/learning-path/LearningPath.test.tsx) | [T04, T05, T23](#learning-path-core) · [Chrome](../../frontend/tests/learning-path.browser.mjs) với Vite và Express |
 | RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · product integration cần test riêng khi có |
 
 ### Bằng chứng CI M2
@@ -160,3 +161,54 @@ Bài kiểm thử Chrome ở trên phục vụ Frontend và API cùng origin. Kh
 **Kiểm tra bổ sung ngày 15/12/2026.** Trước khi sửa, origin `http://127.0.0.1:5173` nhận 403 khi preflight. Sau khi sửa cấu hình local, cả hai origin nhận 204 trên API cổng 3000 và origin ngoài danh sách vẫn nhận 403. Trên Chrome với Vite và Express tách cổng, dùng PostgreSQL test, cả hai hostname đều PASS đăng nhập, mở Dashboard, F5 khôi phục phiên và vào bài gợi ý. Frontend `npm run check` PASS 293 test, gồm 5 [ca chọn hostname](../../frontend/src/lib/api/api-client.test.ts) mới. Không tạo phiên trên Development trong lần kiểm tra này.
 
 **Nghiệm thu và đối chiếu trước PR.** Team Leader xác nhận 6/6 tiêu chí Dashboard Core PASS. Khi rà soát phát hành, giao dịch `READ ONLY` trên Development ghi nhận 3 Course, 23 Chapter, 92 Lesson, 5 Enrollment và 0 LessonProgress. Báo cáo Foundation ghi 3 LessonProgress, các lần đo trong đợt triển khai Dashboard ghi 1. Nguyên nhân chênh lệch **INCONCLUSIVE**. [Luồng hoàn tác hiện có](../../backend/src/modules/course/course-enrollment.service.ts) xóa dấu hoàn thành, nhưng không có lịch sử đủ để xác nhận thao tác nào đã xảy ra. [Truy vấn Dashboard](../../backend/src/modules/course/learning-overview.ts) chỉ đọc. Không có bằng chứng thay đổi này gây mất dữ liệu. Không ghi hoặc khôi phục dữ liệu Development trong đợt rà soát.
+
+## Learning Path Core
+
+Đối chiếu [#19 · CORE-07](https://github.com/anyl-mely/brainspace/issues/19) và [#20 · CORE-08](https://github.com/anyl-mely/brainspace/issues/20) trên `feature/learning-path-core`, working tree từ `e945a31` (PR #59), ngày 15/12/2026. Phạm vi PATH-01/03/04/05, BR-02/09/10/12. PATH-02 và T06 chưa triển khai.
+
+### Chạy lại trên PostgreSQL test đã cấu hình
+
+Từ thư mục gốc trong Git Bash, dùng Node 24.23.0, npm 11.21.3 và PostgreSQL test đã sẵn sàng. Xác nhận `backend/.env.test-db` dùng `brainspace_app` tại `127.0.0.1:5434/brainspace_test`. Suite và script trình duyệt đối chiếu cả URL, `current_database()` và `current_user` trước khi tạo fixture. Chạy mỗi nhóm độc lập, không cần migration hay seed cho tính năng này.
+
+```bash
+(cd backend && npm run check)
+(cd frontend && npm run check)
+(
+  set -e
+  cd backend
+  set -a
+  source .env.test-db
+  set +a
+  export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+  npm run test -- tests/account.integration.test.ts
+  npm run test -- tests/course.integration.test.ts
+  npm run test -- tests/learning-path.integration.test.ts
+)
+```
+
+Sau khi build Backend, đóng máy chủ local trên cổng 3000 và 5173. [Script Chrome](../../frontend/tests/learning-path.browser.mjs) tự mở Vite và Express trên loopback. Dùng Chrome cài sẵn, thay đường dẫn mẫu bằng file `index.mjs` của Playwright Core cục bộ. Có thể đặt `PATH_SCREENSHOTS` trỏ tới thư mục ngoài repo. Script dùng tài khoản thử riêng, dọn fixture theo ID và đóng cả hai máy chủ.
+
+```bash
+cd frontend && NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=../backend/.env.test-db tests/learning-path.browser.mjs /path/to/playwright-core/index.mjs
+```
+
+Để nghiệm thu thủ công, trải nghiệm sản phẩm hoặc demo, mở [hai terminal Git Bash](../../frontend/README.md#khởi-động-local-bằng-git-bash) với `backend/.env.local-db` trên Development. Dùng một hostname xuyên suốt phiên. Đăng nhập, vào **Lộ trình của tôi** và kiểm theo bảng dưới đây. Chỉ dùng `backend/.env.test-db` trên PostgreSQL cô lập cho các bài kiểm thử tự động cần DB, gồm integration và trình duyệt tự động.
+
+### Kết quả local
+
+| Mã | Thao tác và kỳ vọng | Kết quả |
+|---|---|---|
+| T04 · #19 | Tạo, xem, sửa, xóa lộ trình bằng STUDENT hoặc INSTRUCTOR. Kiểm tra biên đầu vào, phiên và quyền | PASS. Sai input 400, thiếu phiên 401, ADMIN 403 và khác owner 404. Xóa trả 204 rỗng. |
+| T04 · #20 | Thêm và sửa nhiệm vụ theo ID hoặc nhãn. Dùng nhiều request tạo cùng chủ đề. Đảo thứ tự đồng thời với thêm, xóa và cập nhật | PASS. Ba nhãn tương đương cho một ID, một lần tạo 201 và hai lần dùng lại 200. Chủ đề ngoài quyền 404. ID trùng 400, sai tập 409. Dữ liệu và thứ tự duy nhất sau khi ghi đồng thời. |
+| T05 · #19 | Tìm chuỗi literal, lọc trạng thái và trình độ, thử trang trống và 22 bản ghi cùng thời điểm | PASS. Phân trang 20 + 2 đúng thứ tự ID giảm dần. Giữ tiêu chí khi quay lại danh sách. |
+| T05 · #20 | So sánh danh sách và chi tiết, đổi trạng thái, sắp xếp, F5, hoàn tác và xóa | PASS. 0/0 và 0/4 đạt 0%, 2/4 đạt 50%, 4/4 đạt 100%. Sau hoàn tác và xóa còn 2/3 trong API. Trình duyệt xóa một trong hai nhiệm vụ đã xong từ 2/4 và còn 1/3. |
+| T23 | Kiểm tra màn hình nhỏ, form sai, hủy điều hướng, xác nhận xóa, thao tác bàn phím, trạng thái tải và thử lại | PASS. [Component với HTTP giả lập](../../frontend/src/features/learning-path/LearningPath.test.tsx) và Chrome với API thật. Tại 320 px, mô phỏng mất kết nối khi đọc danh sách, bỏ chặn rồi **Thử lại** thành công. Focus vẫn ở nút chuyển sau Enter. |
+
+- Backend `npm run check` PASS 243 test, 51 SKIPPED do DB opt-in. Chạy riêng PostgreSQL 17.12 PASS 3 Account, 42 Course và 6 Learning Path. Frontend `npm run check` PASS 302 test, gồm 9 ca Learning Path. Vite cảnh báo chunk JS 642,00 kB sau minify.
+- Chrome headless 158.0.8127.108 PASS 5/5 kích thước với Vite cổng 5173 và Express cổng 3000. Kiểm tra `127.0.0.1` tại 320×568, 768×1024 và 1440×900, `localhost` tại 390×844 và 1280×720. INSTRUCTOR dùng không gian học tập ở 768 px. Bốn kích thước còn lại dùng STUDENT. Không tràn ngang khi đo form tạo, form nhiệm vụ, chi tiết và danh sách. Chưa kiểm thử trình duyệt khác hoặc WCAG toàn diện.
+- Khởi động riêng bằng Git Bash với `.env.test-db` và `src/server.ts`. Cả hai hostname trả 200 cho `/app/paths` và `/api/v1/ready`, preflight `/api/v1/learning-paths` trả 204 đúng origin, GET thiếu Bearer trả 401. Sau kiểm thử, cả hai cổng đã được giải phóng.
+- Đối chiếu chỉ đọc Development trước và sau đợt kiểm thử tự động ghi nhận cùng số lượng 3 Course, 23 Chapter, 92 Lesson, 5 Enrollment, 0 LessonProgress, 1 LearningPath, 1 Topic và 7 tài khoản. Giá trị đối chiếu tập ID, role, status của người dùng không đổi. Chênh lệch LessonProgress lịch sử vẫn **INCONCLUSIVE**. Không ghi hay khôi phục Development.
+- [Hồi quy Dashboard](../../frontend/tests/learner-dashboard.browser.mjs) PASS 7/7 kịch bản con trên Chrome với PostgreSQL test, gồm điều hướng bằng phím và cập nhật tiến độ khóa học sau khi thêm lối tắt.
+- [CI](../../.github/workflows/ci.yml) chạy riêng suite Learning Path sau Account và Course. Đối chiếu số test thực thi trong log của job Backend trên từng PR.
+
+**Nghiệm thu thủ công trên Development.** Team Leader xác nhận 7/7 tiêu chí PASS, không ghi nhận vấn đề. Thay đổi dữ liệu do người dùng thao tác khi nghiệm thu có thể làm số lượng bản ghi khác mốc kiểm thử tự động. Kết quả nghiệm thu và các lần chạy trên trình duyệt được ghi riêng với tổng 596 test PASS qua các lượt Backend, Frontend và ba suite PostgreSQL.

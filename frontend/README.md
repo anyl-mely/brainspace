@@ -16,6 +16,8 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 
 ## Chức năng đã triển khai
 
+- [Lộ trình học tập](src/features/learning-path) tại `/app/paths` cho phép STUDENT và INSTRUCTOR tạo lộ trình thủ công, tìm kiếm, sắp xếp nhiệm vụ theo chủ đề và theo dõi tiến độ. [Hợp đồng Learning Path Core](../docs/design/API_SPECIFICATION.md#learning-path-core)
+
 - [Tổng quan học tập](src/features/course/LearnerHome.tsx) tại `/app` hiển thị số liệu của người đang đăng nhập, bài chưa hoàn thành đầu tiên trong khóa được gợi ý, tiến độ và hoạt động ghi danh hoặc hoàn thành bài. [Hợp đồng Dashboard Core](../docs/design/API_SPECIFICATION.md#tổng-quan-học-tập)
 - **Account và Authentication:** Đăng ký và khôi phục mật khẩu qua OTP, đăng nhập/đăng xuất, đổi mật khẩu, cập nhật hồ sơ và avatar. AuthProvider giữ access token trong memory và khôi phục phiên qua refresh cookie. AccountContext thêm Bearer vào request cần xác thực. [Account pages](src/features/account/AccountPages.tsx) · [OTP pages](src/features/account/EmailPages.tsx) · [AuthProvider](src/features/auth/AuthProvider.tsx)
 - **Course Management:** Xem catalog và chi tiết công khai. Learner ghi danh, học và đánh dấu tiến độ. Instructor tạo và sửa khóa học, sắp xếp chương/bài, gửi duyệt và xem tiến độ học viên. Course editor giữ draft trong memory và cảnh báo khi điều hướng với thay đổi chưa lưu. [Course pages](src/features/course) · [M2 Courses](../docs/milestones/m2/M2_COURSES.md)
@@ -45,7 +47,7 @@ Dùng Tailwind CSS, UI primitives và layout dùng chung. `ActionMenu` và `Conf
 
 ## Placeholder Modules
 
-`/app/paths`, `/app/library`, `/app/notes`, `/app/tutor`, `/app/quizzes`, `/app/flashcards` và `/app/analytics` hiển thị `PagePlaceholder`. Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
+`/app/library`, `/app/notes`, `/app/tutor`, `/app/quizzes`, `/app/flashcards` và `/app/analytics` hiển thị `PagePlaceholder`. Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
 
 ## Development và Testing
 

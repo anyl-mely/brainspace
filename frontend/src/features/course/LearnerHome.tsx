@@ -9,7 +9,13 @@ import {
   Panel,
   SelectInput,
 } from '../../components/ui/primitives'
-import { cx, focusRing, primaryLinkClass, secondaryLinkClass } from '../../components/ui/styles'
+import {
+  cx,
+  focusRing,
+  learningProgressClass,
+  primaryLinkClass,
+  secondaryLinkClass,
+} from '../../components/ui/styles'
 import { useOwnProfile } from '../account/profile-data'
 import { useAuth } from '../auth/auth.context'
 import { learningLabels, learningStatus } from './course-data'
@@ -45,6 +51,9 @@ export function LearnerHome() {
           aria-label="Thao tác nhanh"
           className="flex flex-wrap items-center gap-x-3 gap-y-1 sm:gap-x-5"
         >
+          <Link to="/app/paths" className={textLink}>
+            <LayoutIcon name="path" className="hidden size-5 min-[390px]:block" /> Lộ trình của tôi
+          </Link>
           <Link to="/app/enrollments" className={textLink}>
             <LayoutIcon name="book" className="hidden size-5 min-[390px]:block" /> Khóa học của tôi
           </Link>
@@ -223,7 +232,7 @@ function CourseSummary({ data: { courses, stats } }: { data: LearningOverview })
                     total={progress.total}
                     value={progress.percent}
                     label={`Tiến độ ${title}`}
-                    className="block appearance-none overflow-hidden rounded-full bg-slate-200 [&::-moz-progress-bar]:bg-indigo-600 [&::-webkit-progress-bar]:bg-slate-200 [&::-webkit-progress-value]:bg-indigo-600"
+                    className={learningProgressClass}
                   />
                   <Link
                     className={textLink}

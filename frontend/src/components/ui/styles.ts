@@ -22,3 +22,5 @@ export const primaryLinkClass = `${buttonBase} ${buttonVariants.primary} hover:b
 export const secondaryLinkClass = `${buttonBase} ${buttonVariants.secondary} hover:bg-slate-50`
 
 export const tableScrollClass = 'relative overflow-x-auto'
+export const learningProgressClass =
+  'block appearance-none overflow-hidden rounded-full bg-slate-200 [&::-moz-progress-bar]:bg-indigo-600 [&::-webkit-progress-bar]:bg-slate-200 [&::-webkit-progress-value]:bg-indigo-600'

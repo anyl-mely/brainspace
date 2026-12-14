@@ -2,6 +2,7 @@ import { createDatabase, readDatabaseConfig } from './database/client.js'
 import { createSessionVerifier } from './modules/auth/session-verifier.js'
 import { createApp } from './app.js'
 import { createCourseRouter } from './modules/course/course.routes.js'
+import { createLearningPathRouter } from './modules/learning-path/learning-path.routes.js'
 import { createAccountRouter } from './modules/account/account.routes.js'
 import { readEnv } from './config/env.js'
 
@@ -13,6 +14,7 @@ function main(): void {
   const app = createApp(config, {
     verifySession,
     courseRouter: createCourseRouter(db, verifySession),
+    learningPathRouter: createLearningPathRouter(db, verifySession),
     accountRouter: createAccountRouter(db, databaseConfig.jwtSecret, verifySession, config),
     checkDatabase: async () => {
       await db.$queryRaw`SELECT 1`

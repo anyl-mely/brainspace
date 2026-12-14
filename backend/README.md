@@ -6,12 +6,13 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 
 [server.ts](src/server.ts) đọc cấu hình, tạo Prisma Client và lắp session verifier, routers và DB probe vào [createApp](src/app.ts). App dùng request ID, CORS, JSON parser, Helmet và error handler chung. Routes nghiệp vụ xác thực và kiểm tra input. Services xử lý quyền trên tài nguyên, trạng thái và giao dịch.
 
-| Phạm vi                        | Trách nhiệm                                                                                          |
-| ------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| [Auth](src/modules/auth)       | Xác thực Bearer, kiểm role, xác minh session và cung cấp `GET /api/v1/auth/session`                  |
-| [Account](src/modules/account) | Đăng ký, OTP, login/refresh/logout, khôi phục hoặc đổi mật khẩu, hồ sơ, avatar và quản trị tài khoản |
-| [Course](src/modules/course)   | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                       |
-| [Health](src/modules/health)   | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness               |
+| Phạm vi                                    | Trách nhiệm                                                                                          |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| [Auth](src/modules/auth)                   | Xác thực Bearer, kiểm role, xác minh session và cung cấp `GET /api/v1/auth/session`                  |
+| [Account](src/modules/account)             | Đăng ký, OTP, login/refresh/logout, khôi phục hoặc đổi mật khẩu, hồ sơ, avatar và quản trị tài khoản |
+| [Course](src/modules/course)               | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                       |
+| [Learning Path](src/modules/learning-path) | Lộ trình và nhiệm vụ cá nhân, chủ đề theo người sở hữu, thứ tự và tiến độ                            |
+| [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness               |
 
 ## Auth, Account và email OTP
 
@@ -51,8 +52,8 @@ Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest
 | ----------------------------------- | ------------------------------------------------------------- |
 | `npm ci`                            | Cài dependencies theo lockfile                                |
 | `npm run dev`                       | Khởi động API development. Hook `predev` tạo Prisma Client    |
-| `npm run test`                      | Chạy Vitest. Hai suite Account/Course DB mặc định bị skip     |
+| `npm run test`                      | Chạy Vitest. Ba suite DB mặc định bị skip                     |
 | `npm run test -- tests/otp.test.ts` | Chạy unit tests của OTP                                       |
 | `npm run check`                     | Prisma validate, format check, lint, typecheck, test và build |
 
-API local mặc định dùng `http://localhost:3000/api/v1`. Hai suite DB cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
+API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course và Learning Path cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)

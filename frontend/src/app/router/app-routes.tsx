@@ -9,6 +9,9 @@ import {
   CourseStudentsPage,
 } from '../../features/course/CourseTeachingPages'
 import { LearnerHome } from '../../features/course/LearnerHome'
+import { PathList } from '../../features/learning-path/PathList'
+import { PathEditor } from '../../features/learning-path/PathEditor'
+import { PathDetail } from '../../features/learning-path/PathDetail'
 import { EnrollmentsPage, LearnCoursePage } from '../../features/course/CourseLearningPages'
 import { CourseModerationPage, CourseReviewPage } from '../../features/course/CourseAdminPages'
 import {
@@ -82,7 +85,10 @@ export function createAppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={WORKSPACE_ROLES['/app']} />}>
         <Route path="app" element={<LearnerLayout />}>
           <Route index element={<LearnerHome />} />
-          <Route path="paths" element={<PagePlaceholder title="Lộ trình học tập" />} />
+          <Route path="paths" element={<PathList />} />
+          <Route path="paths/new" element={<PathEditor />} />
+          <Route path="paths/:pathId" element={<PathDetail />} />
+          <Route path="paths/:pathId/edit" element={<PathEditor />} />
           <Route path="enrollments" element={<EnrollmentsPage />} />
           <Route path="enrollments/:courseId" element={<LearnCoursePage />} />
           <Route path="enrollments/:courseId/lessons/:lessonId" element={<LearnCoursePage />} />

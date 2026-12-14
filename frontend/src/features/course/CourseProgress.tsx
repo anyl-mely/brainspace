@@ -5,19 +5,21 @@ export function CourseProgress({
   total,
   value,
   label = 'Tiến độ học tập',
+  unit = 'bài',
   className,
 }: {
   completed: number
   total: number
   value: number
   label?: string
+  unit?: string
   className?: string
 }) {
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap justify-between gap-1 text-sm">
         <span>
-          {completed}/{total} bài đã hoàn thành
+          {completed}/{total} {unit} đã hoàn thành
         </span>
         <span className="font-semibold tabular-nums">{value}%</span>
       </div>
