@@ -15,6 +15,7 @@ import {
   chapterSchema,
   lessonSchema,
   lessonPatchSchema,
+  moveLessonSchema,
   reorderSchema,
   moderationSchema,
   progressSchema,
@@ -137,6 +138,23 @@ export function createCourseRouter(db: Database, verify: VerifySession) {
     )
     res.status(204).end()
   })
+  router.patch(
+    '/courses/:courseId/lessons/:lessonId/move',
+    noStore,
+    auth,
+    instructor,
+    async (req, res) => {
+      const lessonId = z.uuid().parse(req.params.lessonId).toLowerCase()
+      await content.moveLesson(
+        identity(res),
+        z.uuid().parse(req.params.courseId).toLowerCase(),
+        lessonId,
+        moveLessonSchema(lessonId).parse(req.body),
+        res.get('X-Request-Id'),
+      )
+      res.status(204).end()
+    },
+  )
   router.patch('/lessons/:id', noStore, auth, instructor, async (req, res) => {
     send(
       res,

@@ -11,6 +11,12 @@ Phần triển khai của #16/CORE-04, #17/CORE-05 và #18/CORE-06 được merg
 - Tiêu đề khóa 1–150, category 1–80, mô tả ≤10,000, tiêu đề chương/bài 1–150, Markdown ≤20,000 và HTTPS video URL ≤2,048, không kèm credentials. Request còn chịu giới hạn JSON của Express. Đặc tả cho phép URL video **hoặc** file đính kèm có kiểm quyền. Phạm vi này dùng URL video, không trả hoặc cho sửa attachmentKey legacy. UI mở liên kết HTTPS ngoài với no opener/referrer, không fetch từ server hoặc dùng iframe. Markdown chỉ hỗ trợ heading, chữ đậm, danh sách, code và liên kết HTTPS an toàn. HTML thô được coi là text, không tải ảnh từ xa hoặc chèn HTML vào trang. CommonMark/GFM đầy đủ và lưu file đính kèm private có kiểm soát được để lại sau.
 - Ghi danh miễn phí, duy nhất theo user/course và idempotent khi lặp lại. Khóa archived/draft không nhận ghi danh mới. Tiến độ duy nhất theo enrollment+lesson, đánh dấu hoàn thành và hoàn tác có tính idempotent. Server làm tròn phần trăm, bằng 0 khi không có bài. Instructor chỉ xem tên/ID enrollment và tiến độ của khóa mình sở hữu, không lấy dữ liệu học tập riêng tư. UI phân vùng cache theo identity/role, dùng AccountContext đã xác thực và invalidate course queries sau khi ghi thành công. Catalog giữ hint đối với Instructor đang ở vai trò Learner. Guest sau đăng nhập chỉ được quay lại đường dẫn khóa học công khai hợp lệ chứa UUID.
 
+## Bổ sung sau M2-B · Chuyển bài giữa các chương
+
+- Trong [Course editor](../../../frontend/src/features/course/CourseTeachingPages.tsx), Instructor sở hữu khóa học DRAFT mở menu bài học và chọn **Chuyển sang chương khác**. Cần tải đủ chương trình, có chương đích còn chỗ, không có thay đổi chưa lưu hay yêu cầu đang xử lý. Các chương luôn mở trong editor. Bài có tiến độ hoặc tệp vẫn chuyển được.
+- [Hộp thoại](../../../frontend/src/features/course/MoveLessonDialog.tsx) giữ snapshot tại lúc mở. Chọn chương đích và vị trí, mặc định ở cuối. Sau 204, client làm mới cache Course, kiểm tra ID và thứ tự cả hai chương rồi trả focus về bài vừa chuyển. Giữ lựa chọn hiện tại theo ID và giữ URL. Khi lỗi, tải lại và đối chiếu trước khi xác nhận tiếp. Blocker của editor bảo vệ cả thời gian chờ.
+- [Content service](../../../backend/src/modules/course/course-content.service.ts) dùng `write`, `serialWrite` và `lockOwnedDraft` để kiểm phiên và khóa Course trước khi so sánh hai danh sách. Chỉ thử lại các xung đột ghi đã phân loại, tối đa ba lần chạy giao dịch Serializable. [Thuật toán](../../../backend/src/modules/course/lesson-move.ts) không phụ thuộc `Course.updatedAt`. Ghi [nhật ký nội dung](../../design/DATABASE_DESIGN.md#nhật-ký-chuyển-bài-học) cùng giao dịch. Không đổi ownership, lifecycle hoặc lịch sử kiểm duyệt.
+
 ## API (base /api/v1)
 
 Dùng envelope `{success:true,data:...}` và error envelope đã lọc. HTTP 204 có body rỗng. GET catalog là public, GET chi tiết nhận Bearer tùy chọn. Các API còn lại yêu cầu phiên đã xác minh. HTTP 400 cho input không hợp lệ, 401 cho chưa xác thực, 403 cho sai role, 404 cho tài nguyên ngoài quyền truy cập/private và 409 cho trạng thái không hợp lệ hoặc xung đột ràng buộc.
@@ -29,6 +35,7 @@ Dùng envelope `{success:true,data:...}` và error envelope đã lọc. HTTP 204
 | POST /chapters/:id/lessons | `{title,markdown?,videoUrl?:string\|null}` và lesson editor DTO (201) |
 | PATCH/DELETE /lessons/:id | Các trường bài học được sửa / 204 |
 | PATCH /chapters/:id/lessons/reorder | `{orderedIds:[UUID...]}` và 204 |
+| PATCH /courses/:courseId/lessons/:lessonId/move | [Hai snapshot và vị trí chèn](../../design/API_SPECIFICATION.md#chuyển-bài-học-sang-chương-khác), trả 204 |
 | GET /lessons/:id | Lesson DTO theo quyền, thêm courseId, completed, canComplete. Không trả attachmentKey |
 | POST /courses/:id/submit, /reopen-draft, /archive, /restore | reason tùy chọn · managed DTO và quy tắc trạng thái ở trên |
 | GET /admin/courses | Managed list, status mặc định PENDING, chỉ Admin |

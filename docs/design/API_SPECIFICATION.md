@@ -77,6 +77,7 @@ PublicCourse gồm `id,title,description,category,level,status,createdAt,updated
 | PATCH `/lessons/:id` | Owner DRAFT · không rỗng, subset của lesson fields | 200 lesson editor DTO |
 | DELETE `/lessons/:id` | Owner DRAFT | 204 · 409 nếu có progress hoặc attachmentKey |
 | PATCH `/chapters/:id/lessons/reorder` | Owner DRAFT · `{orderedIds}` | 204 · toàn bộ sibling IDs đúng một lần |
+| PATCH `/courses/:courseId/lessons/:lessonId/move` | Owner DRAFT · `{sourceChapterId,destinationChapterId,destinationIndex,expectedSourceIds,expectedDestinationIds}` | 204 rỗng · chuyển trong cùng khóa học, ghi `LESSON_MOVED` và đọc lại `/courses/:courseId/content` |
 | POST `/courses/:id/submit` | Owner DRAFT · body rỗng hoặc `{reason?}` | 200 ManagedCourse ở PENDING khi có ít nhất một lesson |
 | POST `/courses/:id/reopen-draft` | Owner PUBLISHED/REJECTED · body rỗng hoặc `{reason?}` | 200 ManagedCourse ở DRAFT |
 | POST `/courses/:id/archive` | Owner PUBLISHED · body rỗng hoặc `{reason?}` | 200 ManagedCourse ở ARCHIVED, audit lifecycle |
@@ -97,7 +98,14 @@ PublicCourse gồm `id,title,description,category,level,status,createdAt,updated
 - Learner đã ghi danh giữ quyền đọc khi archive từ PUBLISHED hoặc legacy được policy chấp nhận. Archive PENDING hoặc provenance mâu thuẫn/mơ hồ sẽ chặn. Instructor restore cần lifecycle event mới nhất là PUBLISHED → ARCHIVED bởi chính owner, với thời điểm không mơ hồ. Admin restore xử lý cả legacy. Restore về DRAFT và phải review lại.
 - Trường `progress` dùng chung cho outline, danh sách ghi danh, cập nhật tiến độ và danh sách học viên của Instructor. Với số bài hoàn thành C và tổng số bài T, server kiểm tra cả hai là số nguyên an toàn và `0 ≤ C ≤ T`. Khi C bằng 0, kết quả là 0 kể cả khi T bằng 0. Khi `C = T > 0`, kết quả là 100. Các trường hợp còn lại dùng `Math.round((C / T) * 100)` giới hạn trong 1–99. Ví dụ 1/201 trả 1 và 199/200 trả 99. Dữ liệu vi phạm bất biến gây lỗi nội bộ, không tự sửa số đếm. Hình dạng DTO giữ nguyên. [Kiểm thử policy](../../backend/tests/course.policy.test.ts)
 
-Nguồn: [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../../backend/src/modules/course/course.schemas.ts), [course service](../../backend/src/modules/course/course.service.ts), [content service](../../backend/src/modules/course/course-content.service.ts), [enrollment service](../../backend/src/modules/course/course-enrollment.service.ts), [frontend DTO](../../frontend/src/features/course/course-data.ts), [frontend request hooks](../../frontend/src/features/course/course-hooks.ts), [integration tests](../../backend/tests/course.integration.test.ts).
+#### Chuyển bài học sang chương khác
+
+- Hai UUID chương phải khác nhau. Hai mảng UUID tối đa 200 phần tử mỗi mảng ghi lại **đúng thứ tự** khi mở hộp thoại. Không lặp ID trong hoặc giữa hai mảng. `lessonId` xuất hiện đúng một lần ở nguồn. `destinationIndex` là số nguyên từ 0 đến độ dài mảng đích, kể cả hai đầu. Giá trị 0 hợp lệ cho chương trống. Server tính thứ tự cuối từ dữ liệu đã khóa.
+- Trả 400 `VALIDATION_ERROR` cho UUID, field thừa, chỉ số hoặc cấu trúc snapshot sai. Trả 401 `UNAUTHENTICATED` khi phiên không hợp lệ, 403 `FORBIDDEN` khi sai role, 404 `NOT_FOUND` khi không sở hữu khóa học hoặc khi bài/chương không tồn tại trong khóa học.
+- Trả 409 `CONFLICT` khi khóa học đã rời DRAFT, thứ tự hoặc thành viên của một trong hai chương đã thay đổi, chương đích đủ 200 bài, vùng tạm vượt Int32 hoặc hết lượt thử giao dịch. Bài đã chuyển sang chương khác cùng khóa học cũng làm snapshot cũ. Thay đổi riêng tiêu đề hay Markdown không làm thay đổi hai danh sách ID.
+- Khi gặp 409, tải lại trước khi chọn vị trí và xác nhận lại. Nếu mất phản hồi, đọc lại cả hai chương và đối chiếu kết quả trước khi quyết định tiếp. Không tự gửi lại PATCH. Thao tác không tạo sự kiện kiểm duyệt.
+
+Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../../backend/src/modules/course/course.schemas.ts), [course service](../../backend/src/modules/course/course.service.ts), [content service](../../backend/src/modules/course/course-content.service.ts), [thứ tự khi chuyển](../../backend/src/modules/course/lesson-move.ts), [enrollment service](../../backend/src/modules/course/course-enrollment.service.ts), [frontend DTO](../../frontend/src/features/course/course-data.ts), [frontend request hooks](../../frontend/src/features/course/course-hooks.ts), [integration tests](../../backend/tests/course.integration.test.ts).
 
 ## Thiết kế ban đầu và lịch sử hợp đồng
 

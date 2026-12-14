@@ -11,6 +11,14 @@ PostgreSQL + pgvector; đây là sơ đồ quan hệ thực thể (ERD) ở mứ
 | Curriculum và progress | Course/Chapter và Chapter/Lesson cascade. LessonProgress unique theo enrollmentId/lessonId và Restrict ở FK lesson. Enrollment unique theo userId/courseId và Restrict theo course. Xóa curriculum kiểm từng dependency trên Lesson trong DRAFT, còn archive/restore giữ nguyên enrollment và progress |
 | Vector | Initial migration tạo extension `vector`. DocumentChunk dùng `vector(768)` nullable. Product retrieval chưa được mount, spike tìm kiếm cosine trên fixtures độc lập |
 
+## Nhật ký chuyển bài học
+
+[Migration bổ sung](../../backend/prisma/migrations/20261214_course_content_events/migration.sql) tạo `CourseContentEventType` và `course_content_events`. Mỗi lần chuyển thành công ghi một `LESSON_MOVED` với UUID sự kiện, thời điểm UTC, actor, khóa học, bài, chương nguồn và đích, hai chỉ số tính từ 0 và UUID yêu cầu do middleware tạo. Hai chương phải khác nhau, mỗi chỉ số nằm trong 0–199. Có chỉ mục theo thời gian và theo từng khóa học, bài, actor kết hợp `created_at, id`.
+
+Các UUID lịch sử độc lập với FK để việc xóa tài khoản hoặc nội dung sau này không xóa sự kiện hay chặn thao tác xóa hợp lệ. Service kiểm chứng các quan hệ trước khi ghi trong cùng giao dịch. Không lưu nội dung, URL, khóa tệp, token hay thông tin đăng nhập. Không có tác vụ tự xóa lịch sử. Thời hạn lưu, sao lưu và quyền vận hành production chờ quyết định. [Quyền local](../../backend/scripts/grant-local.mjs) giới hạn `brainspace_app` ở SELECT và INSERT trên bảng này.
+
+[Cập nhật thứ tự](../../backend/src/modules/course/lesson-move.ts) giữ nguyên PK bài và FK của tiến độ. Lượt đầu gán các vị trí duy nhất lớn hơn cả giá trị hiện có và vị trí cuối lớn nhất của hai chương, sau khi kiểm tra Int32. Lượt hai đổi chương của đúng bài rồi đánh số 1…n trong từng chương. Unique `(chapter_id, sort_order)` và CHECK `sort_order >= 0` luôn có hiệu lực. Prisma cũng khai báo chỉ mục `course_moderation_actor_role_idx` đã có trong [migration lifecycle](../../backend/prisma/migrations/20261209_m2b_course_lifecycle_audit/migration.sql).
+
 Xem [kiến trúc & dữ liệu](../architecture/SYSTEM_OVERVIEW.md#postgresql-quan-hệ-và-migration), [Course policy](../milestones/m2/M2_COURSES.md) và [module status](../development/MODULE_STATUS.md). Các mục thiết kế dưới đây lưu baseline/ý định dài hạn.
 
 ```mermaid

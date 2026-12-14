@@ -1,7 +1,15 @@
 import type { Database } from '../../database/client.js'
 import type { Prisma, CourseStatus, UserRole } from '../../generated/prisma/client.js'
 import type { AuthIdentity } from '../auth/auth.middleware.js'
-import type { LessonInput, LessonPatch, InstructorQuery, PageQuery } from './course.schemas.js'
+import {
+  maxLessonsPerChapter,
+  type LessonInput,
+  type LessonPatch,
+  type InstructorQuery,
+  type PageQuery,
+  type MoveLessonInput,
+} from './course.schemas.js'
+import { moveDraftLesson } from './lesson-move.js'
 import {
   latestLifecycleEvent,
   canLearnCourse,
@@ -319,7 +327,7 @@ export function createCourseContentService(db: Database) {
           select: { sortOrder: true },
           orderBy: { sortOrder: 'desc' },
         })
-        if (siblings.length >= 200) throw conflict('Lesson limit reached.')
+        if (siblings.length >= maxLessonsPerChapter) throw conflict('Lesson limit reached.')
         return tx.lesson.create({
           data: {
             chapterId: id,
@@ -352,6 +360,32 @@ export function createCourseContentService(db: Database) {
         if (await tx.lesson.findFirst({ where: { id, ...protectedLesson }, select: { id: true } }))
           throw conflict('Cannot delete content with learning progress or attached resources.')
         await tx.lesson.delete({ where: { id } })
+      })
+    },
+    moveLesson(
+      identity: AuthIdentity,
+      courseId: string,
+      lessonId: string,
+      input: MoveLessonInput,
+      requestId?: string,
+    ) {
+      return write(identity, async (tx) => {
+        await lockOwnedDraft(tx, courseId, identity.id)
+        const sourceIndex = await moveDraftLesson(tx, courseId, lessonId, input)
+        await tx.courseContentEvent.create({
+          data: {
+            eventType: 'LESSON_MOVED',
+            actorId: identity.id,
+            courseId,
+            lessonId,
+            sourceChapterId: input.sourceChapterId,
+            destinationChapterId: input.destinationChapterId,
+            sourceIndex,
+            destinationIndex: input.destinationIndex,
+            requestId: requestId ?? null,
+          },
+          select: { id: true },
+        })
       })
     },
     reorderLessons(identity: AuthIdentity, id: string, orderedIds: string[]) {

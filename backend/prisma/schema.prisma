@@ -599,5 +599,31 @@ model CourseModerationLog {
 
   @@index([createdAt, id], map: "course_moderation_time_idx")
   @@index([courseId, createdAt, id], map: "course_moderation_course_idx")
+  @@index([actorRole, createdAt, id], map: "course_moderation_actor_role_idx")
   @@map("course_moderation_logs")
+}
+
+enum CourseContentEventType {
+  LESSON_MOVED
+}
+
+// Historical IDs, independent of the lifetime of the actor and curriculum.
+model CourseContentEvent {
+  id                   String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  eventType            CourseContentEventType @map("event_type")
+  actorId              String                 @map("actor_id") @db.Uuid
+  courseId             String                 @map("course_id") @db.Uuid
+  lessonId             String                 @map("lesson_id") @db.Uuid
+  sourceChapterId      String                 @map("source_chapter_id") @db.Uuid
+  destinationChapterId String                 @map("destination_chapter_id") @db.Uuid
+  sourceIndex          Int                    @map("source_index")
+  destinationIndex     Int                    @map("destination_index")
+  requestId            String?                @map("request_id") @db.Uuid
+
+  @@index([createdAt, id], map: "course_content_time_idx")
+  @@index([courseId, createdAt, id], map: "course_content_course_idx")
+  @@index([lessonId, createdAt, id], map: "course_content_lesson_idx")
+  @@index([actorId, createdAt, id], map: "course_content_actor_idx")
+  @@map("course_content_events")
 }

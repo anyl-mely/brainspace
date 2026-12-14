@@ -4,6 +4,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import type { ReactNode } from 'react'
 import { CreateCoursePage, EditCoursePage } from './CourseTeachingPages'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { AuthContext } from '../auth/auth.context'
 
 vi.mock('../../components/ui/ConfirmationDialog', () => ({
   ConfirmationDialog: ({
@@ -34,7 +36,21 @@ vi.mock('../../components/ui/ConfirmationDialog', () => ({
 function editorRouter(courseId: string) {
   return createMemoryRouter(
     [
-      { path: '/instructor/courses/:courseId/edit', element: <EditCoursePage /> },
+      {
+        path: '/instructor/courses/:courseId/edit',
+        element: (
+          <AuthContext.Provider
+            value={{
+              status: 'authenticated',
+              user: { id: '30000000-0000-4000-8000-000000000001', role: 'INSTRUCTOR' },
+            }}
+          >
+            <QueryClientProvider client={new QueryClient()}>
+              <EditCoursePage />
+            </QueryClientProvider>
+          </AuthContext.Provider>
+        ),
+      },
       { path: '/instructor/courses/new', element: <CreateCoursePage /> },
       { path: '/instructor/courses', element: <h1>Course list</h1> },
     ],

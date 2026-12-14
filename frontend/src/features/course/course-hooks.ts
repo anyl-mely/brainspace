@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/auth.context'
+import type { AuthUser } from '../auth/auth.types'
 import { useAccount } from '../auth/account.context'
 import { apiRequest } from '../../lib/api/api-client'
 import { type z } from 'zod'
@@ -13,6 +14,9 @@ export function courseError(error: unknown) {
     return 'Không tìm thấy khóa học hoặc bạn không có quyền truy cập.'
   return describeError(error)
 }
+export function privateCourseKey(user: AuthUser | null, path: string) {
+  return ['course', user?.id, user?.role, path] as const
+}
 export function useCourseQuery<T>(
   path: string,
   schema: z.ZodType<T>,
@@ -24,12 +28,8 @@ export function useCourseQuery<T>(
   const account = useAccount()
   const authenticated = auth.status === 'authenticated'
   return useQuery({
-    queryKey: [
-      'course',
-      mode === 'public' ? 'public' : auth.user?.id,
-      mode === 'public' ? null : auth.user?.role,
-      path,
-    ],
+    queryKey:
+      mode === 'public' ? ['course', 'public', null, path] : privateCourseKey(auth.user, path),
     ...(fresh ? { staleTime: 0, refetchOnMount: 'always' as const } : {}),
     queryFn: ({ signal }) =>
       mode === 'public' || (mode === 'optional' && !authenticated)
@@ -47,14 +47,16 @@ export type CourseCommand = {
   schema: z.ZodType<unknown>
   after?: (value: unknown) => void
 }
-export function useCourseCommand() {
+export function useCourseCommand({ singleAttempt = false } = {}) {
   const account = useAccount()
   const auth = useAuth()
   const queryClient = useQueryClient()
   return useMutation({
+    ...(singleAttempt ? { retry: false, networkMode: 'always' as const } : {}),
     mutationFn: (command: CourseCommand) =>
       account.request(command.path, command.schema, {
         method: command.method,
+        ...(singleAttempt ? { retryUnauthorized: false } : {}),
         ...(command.json !== undefined ? { json: command.json } : {}),
       }),
     onSuccess: async (value, command) => {

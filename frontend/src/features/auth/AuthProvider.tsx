@@ -117,7 +117,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     async <T,>(
       path: string,
       schema: z.ZodType<T>,
-      options: AccountRequestOptions = {},
+      { retryUnauthorized = true, ...options }: AccountRequestOptions = {},
     ): Promise<T> => {
       const first = session.current
       const startedGeneration = generation.current
@@ -136,6 +136,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
         return await send(first.accessToken)
       } catch (error) {
         if (
+          !retryUnauthorized ||
           !(error instanceof ApiError) ||
           error.status !== 401 ||
           error.code !== 'UNAUTHENTICATED' ||

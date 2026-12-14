@@ -83,12 +83,35 @@ export const lessonPatchSchema = z
   .strictObject(lessonFields)
   .partial()
   .refine((value) => Object.keys(value).length > 0)
+export const maxLessonsPerChapter = 200
 export const reorderSchema = z.strictObject({
   orderedIds: z
     .array(z.uuid())
-    .max(200)
+    .max(maxLessonsPerChapter)
     .refine((ids) => new Set(ids).size === ids.length),
 })
+const moveId = z.uuid().toLowerCase()
+const snapshot = z.array(moveId).max(maxLessonsPerChapter)
+export const moveLessonSchema = (lessonId: string) =>
+  z
+    .strictObject({
+      sourceChapterId: moveId,
+      destinationChapterId: moveId,
+      destinationIndex: z.int().nonnegative(),
+      expectedSourceIds: snapshot.min(1),
+      expectedDestinationIds: snapshot,
+    })
+    .refine((input) => input.sourceChapterId !== input.destinationChapterId, {
+      path: ['destinationChapterId'],
+    })
+    .refine((input) => input.destinationIndex <= input.expectedDestinationIds.length, {
+      path: ['destinationIndex'],
+    })
+    .refine(({ expectedSourceIds, expectedDestinationIds }) => {
+      const ids = [...expectedSourceIds, ...expectedDestinationIds]
+      return expectedSourceIds.includes(lessonId.toLowerCase()) && new Set(ids).size === ids.length
+    }, 'Expected distinct lesson IDs including the moved lesson in the source.')
+export type MoveLessonInput = z.infer<ReturnType<typeof moveLessonSchema>>
 export const moderationSchema = z.strictObject({
   status: z.enum(['PUBLISHED', 'REJECTED']),
   reason: safeText(1000, 1),
