@@ -17,6 +17,25 @@ describe('apiRequest', () => {
     vi.unstubAllEnvs()
   })
 
+  it.each([
+    [true, '127.0.0.1', 'localhost', '127.0.0.1'],
+    [true, 'localhost', '127.0.0.1', 'localhost'],
+    [true, 'localhost', 'api.example.test', 'api.example.test'],
+    [true, 'example.test', 'localhost', 'localhost'],
+    [false, '127.0.0.1', 'localhost', 'localhost'],
+  ] as const)('resolves API host for dev=%s, page=%s, API=%s', async (dev, page, api, expected) => {
+    vi.stubEnv('DEV', dev)
+    vi.stubEnv('VITE_API_BASE_URL', `http://${api}:3100/api/v1`)
+    vi.stubGlobal('window', { location: new URL(`http://${page}:5173`) })
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ success: true, data: null }))
+    vi.stubGlobal('fetch', fetchMock)
+    await apiRequest('/auth/refresh', z.null(), { method: 'POST', credentials: 'include' })
+    expect(fetchMock).toHaveBeenCalledWith(
+      `http://${expected}:3100/api/v1/auth/refresh`,
+      expect.objectContaining({ credentials: 'include' }),
+    )
+  })
+
   it('returns validated success data', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       Response.json({

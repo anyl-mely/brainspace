@@ -11,11 +11,20 @@ Tài liệu giữ sitemap và wireframe theo baseline. Route và bề mặt đã
 Bản thiết kế M1 bên dưới giữ các route dự kiến để đối chiếu. [Route tree hiện hành](../../frontend/src/app/router/app-routes.tsx) và các màn hình sau phản ánh implementation trên nền `f7dd021`.
 
 - [Danh mục và chi tiết](../../frontend/src/features/course/CoursePublicPages.tsx) dùng `search`, `category`, `level` và `page` trong URL. Chỉ áp dụng khi gửi biểu mẫu. Xóa lọc hoặc đổi bộ lọc đưa về trang 1 và giữ `workspace=learning` hợp lệ của Instructor. Phân biệt danh mục trống, không khớp, trang hết kết quả và lỗi API.
-- [Đích sau đăng nhập](../../frontend/src/features/auth/auth-policy.ts) nằm trong router state, qua cả đăng ký OTP và khôi phục. Chỉ quay về route hợp lệ theo role và UUID. Người học xác nhận ghi danh ở trang chi tiết. [Trang tổng quan](../../frontend/src/features/course/LearnerHome.tsx) dẫn đến danh mục và các khóa đã ghi danh. Dashboard và Analytics còn chờ.
+- [Đích sau đăng nhập](../../frontend/src/features/auth/auth-policy.ts) nằm trong router state, qua cả đăng ký OTP và khôi phục. Chỉ quay về route hợp lệ theo role và UUID. Người học xác nhận ghi danh ở trang chi tiết. Trang điều hướng tại `/app` đã được thay bằng [Dashboard Core](#learner-dashboard-core).
 - [Khóa học của tôi](../../frontend/src/features/course/CourseLearningPages.tsx) dùng [trạng thái theo số bài](../../frontend/src/features/course/course-data.ts). Khóa tạm thời không khả dụng và khóa chưa có bài học không có nút vào học. Ba trạng thái còn lại có nút **Bắt đầu học**, **Tiếp tục học**, **Xem lại**. Chưa hoàn thành bài nào vẫn có thể đã xem bài.
 - `/app/enrollments/:courseId` mở bài chưa hoàn thành đầu tiên hoặc bài đầu để xem lại bằng cách thay mục lịch sử hiện tại bằng `/app/enrollments/:courseId/lessons/:lessonId`. Khóa trống hiển thị hướng dẫn. URL bài sai có đường quay lại khóa học. Đánh dấu và hoàn tác giữ nguyên bài. Khi hoàn thành cả khóa, người học có thể xem lại, hoàn tác hoặc về danh sách.
 - [Danh sách bài](../../frontend/src/features/course/Curriculum.tsx) thu gọn mặc định dưới 1280 CSS px. Màn hình lớn đặt danh sách có vùng cuộn riêng bên cạnh nội dung. Chọn bài chuyển focus đến tiêu đề. Code block có vùng cuộn ngang riêng.
 - [Cập nhật tiến độ](../../frontend/src/features/course/learning-progress.ts) khóa gửi trùng, đọc lại dữ liệu khi mất phản hồi và kiểm tra lại quyền khi bị từ chối. Nếu chưa thể xác nhận, người dùng có thể thử đồng bộ lại. Tiến độ không lưu lần truy cập gần nhất hay vị trí video.
+
+### Learner Dashboard Core
+
+[Tổng quan học tập](../../frontend/src/features/course/LearnerHome.tsx) tại `/app` dùng LearnerLayout cho STUDENT và INSTRUCTOR. Lời chào dùng tên từ hồ sơ hiện tại nếu có. Hai lối tắt mở danh sách ghi danh và danh mục, giữ `workspace=learning` cho Instructor. Người chưa ghi danh thấy bốn số 0 và lời mời chọn khóa đầu tiên.
+
+- **Bài học tiếp theo** mở thẳng URL bài còn thiếu theo [quy tắc chọn bài](API_SPECIFICATION.md#tổng-quan-học-tập). Nếu học xong mọi khóa, giao diện cho phép xem lại. Khóa trống hoặc tạm ẩn không có liên kết vào học. Khi quyền thay đổi, trang đích vẫn kiểm tra lại quyền và chương trình hiện hành.
+- Thống kê gồm số khóa ghi danh, đang học, đã hoàn thành và số bài hoàn thành. Nếu khóa bị chặn, trang giải thích vì sao số liệu tiến độ tạm loại khóa đó. Phần tóm tắt hiển thị tối đa ba khóa, phân biệt trạng thái bằng chữ và đặt tên thanh tiến độ theo khóa.
+- **Hoạt động gần đây** hiển thị tối đa năm lần ghi danh hoặc hoàn thành bài. Chọn 7 hoặc 30 ngày để giới hạn danh sách từ `asOf` lùi đúng số khoảng 24 giờ, gồm cả mốc đầu. Bộ lọc giữ nguyên số liệu toàn kỳ. Ngày giờ theo múi giờ trình duyệt.
+- Khi mở lại trang, chờ xác nhận dữ liệu trước khi hiển thị liên kết học. Lỗi hoặc ngoại tuyến có nút thử lại. Trên màn hình hẹp, thống kê chia hai cột, phần tiến độ và hoạt động xếp dọc. Dùng Tab đến liên kết và Enter để mở bài.
 
 ## 1. Mục tiêu và phạm vi
 

@@ -132,3 +132,31 @@ Course DB integration kiểm actor role trong audit, quyền archive/restore, s�
 **Nghiệm thu cuối ngày 14/12/2026.** Sau khi sửa F5-01 và F6-01, `npm run check` ở Frontend đạt 281/281 test. [Kiểm thử hộp thoại trên Chrome](../../frontend/tests/move-lesson.browser.mjs) đạt 5/5 tại 320×568, 390×844, 768×1024, 1280×720 và 1440×900. Hai nút hành động vẫn hiển thị khi cuộn nội dung. Sau HTTP 409, 500 hoặc tải lại thất bại, focus về nút **Tải lại chương trình**. Khi tải lại thành công và cần chọn lại vị trí, focus về **Chương đích**. Team Leader và Technical Advisor đã nghiệm thu các nhóm A–F. Thao tác chuyển có kiểm soát trả HTTP 204 với `X-Request-Id` khớp đúng một sự kiện `LESSON_MOVED`.
 
 Để chạy lại bài kiểm tra trình duyệt từ `frontend/`, dùng Chrome cài sẵn và lệnh `node tests/move-lesson.browser.mjs /path/to/playwright-core/index.mjs` với đường dẫn tới bản Playwright Core cục bộ. Script dùng API giả lập và chạy riêng ngoài CI.
+
+## Learner Dashboard Core
+
+Phạm vi gồm T08, T23 và phần dữ liệu Course của T20 trong [#34](https://github.com/anyl-mely/brainspace/issues/34). Chưa nghiệm thu Path, Quiz, Flashcard hoặc phân tích theo chủ đề.
+
+1. Chạy `npm run check` trong `backend/` và `frontend/`. [Kiểm thử màn hình](../../frontend/src/features/course/LearnerHome.test.tsx) dùng route tree và AuthProvider thật với HTTP giả lập. Đối chiếu tài khoản mới, liên kết Instructor, các trạng thái khóa, lọc ngay tại biên 7/30 ngày, lỗi khi đọc lại, đổi tài khoản qua refresh và Enter mở URL bài học.
+2. Xác minh [PostgreSQL test](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) và role `brainspace_app` tại `127.0.0.1:5434/brainspace_test`. Trong `backend/`, nạp cấu hình test và bật `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1`. Chạy lần lượt `npm run test -- tests/account.integration.test.ts` và `npm run test -- tests/course.integration.test.ts`. Nhóm `learner overview` trong [suite Course](../../backend/tests/course.integration.test.ts) kiểm 400/401/403, hai người cùng một khóa, thứ tự chương/bài, hoàn tác, hai khóa đang học, tiến độ sai khóa, nguồn gốc archive và tổng hợp qua 22 ghi danh.
+3. Sau khi build Backend, chạy [kiểm thử Chrome](../../frontend/tests/learner-dashboard.browser.mjs) riêng từ `frontend/` với hai biến opt-in ở bước 2 và Chrome cài sẵn. Dùng `node --env-file=../backend/.env.test-db tests/learner-dashboard.browser.mjs /path/to/playwright-core/index.mjs` với đường dẫn Playwright Core cục bộ. Script kiểm tra URL, database và role trước khi ghi, mở Express trên loopback, tạo fixture riêng và dọn theo ID sau khi chạy. Chỉ mô phỏng độ trễ và HTTP 403 trong ca thử lại. Có thể đặt `DASHBOARD_SCREENSHOTS` trỏ đến thư mục ngoài repo để lưu ảnh fixture.
+4. Khi kiểm tra thủ công, đăng nhập STUDENT hoặc vào không gian học tập của INSTRUCTOR. Mở `/app`, dùng Tab và Enter vào bài gợi ý, hoàn thành bài, quay lại và đối chiếu tiến độ với `/app/enrollments`. Thử hoàn tác và xác nhận hoạt động tương ứng biến mất. Chỉ đánh dấu bài hoặc ghi danh trên dữ liệu test. Khi quyền bị thu hồi, kiểm tra cả URL cũ và màn hình tổng quan.
+
+**Kết quả local ngày 15/12/2026.** Working tree `feature/learner-dashboard-core` trên `976c489`, Node 24.23.0, npm 11.21.3, PostgreSQL 17.12 và Chrome headless 158.0.8127.108.
+
+| Kiểm tra | Kết quả |
+|---|---|
+| Backend `npm run check` | PASS 226 test, 45 SKIPPED do DB opt-in. Prisma validate, format, lint, typecheck và build đạt. |
+| PostgreSQL test chạy riêng | PASS 3 Account và 42 Course, gồm 4 ca Dashboard. Với 22 ghi danh, khóa đang học nằm ngoài trang đầu vẫn được chọn. Tiến độ gắn sai khóa không được tính. |
+| Frontend `npm run check` | PASS 288 test, gồm 7 ca Dashboard. Format, lint, typecheck và build đạt. Vite cảnh báo chunk JS 620,67 kB sau minify. |
+| Chrome với Express và PostgreSQL test | PASS 7 kịch bản con. Ở 320×568, 390×844, 768×1024, 1280×720 và 1440×900, trang không tràn ngang, Tab có viền focus, Enter mở đúng bài còn thiếu giữa hai bài đã xong, Back trở về Dashboard. Lọc 7/30 ngày cho 3/5 hoạt động. Hai ca còn lại kiểm hoàn thành, loading, lỗi 403 giả lập, thử lại khi khóa đã tạm ẩn và người dùng mới ghi danh trên mobile. |
+
+Đối chiếu chỉ đọc trước và sau đợt kiểm thử tự động ở Development cho cùng số lượng 3 Course, 23 Chapter, 92 Lesson, 5 Enrollment và 1 LessonProgress. Các thao tác ghi thử chỉ diễn ra trên DB test. Phạm vi trình duyệt giới hạn ở Chrome headless với các kích thước nêu trên. Chưa đánh giá WCAG toàn diện.
+
+### Kiểm tra kết nối khi Vite và Express chạy khác cổng
+
+Bài kiểm thử Chrome ở trên phục vụ Frontend và API cùng origin. Khi dùng [hai terminal Git Bash](../../frontend/README.md#khởi-động-local-bằng-git-bash), kiểm tra riêng `localhost` và `127.0.0.1`. Trên từng host, xác nhận preflight đăng nhập trả 204 và `Access-Control-Allow-Origin` đúng origin của trang. Với tài khoản test, đăng nhập rồi tải lại `/app`. Kiểm tra POST refresh và GET overview đều trả 200. Không chuyển hostname giữa phiên.
+
+**Kiểm tra bổ sung ngày 15/12/2026.** Trước khi sửa, origin `http://127.0.0.1:5173` nhận 403 khi preflight. Sau khi sửa cấu hình local, cả hai origin nhận 204 trên API cổng 3000 và origin ngoài danh sách vẫn nhận 403. Trên Chrome với Vite và Express tách cổng, dùng PostgreSQL test, cả hai hostname đều PASS đăng nhập, mở Dashboard, F5 khôi phục phiên và vào bài gợi ý. Frontend `npm run check` PASS 293 test, gồm 5 [ca chọn hostname](../../frontend/src/lib/api/api-client.test.ts) mới. Không tạo phiên trên Development trong lần kiểm tra này.
+
+**Nghiệm thu và đối chiếu trước PR.** Team Leader xác nhận 6/6 tiêu chí Dashboard Core PASS. Khi rà soát phát hành, giao dịch `READ ONLY` trên Development ghi nhận 3 Course, 23 Chapter, 92 Lesson, 5 Enrollment và 0 LessonProgress. Báo cáo Foundation ghi 3 LessonProgress, các lần đo trong đợt triển khai Dashboard ghi 1. Nguyên nhân chênh lệch **INCONCLUSIVE**. [Luồng hoàn tác hiện có](../../backend/src/modules/course/course-enrollment.service.ts) xóa dấu hoàn thành, nhưng không có lịch sử đủ để xác nhận thao tác nào đã xảy ra. [Truy vấn Dashboard](../../backend/src/modules/course/learning-overview.ts) chỉ đọc. Không có bằng chứng thay đổi này gây mất dữ liệu. Không ghi hoặc khôi phục dữ liệu Development trong đợt rà soát.

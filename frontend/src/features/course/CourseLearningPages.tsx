@@ -1,5 +1,6 @@
 import { ApiError } from '../../lib/api/api-error'
 import { Curriculum } from './Curriculum'
+import { CourseProgress } from './CourseProgress'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { PageHeader, Panel, EmptyState, Alert, Button } from '../../components/ui/primitives'
@@ -77,7 +78,7 @@ export function EnrollmentsPage() {
                     </p>
                     {action ? (
                       <>
-                        <Progress
+                        <CourseProgress
                           completed={row.completed}
                           total={row.total}
                           value={row.progress}
@@ -99,32 +100,6 @@ export function EnrollmentsPage() {
           <Pages data={query.data.pagination} setPage={setPage} busy={query.isFetching} />
         </>
       )}
-    </div>
-  )
-}
-function Progress({
-  completed,
-  total,
-  value,
-}: {
-  completed: number
-  total: number
-  value: number
-}) {
-  return (
-    <div className="space-y-1">
-      <div className="flex flex-wrap justify-between gap-1 text-sm">
-        <span>
-          {completed}/{total} bài đã hoàn thành
-        </span>
-        <span className="font-semibold tabular-nums">{value}%</span>
-      </div>
-      <progress
-        className="h-2 w-full accent-indigo-600"
-        value={value}
-        max={100}
-        aria-label="Tiến độ học tập"
-      />
     </div>
   )
 }
@@ -209,7 +184,7 @@ function LearningWorkspace({
               <h2 className="min-w-0 text-lg font-semibold">{course.title}</h2>
               <CourseStatus status={course.status} />
             </div>
-            <Progress
+            <CourseProgress
               completed={course.completedIds.length}
               total={course.total}
               value={course.progress}

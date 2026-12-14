@@ -1,3 +1,5 @@
+const loopbackHosts = ['localhost', '127.0.0.1']
+
 export function getApiBaseUrl(): string {
   const value: unknown = import.meta.env.VITE_API_BASE_URL
 
@@ -15,6 +17,18 @@ export function getApiBaseUrl(): string {
     url.hash
   ) {
     throw new Error('VITE_API_BASE_URL is invalid')
+  }
+
+  // Keep the SameSite=Lax refresh cookie usable with either local Vite address.
+  if (
+    import.meta.env.DEV &&
+    typeof window !== 'undefined' &&
+    url.protocol === 'http:' &&
+    window.location.protocol === 'http:' &&
+    loopbackHosts.includes(url.hostname) &&
+    loopbackHosts.includes(window.location.hostname)
+  ) {
+    url.hostname = window.location.hostname
   }
 
   return url.href.replace(/\/+$/, '')
