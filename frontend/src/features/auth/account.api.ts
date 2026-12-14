@@ -25,7 +25,7 @@ export const accountSessionSchema = z.object({
 })
 export type AccountUser = z.infer<typeof accountUserSchema>
 export type AccountSession = z.infer<typeof accountSessionSchema>
-export type AccountRequestOptions = RequestInit & { json?: unknown }
+export type AccountRequestOptions = RequestInit & { json?: unknown; retryUnauthorized?: boolean }
 export const emailSchema = z.string().trim().toLowerCase().pipe(z.email().max(254))
 export const passwordSchema = z.string().superRefine((value, ctx) => {
   const message = passwordValidationMessage(value)

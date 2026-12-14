@@ -12,6 +12,7 @@ import {
   JWT_ISSUER,
 } from '../src/modules/auth/session-verifier.js'
 import { createCourseRouter } from '../src/modules/course/course.routes.js'
+import { registerLessonMoveTests } from './lesson-move.integration.js'
 
 const enabled = process.env.BRAINSPACE_RUN_DB_TESTS === '1'
 const secret = 'm2b-isolated-integration-signing-secret-only'
@@ -1177,4 +1178,5 @@ describe.skipIf(!enabled)('M2-B course integration on isolated PostgreSQL', () =
     await complete(199, 99)
     await complete(200, 100)
   }, 30000)
+  registerLessonMoveTests({ database, person, bearer, fixtureCourse, secret })
 })

@@ -1,5 +1,13 @@
-import { useEffect, useId, useRef, type ReactNode, type RefObject } from 'react'
+import {
+  useEffect,
+  useId,
+  useRef,
+  type KeyboardEventHandler,
+  type ReactNode,
+  type RefObject,
+} from 'react'
 import { Alert, Button } from './primitives'
+import { cx } from './styles'
 
 const confirmVariants = { primary: 'primary', warning: 'warning', destructive: 'danger' } as const
 
@@ -10,9 +18,11 @@ export function ConfirmationDialog({
   danger = false,
   tone = danger ? 'destructive' : 'primary',
   confirmDisabled = false,
+  scrollableBody = false,
   fallbackFocus,
   busy = false,
   error,
+  onKeyDown,
   onCancel,
   onConfirm,
 }: {
@@ -22,9 +32,11 @@ export function ConfirmationDialog({
   danger?: boolean
   tone?: keyof typeof confirmVariants
   confirmDisabled?: boolean
+  scrollableBody?: boolean
   fallbackFocus?: RefObject<HTMLElement | null>
   busy?: boolean
   error?: string
+  onKeyDown?: KeyboardEventHandler<HTMLDialogElement>
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -52,21 +64,33 @@ export function ConfirmationDialog({
       ref={ref}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
+      onKeyDown={onKeyDown}
       onCancel={(event) => {
         event.preventDefault()
         if (!busy) onCancel()
       }}
-      className="m-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md overflow-y-auto rounded-xl border border-slate-200 bg-white p-6 text-slate-900 shadow-xl backdrop:bg-slate-950/50"
+      className={cx(
+        'm-auto max-h-[calc(100dvh_-_2rem)] w-[calc(100%_-_2rem)] max-w-md rounded-xl border border-slate-200 bg-white text-slate-900 shadow-xl backdrop:bg-slate-950/50',
+        scrollableBody
+          ? 'flex-col gap-3 overflow-hidden p-4 open:flex sm:gap-4 sm:p-6'
+          : 'overflow-y-auto p-6',
+      )}
     >
-      <div className="space-y-4">
+      <div className={scrollableBody ? 'contents' : 'space-y-4'}>
         <h2 id={titleId} className="text-xl font-semibold">
           {title}
         </h2>
-        <div id={descriptionId} className="space-y-2 break-words text-sm text-slate-600">
+        <div
+          id={descriptionId}
+          className={cx(
+            'space-y-2 break-words text-sm text-slate-600',
+            scrollableBody && '-m-1 min-h-0 overflow-y-auto overscroll-contain scroll-py-1 p-1',
+          )}
+        >
           {children}
         </div>
         {error && <Alert tone="error">{error}</Alert>}
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className={cx('flex flex-wrap justify-end gap-2', scrollableBody && 'shrink-0')}>
           <Button data-cancel variant="secondary" disabled={busy} onClick={onCancel}>
             Hủy
           </Button>

@@ -1,4 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useIsFetching } from '@tanstack/react-query'
+import { useAuth } from '../auth/auth.context'
+import { MoveLessonDialog, type MoveSelection } from './MoveLessonDialog'
 import { useNavigate, useParams } from 'react-router'
 import { useCourseDraft } from './course-draft'
 import { ApiError } from '../../lib/api/api-error'
@@ -18,6 +21,7 @@ import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import {
   buildCourseQuery,
   managedListSchema,
+  maxLessonsPerChapter,
   managedSchema,
   outlineSchema,
   lessonDetailSchema,
@@ -182,6 +186,8 @@ export function EditCoursePage() {
   return <CourseEditor key={courseId} courseId={courseId} />
 }
 function CourseEditor({ courseId }: { courseId: string }) {
+  const { user } = useAuth()
+  const fetching = useIsFetching({ queryKey: ['course', user?.id, user?.role] })
   const query = useCourseQuery(`/courses/${encodeURIComponent(courseId)}`, managedSchema)
   const outline = useCourseQuery(
     `/courses/${encodeURIComponent(courseId)}/content`,
@@ -198,11 +204,28 @@ function CourseEditor({ courseId }: { courseId: string }) {
   const [contentDirty, setContentDirty] = useState(false)
   const [lessonBusy, setLessonBusy] = useState(false)
   const [contentBusy, setContentBusy] = useState(false)
+  const [moving, setMoving] = useState<MoveSelection | null>(null)
+  const [moveBusy, setMoveBusy] = useState(false)
+  const [moved, setMoved] = useState<{ id: string; message: string } | null>(null)
   const hasUnsavedChanges = lessonDirty || metadataDirty || contentDirty
-  const busy = mutation.isPending || controller.mutation.isPending || lessonBusy || contentBusy
+  const busy =
+    mutation.isPending || controller.mutation.isPending || lessonBusy || contentBusy || moveBusy
   const navigation = useCourseNavigation(hasUnsavedChanges, busy)
   const editable = course?.status === 'DRAFT'
   const readOnly = !editable || !!query.error || !!outline.error
+  const canMove =
+    !readOnly &&
+    !busy &&
+    !hasUnsavedChanges &&
+    !fetching &&
+    user?.role === 'INSTRUCTOR' &&
+    course?.instructorId === user.id &&
+    course.id === courseId &&
+    outline.data?.id === course.id &&
+    outline.data.status === 'DRAFT' &&
+    outline.data.canManage &&
+    outline.data.chapters.length === course.chapterCount &&
+    outline.data.chapters.reduce((sum, ch) => sum + ch.lessons.length, 0) === outline.data.total
   const keepEditor = editable || hasUnsavedChanges
   const [pendingLesson, setPendingLesson] = useState<string | null>(null)
   const [discardOpen, setDiscardOpen] = useState(false)
@@ -409,6 +432,15 @@ function CourseEditor({ courseId }: { courseId: string }) {
             <div className="grid items-start gap-5 xl:grid-cols-[minmax(19rem,0.9fr)_minmax(0,1.4fr)]">
               <ContentEditor
                 outline={outline.data}
+                onMove={
+                  canMove
+                    ? (selection) => {
+                        setMoved(null)
+                        setMoving(selection)
+                      }
+                    : undefined
+                }
+                moved={moved}
                 editable={keepEditor}
                 hasUnsavedChanges={hasUnsavedChanges}
                 externalBusy={busy}
@@ -443,6 +475,21 @@ function CourseEditor({ courseId }: { courseId: string }) {
             </div>
           )}
         </>
+      )}
+      {moving && (
+        <MoveLessonDialog
+          initial={moving}
+          ready={canMove}
+          busy={moveBusy}
+          hidden={navigation.blocker.state === 'blocked'}
+          onBusyChange={setMoveBusy}
+          onCancel={() => setMoving(null)}
+          onMoved={(id, message) => {
+            setMoving(null)
+            setMoved({ id, message })
+            setSelectedLesson((previous) => previous ?? id)
+          }}
+        />
       )}
       {navigation.blocker.state !== 'blocked' && <CommandDialog controller={controller} />}
       <CourseNavigationDialog blocker={navigation.blocker} busy={busy} />
@@ -515,6 +562,8 @@ function ChapterForm({
 }
 function ContentEditor({
   outline,
+  onMove,
+  moved,
   editable,
   hasUnsavedChanges,
   selectedLessonId,
@@ -526,6 +575,8 @@ function ContentEditor({
   navigationBlocked,
 }: {
   outline: Outline
+  onMove?: (selection: MoveSelection) => void
+  moved: { id: string; message: string } | null
   editable: boolean
   hasUnsavedChanges: boolean
   selectedLessonId: string | null
@@ -546,6 +597,10 @@ function ContentEditor({
   const [newLessonDirty, setNewLessonDirty] = useState(false)
   const [discardAction, setDiscardAction] = useState<(() => void) | null>(null)
   const dirty = chapterDirty || renameDirty || newLessonDirty
+  const movedButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (moved && !navigationBlocked) movedButton.current?.focus()
+  }, [moved, navigationBlocked])
   const localBusy = mutation.isPending || controller.mutation.isPending
   useEffect(() => {
     onDirtyChange(dirty)
@@ -607,6 +662,7 @@ function ContentEditor({
         )}
       </div>
       {mutation.error && <Alert tone="error">{courseError(mutation.error)}</Alert>}
+      {moved && <Alert tone="success">{moved.message}</Alert>}
       {editable && (
         <Alert>
           Chỉ xóa được chương hoặc bài học chưa có tiến độ học tập và không có tài nguyên đính kèm.
@@ -637,6 +693,13 @@ function ContentEditor({
       )}
       <div className="space-y-3">
         {outline.chapters.map((chapter, index) => {
+          const canMoveFromChapter =
+            onMove &&
+            !dirty &&
+            !busy &&
+            outline.chapters.some(
+              (ch) => ch.id !== chapter.id && ch.lessons.length < maxLessonsPerChapter,
+            )
           const chapterItems: ActionMenuItem[] = [
             {
               id: 'add-lesson',
@@ -739,6 +802,15 @@ function ContentEditor({
                 {chapter.lessons.map((lesson, lessonIndex) => {
                   const lessonItems: ActionMenuItem[] = [
                     { id: 'edit', label: 'Chỉnh sửa bài học', onSelect: () => onSelect(lesson.id) },
+                    ...(canMoveFromChapter
+                      ? [
+                          {
+                            id: 'move',
+                            label: 'Chuyển sang chương khác',
+                            onSelect: () => onMove({ outline, source: chapter, lesson }),
+                          },
+                        ]
+                      : []),
                     ...(lessonIndex > 0
                       ? [
                           {
@@ -786,6 +858,7 @@ function ContentEditor({
                         type="button"
                         className="flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-2 focus-visible:outline-indigo-600"
                         aria-label={`Mở bài học: ${lesson.title}`}
+                        ref={moved?.id === lesson.id ? movedButton : undefined}
                         onClick={() => onSelect(lesson.id)}
                       >
                         <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-slate-100 text-xs font-semibold text-slate-600">

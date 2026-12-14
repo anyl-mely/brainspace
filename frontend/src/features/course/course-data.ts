@@ -41,6 +41,7 @@ export function pageOf<T>(schema: z.ZodType<T>) {
 }
 export const catalogSchema = pageOf(courseSchema)
 export const managedListSchema = pageOf(managedSchema)
+export const maxLessonsPerChapter = 200
 const outlineLesson = z.object({ id: z.uuid(), title: z.string(), sortOrder: z.number().int() })
 export const outlineChapter = outlineLesson.extend({ lessons: z.array(outlineLesson) })
 export const outlineSchema = z.object({
