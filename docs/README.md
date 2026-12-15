@@ -16,6 +16,7 @@ Mục lục cho nền tảng M1–M2 sau PR #53. Tra hợp đồng đã triển 
 | Tài liệu | Dùng để tra cứu |
 |---|---|
 | [Tổng quan hệ thống](architecture/SYSTEM_OVERVIEW.md) | Cấu trúc repository, ranh giới runtime, dữ liệu và tích hợp hiện hành |
+| [Shared AI Service](architecture/AI_SERVICE.md) | Contract nội bộ AI-03, kiểm phiên, quota, Gemini, structured output và giới hạn dữ liệu |
 | [Quyết định kiến trúc](architecture/ARCHITECTURE_DECISIONS.md) | Quyết định đã ghi nhận, căn cứ và ảnh hưởng kỹ thuật tại M1–M2 |
 
 ## Đặc tả và thiết kế

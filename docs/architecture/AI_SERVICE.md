@@ -1,0 +1,116 @@
+# Shared AI Service
+
+[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. Chưa có route, UI hoặc consumer AI trong [server.ts](../../backend/src/server.ts). Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
+
+## Contract cho module sử dụng
+
+Tại nơi lắp ghép ứng dụng, dùng [createSharedAiService(db, env)](../../backend/src/modules/ai/index.ts) một lần khi được phép bật AI. Inject `AiService` vào module. Chỉ dùng identity do [authenticate](../../backend/src/modules/auth/auth.middleware.ts) nhận từ [session verifier](../../backend/src/modules/auth/session-verifier.ts). Module xác minh quyền trên tài nguyên, chọn dữ liệu tối thiểu được phép gửi và kiểm tra nghiệp vụ trước khi lưu. DTO của service không nhận userId, role, model hay quota.
+
+| Hàm của [AiService](../../backend/src/modules/ai/ai.service.ts) | Input sau `identity` | Giá trị đã kiểm tra trong `AiResult.value` |
+|---|---|---|
+| `generateText` | `{ requestKey, prompt, context?, maxOutputTokens? }` | Chuỗi có nội dung, không bị ngắt |
+| `generateStructured` | Cùng input và tham số thứ ba là Zod schema do Backend định nghĩa | `z.output<typeof schema>` |
+| `embed` | `{ requestKey, inputs: string[] }` | Một vector số hữu hạn, đúng chiều và norm khác 0 cho mỗi input, theo thứ tự |
+
+Mỗi kết quả có thêm `tokenCount` và `modelVersion`, có thể là `null` nếu provider không báo. `service.metadata` cho biết provider, tên hai model, dimension và phiên bản định dạng. Phiên bản model thực thi có thể khác tên model cấu hình. Không suy ra phiên bản thực thi khi thiếu metadata.
+
+Ví dụ với schema nội bộ và nội dung giả lập đã được phép gửi
+
+```ts
+const responseSchema = z.strictObject({
+  label: z.string().trim().min(1).max(60),
+  scores: z.array(z.int().min(0).max(10)).min(1).max(3),
+})
+
+const result = await ai.generateStructured(
+  identity,
+  { requestKey, prompt: 'Trả nhãn mẫu và hai điểm từ 0 đến 10.', maxOutputTokens: 128 },
+  responseSchema,
+)
+```
+
+Dùng một UUID v4 ngẫu nhiên cho mỗi thao tác logic và giữ nguyên khi gửi lại sau mất kết nối. Service chuẩn hóa chữ thường. Trùng `(userId, operation, requestKey)` ở bất kỳ trạng thái hoặc ngày nào trả 409. Bảng usage không chứa câu trả lời để phát lại. Module sử dụng tự đối soát kết quả nghiệp vụ trước khi chủ động tạo yêu cầu mới.
+
+## Provider và giới hạn
+
+[Contract AiProvider](../../backend/src/modules/ai/ai-provider.ts) có hai hàm `generate(input, signal, dispatch)` và `embed(inputs, signal, dispatch)`. Adapter phải gọi `dispatch(() => send())` đúng một lần khi payload sẵn sàng. Chỉ hàm `send` được phép gọi mạng. `generate` nhận thêm JSON Schema khi cần structured output. Adapter chỉ cung cấp `value` khi kết quả hoàn chỉnh, có thể kèm token và phiên bản. Khi đổi provider, thay adapter và cấu hình tại factory, giữ quy tắc đặt chỗ và kiểm kết quả. Module sử dụng không gọi SDK trực tiếp.
+
+[Gemini adapter](../../backend/src/modules/ai/gemini.provider.ts) dùng Google Gemini Developer API v1beta và [@google/genai 3.7.0](../../backend/package.json). Generation dùng `gemini-3.5-flash-lite`. Adapter tách prompt và context, đặt chỉ dẫn coi context là dữ liệu không tin cậy, bỏ phần suy nghĩ và yêu cầu đúng một candidate kết thúc bằng `STOP`. Embedding dùng `gemini-embedding-2`, 768 chiều, metadata `gemini2-qa-v1` theo [spike](../design/RAG_PROVIDER_SPIKE.md#21-ai-provider-configuration). Adapter chuyển nguyên từng chuỗi đã định dạng. Quy ước tạo chuỗi theo nghiệp vụ và kiểm tra tương thích trước khi dùng vector thuộc module sử dụng. Dịch vụ không đọc tài liệu, không ghi vector và không làm retrieval.
+
+| Giới hạn kỹ thuật ban đầu | Giá trị |
+|---|---|
+| Prompt | Tối đa 8.192 byte UTF-8 |
+| Context | Tối đa 8 chuỗi. Toàn bộ input generation sau JSON serialization gồm prompt, context, giới hạn output và schema tối đa 24.576 byte |
+| Output | 1–1.024 token, mặc định 1.024. Kiểm lại khi provider báo số token đầu ra. Văn bản tối đa 16.384 byte UTF-8 trước khi parse |
+| Embedding | 1–4 chuỗi mỗi lần, tối đa 4.096 byte UTF-8 mỗi chuỗi |
+| Timeout | 30.000 ms kể từ dispatch |
+| Concurrency | 2 chỗ cho mỗi user trên cả ba operation, gồm cả reservation đang chuẩn bị |
+
+Giới hạn byte là kiểm tra cục bộ trước khi đặt chỗ. Không dùng số byte để suy đoán token tính phí. Model và provider có giới hạn riêng. [Cấu hình](../../backend/src/modules/ai/ai-config.ts) và [mẫu môi trường](../../backend/.env.example) giữ baseline cố định cho adapter đầu tiên.
+
+### Structured output
+
+[Validator](../../backend/src/modules/ai/structured-output.ts) chuyển Zod schema sang JSON Schema ở chế độ input trước khi đặt chỗ. Dùng `z.strictObject` cả ở cấp gốc và trong mảng hoặc object lồng nhau. Đặt giới hạn độ dài, số phần tử và miền giá trị theo nghiệp vụ. Schema không biểu diễn được hoặc tự bỏ field lạ sẽ bị từ chối. Chỉ truyền schema do Backend kiểm soát và dùng refinement đồng bộ.
+
+Gemini nhận `application/json` và `responseJsonSchema`. Provider có thể giới hạn tập từ khóa JSON Schema hỗ trợ. Sau khi nhận kết quả, service parse JSON rồi chạy lại Zod, kể cả các ràng buộc cục bộ. JSON hỏng, dư hoặc thiếu trường bắt buộc, sai kiểu hay vượt giới hạn đều thất bại. Không tự sửa JSON, không trả bản nháp dở dang. Schema hợp lệ không đảm bảo nội dung đúng sự thật hoặc có quyền truy cập. Module sử dụng phải kiểm tra nguồn, liên kết, quyền và các quy tắc nghiệp vụ riêng.
+
+## Quota Policy v1.0
+
+Team Leader đã duyệt 20 lượt generation **đã bắt đầu dispatch** mỗi user mỗi ngày UTC. `GENERATE_TEXT` và `GENERATE_STRUCTURED` dùng chung quota. Chat sau này phải đi qua một trong hai hàm này. `EMBED` ghi usage và token riêng, dùng chung giới hạn đồng thời, không trừ lượt generation. Cấu hình chỉ chấp nhận các giá trị đã duyệt cho `AI_DAILY_REQUEST_LIMIT`, `AI_MAX_CONCURRENT_REQUESTS` và `AI_TIMEOUT_MS`.
+
+| Trạng thái | `dispatchedAt` | Chiếm chỗ | Trừ quota generation |
+|---|---|---|---|
+| Input hoặc cấu hình bị từ chối trước khi đặt chỗ | Không tạo bản ghi | Không | Không |
+| PENDING, đang chuẩn bị | NULL | Có | Không |
+| FAILED do lỗi nội bộ, hết hạn, lỗi xác thực hoặc bị từ chối trước khi gửi | NULL | Không | Không |
+| PENDING, đã bắt đầu gửi | Có | Có | Một lượt |
+| SUCCESS sau dispatch | Có | Không | Một lượt |
+| FAILED sau dispatch, gồm timeout, lỗi provider, phản hồi sai hoặc recovery | Giữ nguyên | Không | Một lượt |
+
+### Vòng đời yêu cầu
+
+[Usage service](../../backend/src/modules/ai/ai-usage.service.ts) dùng hai transaction ngắn ở mức `READ COMMITTED`. Mỗi transaction khóa hàng User bằng `FOR NO KEY UPDATE`, [kiểm lại](../../backend/src/modules/auth/require-role.ts) sessionId, userId, thời hạn, thu hồi, tài khoản ACTIVE đã xác minh email và role STUDENT hoặc INSTRUCTOR. Lấy `clock_timestamp()` của PostgreSQL sau khi chờ khóa. Không giữ transaction trong lúc gọi mạng.
+
+1. **Reservation.** Kiểm tra input, key trùng, số lượt đã dispatch và chỗ đồng thời. Dọn yêu cầu hết hạn trước khi đếm chỗ. Ghi `PENDING` với `createdAt` và `dispatchedAt = NULL`. Commit chỉ giữ một trong hai chỗ. Có thể có hai reservation cùng chờ lượt thứ 20.
+2. **Dispatch.** Adapter chuẩn bị payload cục bộ. Với Gemini, SDK gọi hàm `fetch` do adapter cung cấp. Ngay trước HTTP, callback `dispatch` lấy lại khóa, đối chiếu đúng reservation chưa dispatch và chưa hết hạn. Đếm các lượt generation theo `dispatchedAt` từ 00:00 UTC đến trước 00:00 hôm sau, bất kể status. Dùng cùng mốc thời gian cho cửa sổ quota và giá trị cập nhật. Chỉ ghi nếu hàng vẫn `PENDING` và `dispatchedAt IS NULL`. Quyết định quota và timestamp commit nguyên tử. Yêu cầu tranh lượt thua nhận 429, hủy reservation chưa dispatch và không gửi HTTP.
+3. **Kết thúc.** Sau commit dispatch, gọi transport một lần và bắt đầu timeout 30 giây. Kiểm tra kết quả trước khi chuyển sang `SUCCESS`. Lỗi sau dispatch chuyển sang `FAILED` và giữ nguyên timestamp. Chỉ trả kết quả khi đã ghi trạng thái cuối. Ghi `totalTokenCount` nếu có, kể cả khi output bị loại. Nếu embedding thiếu tổng nhưng đủ thống kê từng input thì cộng các số đó. Thiếu số liệu ghi `null`. Không ghi prompt, output, vector hoặc raw error.
+
+**Giới hạn của mốc dispatch.** `dispatchedAt` ghi thời điểm Backend bắt đầu bàn giao yêu cầu cho transport. Dấu thời gian không chứng minh provider đã nhận, xử lý thành công hoặc tính phí. PostgreSQL và HTTP không thể commit cùng nhau. Nếu tiến trình dừng giữa commit và gửi HTTP, lượt đã đánh dấu vẫn được tính. Nếu kết quả commit chưa rõ, service không gửi lại, chỉ hủy hàng còn NULL và để recovery xử lý hàng đã đánh dấu. Không hoàn quota đã dispatch.
+
+### Recovery và tranh chấp
+
+Reservation chưa gửi hết hạn sau 120 giây tính từ `createdAt`. Với request đã gửi, cửa sổ recovery 120 giây tính từ `dispatchedAt` để giữ chỗ cho transport còn hoạt động khi phần chuẩn bị kéo dài. Deadline phía service hủy yêu cầu treo. Với hàng còn lại sau sự cố, lần đặt chỗ hợp lệ tiếp theo của user hoặc `recoverExpired(actor)` chuyển hàng quá hạn từ `PENDING` sang `FAILED`. Không có tiến trình quét nền. Hàng có thể vẫn hiện PENDING lúc user không hoạt động, nhưng không chặn chỗ ở lần đặt tiếp theo.
+
+Hủy trước dispatch chỉ cập nhật hàng còn NULL. Ghi kết quả sau dispatch yêu cầu timestamp đã có. Recovery kiểm tra lại hạn ở câu lệnh update. Cả ba chỉ cập nhật hàng còn PENDING. Khi hai worker cùng recovery hoặc completion đến muộn, chỉ một lần chuyển trạng thái thành công. Các hàng terminal không bị ghi đè, requestKey không được dùng lại.
+
+### Migration và dữ liệu lịch sử
+
+[Migration 20261215_ai_usage_dispatch](../../backend/prisma/migrations/20261215_ai_usage_dispatch/migration.sql) thêm `dispatched_at TIMESTAMPTZ(3)` cho phép NULL vào [AiUsageLog](../../backend/prisma/schema.prisma) và index `(user_id, operation, dispatched_at)`. Giữ [unique requestKey và index createdAt](../../backend/prisma/migrations/20261207_init/migration.sql). Không có giá trị mặc định hoặc backfill. Không đủ bằng chứng suy ra dispatch từ status hoặc thời điểm đặt chỗ cũ. Dữ liệu lịch sử giữ NULL và không trừ quota. Chỉ dùng phiên bản service này trên DB đã áp dụng migration.
+
+## Timeout và lỗi
+
+Một reservation có tối đa một lần gọi SDK. Tắt retry tự động (`attempts: 1`) và tự tiếp tục generation (`automaticContinuation: false`). Chưa có bảo đảm idempotency từ provider để thử lại lỗi transient, 429 hay timeout một cách an toàn. Service đặt deadline, gửi AbortSignal và bỏ kết quả muộn ngay cả khi adapter không tuân thủ hủy. Hủy phía client không xác nhận dừng xử lý ở xa.
+
+[AiError.reason](../../backend/src/modules/ai/ai-error.ts) dùng nội bộ. Khi consumer được nối vào Express, [error handler](../../backend/src/middlewares/error-handler.ts) chỉ trả mã, thông báo cố định và requestId theo [REST contract](../design/API_SPECIFICATION.md#error-codes).
+
+| Lý do nội bộ | HTTP | Mã công khai |
+|---|---|---|
+| INVALID_INPUT | 400 | VALIDATION_ERROR |
+| DUPLICATE_REQUEST | 409 | CONFLICT |
+| RESERVATION_EXPIRED | 409 | INVALID_STATE |
+| QUOTA_EXCEEDED | 429 | AI_QUOTA_EXCEEDED |
+| CONCURRENCY_LIMIT, PROVIDER_RATE_LIMITED | 429 | RATE_LIMITED |
+| AI_CONFIGURATION_ERROR | 500 | INTERNAL_ERROR |
+| INVALID_PROVIDER_RESPONSE, INVALID_STRUCTURED_OUTPUT | 502 | AI_INVALID_RESPONSE |
+| PROVIDER_UNAVAILABLE, USAGE_UNAVAILABLE | 503 | SERVICE_UNAVAILABLE |
+| PROVIDER_TIMEOUT | 504 | UPSTREAM_TIMEOUT |
+
+Lỗi phiên giữ 401 và lỗi role giữ 403. Không chuyển tiếp raw error, stack, nội dung phản hồi hay thông tin xác thực.
+
+## Quyền riêng tư và điều kiện bật
+
+Giữ `AI_GEMINI_FREE_TIER_CONFIRMED=0` và không cung cấp key cho CI. Chỉ đặt `1` sau khi người phụ trách xác minh tier, hạn mức dự án, quyền dùng dữ liệu và cách giữ key an toàn. Cờ là xác nhận của người vận hành, không kiểm tra billing hay bảo đảm miễn phí. Dịch vụ không kích hoạt billing. Chưa xác minh tier thật và chưa chạy live smoke cho #26.
+
+Theo [đánh giá quyền riêng tư của spike](../design/RAG_PROVIDER_SPIKE.md#52-data-privacy), dữ liệu gửi tới dịch vụ miễn phí có thể được dùng để cải thiện sản phẩm và được con người xem xét. Chỉ dùng fixture tổng hợp được phép. Không gửi dữ liệu cá nhân, tài liệu riêng tư hay bí mật. Trước khi đưa AI vào sản phẩm, cần duyệt điều khoản và hiển thị thông báo cho người dùng về dữ liệu được gửi, mục đích, bên nhận và giới hạn xử lý. Kiểm tra ownership và trạng thái tài nguyên tại consumer. Không ghi key, prompt, context, kết quả hoặc thông tin cá nhân vào log.
+
+Xem [kiểm thử và đối chiếu AC](../development/TESTING_GUIDE.md#shared-ai-service). Cần Dev B review provider contract và xác minh điều kiện truyền dữ liệu trước khi nối consumer.
