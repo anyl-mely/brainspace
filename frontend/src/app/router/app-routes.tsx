@@ -10,6 +10,9 @@ import {
 } from '../../features/course/CourseTeachingPages'
 import { LearnerHome } from '../../features/course/LearnerHome'
 import { PathList } from '../../features/learning-path/PathList'
+import { LibraryList } from '../../features/library/LibraryList'
+import { DocumentView, UploadPage } from '../../features/library/DocumentView'
+import { TagManager } from '../../features/library/TagManager'
 import { PathEditor } from '../../features/learning-path/PathEditor'
 import { PathDetail } from '../../features/learning-path/PathDetail'
 import { EnrollmentsPage, LearnCoursePage } from '../../features/course/CourseLearningPages'
@@ -92,7 +95,10 @@ export function createAppRoutes() {
           <Route path="enrollments" element={<EnrollmentsPage />} />
           <Route path="enrollments/:courseId" element={<LearnCoursePage />} />
           <Route path="enrollments/:courseId/lessons/:lessonId" element={<LearnCoursePage />} />
-          <Route path="library" element={<PagePlaceholder title="Thư viện kiến thức" />} />
+          <Route path="library" element={<LibraryList />} />
+          <Route path="library/upload" element={<UploadPage />} />
+          <Route path="library/tags" element={<TagManager />} />
+          <Route path="library/:documentId" element={<DocumentView />} />
           <Route path="notes" element={<PagePlaceholder title="Ghi chú thông minh" />} />
           <Route path="tutor" element={<PagePlaceholder title="Gia sư AI" />} />
           <Route path="quizzes" element={<PagePlaceholder title="Bài kiểm tra" />} />

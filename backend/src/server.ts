@@ -5,24 +5,38 @@ import { createCourseRouter } from './modules/course/course.routes.js'
 import { createLearningPathRouter } from './modules/learning-path/learning-path.routes.js'
 import { createAccountRouter } from './modules/account/account.routes.js'
 import { readEnv } from './config/env.js'
+import { createLibraryRouter } from './modules/library/library.routes.js'
+import { startCleanup } from './modules/library/document-cleanup.js'
+import { createObjectStorage } from './storage/object-storage.js'
 
 function main(): void {
   const config = readEnv()
   const databaseConfig = readDatabaseConfig()
   const db = createDatabase(databaseConfig.url)
   const verifySession = createSessionVerifier(db, databaseConfig.jwtSecret)
+  const storage = createObjectStorage(config.nodeEnv)
   const app = createApp(config, {
     verifySession,
     courseRouter: createCourseRouter(db, verifySession),
     learningPathRouter: createLearningPathRouter(db, verifySession),
-    accountRouter: createAccountRouter(db, databaseConfig.jwtSecret, verifySession, config),
+    libraryRouter: createLibraryRouter(db, verifySession, storage),
+    accountRouter: createAccountRouter(
+      db,
+      databaseConfig.jwtSecret,
+      verifySession,
+      config,
+      undefined,
+      storage,
+    ),
     checkDatabase: async () => {
       await db.$queryRaw`SELECT 1`
       return true
     },
   })
 
+  let stopCleanup: (() => void) | undefined
   const server = app.listen(config.port, '0.0.0.0', () => {
+    stopCleanup = startCleanup(db, storage)
     console.info(`BrainSpace API listening on port ${config.port}`)
   })
 
@@ -32,6 +46,7 @@ function main(): void {
   })
 
   const shutdown = () => {
+    stopCleanup?.()
     server.close((error) => {
       void db.$disconnect().catch(() => {
         process.exitCode = 1

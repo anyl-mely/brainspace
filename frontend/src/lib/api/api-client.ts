@@ -15,6 +15,7 @@ const apiFailureSchema = z.object({
 
 type ApiRequestOptions = RequestInit & {
   json?: unknown
+  binary?: boolean
 }
 
 function resolveApiUrl(path: string): string {
@@ -46,10 +47,13 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const url = resolveApiUrl(path)
 
-  const { json, ...init } = options
+  const { json, binary, ...init } = options
   const headers = new Headers(init.headers)
 
-  headers.set('Accept', 'application/json')
+  headers.set(
+    'Accept',
+    binary ? 'application/pdf, text/plain, application/json' : 'application/json',
+  )
 
   let body = init.body
 
@@ -76,9 +80,14 @@ export async function apiRequest<T>(
       redirect: 'error',
     })
 
+    if (binary && response.ok && response.status === 200) {
+      const result = schema.safeParse(await response.blob())
+      if (result.success) return result.data
+      throw new ApiError('Invalid download', { code: 'INVALID_RESPONSE', status: response.status })
+    }
     text = await response.text()
   } catch (error) {
-    if (init.signal?.aborted) {
+    if (error instanceof ApiError || init.signal?.aborted) {
       throw error
     }
 

@@ -9,7 +9,7 @@
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
 - **E2E thủ công hoặc Playwright:** login → upload → Tutor → Quiz → Analytics → ôn tập Flashcards; luồng kiểm duyệt khóa học là luồng phụ.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
-- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng ba suite Account, Course và Learning Path với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
+- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng bốn suite Account, Course, Learning Path và Library với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
 | Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
@@ -17,6 +17,7 @@
 | Account / Admin | [OTP unit](../../backend/tests/otp.test.ts), [SMTP transport giả lập](../../backend/tests/account-mail.test.ts), [HTTP OTP với DB giả lập](../../backend/tests/account-otp-delivery.test.ts), [Account DB với mail sender giả lập](../../backend/tests/account.integration.test.ts), [OTP UI](../../frontend/src/features/account/EmailPages.test.tsx), [avatar](../../backend/tests/avatar-storage.test.ts), [Admin UI](../../frontend/src/features/account/AdminExperience.test.tsx) | SMTP thật, responsive, keyboard và native focus |
 | Course / Hardening | [Course integration](../../backend/tests/course.integration.test.ts), [transaction retry](../../backend/tests/course.transaction.test.ts), [editor](../../frontend/src/features/course/CourseTeachingPages.test.tsx), [review](../../frontend/src/features/course/CourseAdminPages.test.tsx) | Test DB cô lập · link/POP/refetch/reload, browser dialog và workspace regression |
 | Learning Path Core | [Validation và tiến độ](../../backend/tests/learning-path.test.ts), [API với PostgreSQL](../../backend/tests/learning-path.integration.test.ts), [form và cache](../../frontend/src/features/learning-path/LearningPath.test.tsx) | [T04, T05, T23](#learning-path-core) · [Chrome](../../frontend/tests/learning-path.browser.mjs) với Vite và Express |
+| Knowledge Library Core | [Upload và validation](../../backend/tests/library.test.ts), [API với PostgreSQL](../../backend/tests/library.integration.test.ts), [UI và cache](../../frontend/src/features/library/Library.test.tsx) | [T09, T10, T11, T22, T23](#knowledge-library-core) · [Chrome](../../frontend/tests/library.browser.mjs) |
 | RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · product integration cần test riêng khi có |
 
 ### Bằng chứng CI M2
@@ -212,3 +213,52 @@ cd frontend && NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=../backen
 - [CI](../../.github/workflows/ci.yml) chạy riêng suite Learning Path sau Account và Course. Đối chiếu số test thực thi trong log của job Backend trên từng PR.
 
 **Nghiệm thu thủ công trên Development.** Team Leader xác nhận 7/7 tiêu chí PASS, không ghi nhận vấn đề. Thay đổi dữ liệu do người dùng thao tác khi nghiệm thu có thể làm số lượng bản ghi khác mốc kiểm thử tự động. Kết quả nghiệm thu và các lần chạy trên trình duyệt được ghi riêng với tổng 596 test PASS qua các lượt Backend, Frontend và ba suite PostgreSQL.
+
+## Knowledge Library Core
+
+**Ngày 15/12/2026** · Nhánh `feature/knowledge-library-smart-notes` từ `origin/main` tại `0a279ed`. Phạm vi [#21](https://github.com/anyl-mely/brainspace/issues/21) và [#22](https://github.com/anyl-mely/brainspace/issues/22). [#23](https://github.com/anyl-mely/brainspace/issues/23) tách riêng. Fixture Note chỉ kiểm tra BR-06. Không chạy AI, tạo vector hoặc kiểm thử Notes CRUD.
+
+### Chạy lại Library
+
+Dùng phiên bản Node/npm theo repository, Chrome và Playwright Core cục bộ. Từ thư mục gốc trong Git Bash, xác minh `backend/.env.test-db` trỏ tới `brainspace_app@127.0.0.1:5434/brainspace_test` đã sẵn sàng. Các suite đối chiếu URL, database và role. Dùng storage tạm riêng, dọn fixture theo ID sau khi chạy. Giải phóng cổng 3000/5173 trước khi chạy Chrome và thay đường dẫn mẫu bằng file `index.mjs` thực tế. Đặt `LIBRARY_SCREENSHOTS` tới thư mục ngoài repo nếu cần ảnh.
+
+```bash
+(cd backend && npm run check)
+(cd frontend && npm run check)
+(
+  set -e
+  cd backend
+  set -a
+  source .env.test-db
+  set +a
+  export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+  for suite in account course learning-path library; do
+    npm run test -- "tests/$suite.integration.test.ts"
+  done
+)
+(
+  cd frontend
+  NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=../backend/.env.test-db tests/library.browser.mjs /path/to/playwright-core/index.mjs
+)
+```
+
+### Đối chiếu tiêu chí và kết quả local
+
+| AC | Thử nghiệm và kết quả |
+|---|---|
+| #21 AC1 · T09 | PASS phần upload. TXT UTF-8 đúng 10 MiB được nhận, vượt 1 byte trả 413. Loại tệp rỗng, chỉ khoảng trắng, sai encoding, giả MIME, sai chữ ký, PDF hỏng và multipart sai. Fixture cây trang 100/101, thêm [PDF có văn bản](../../spikes/rag-provider/fixtures/documents/react-fundamentals.pdf). Phát hiện scan và READY thuộc #24–25, NOT RUN. |
+| #21 AC2 · T09/T23 | PASS. Upload thật trả 201 UPLOADED. Kiểm tra metadata không lộ key, private storage tạm, UI thông báo riêng tư, trạng thái đang tải và giữ file khi lỗi. Tải lại PDF/TXT so byte với bản gốc. |
+| #21 AC3 · T10 | PASS. Thiếu phiên 401, ADMIN 403, chặn lượt upload thứ ba 429. Mô phỏng lỗi storage, metadata rollback và commit chưa rõ. Không xóa object có thể đã commit. |
+| #22 AC1 · T10 | PASS. STUDENT và INSTRUCTOR, khác owner 404 cho xem, sửa, tải và xóa. Kiểm tra extracted text fixture ở chi tiết, grant sai, hết hạn, sau khi xóa và xóa trong khi đọc. |
+| #22 AC2 · T11/T23 | PASS phần Library. Search literal, thẻ/loại/trạng thái, 22 bản ghi trùng giờ chia trang 20 + 2 theo ID giảm. Tạo thẻ đồng thời NFKC trả một 201 và hai 409. Đổi tên, gán, gỡ, xóa thẻ giữ tài liệu. Kiểm tra cache đổi tài khoản và quay lại đúng bộ lọc. |
+| #22 AC3 · T22 | PASS phần BR-06. DELETING chặn xem/sửa/tải trước cleanup. Lỗi storage dùng lại hàm quét, lỗi DB sau khi xóa file dùng lại DELETE. Xác minh mất object/chunk, citation mất nguồn, giữ Note, Quiz và attempt, Deck và card, Conversation và nội dung Message. Hỏi Tutor sau xóa NOT RUN. #25 cần lọc owner/READY trước retrieval, #27 cần chặn citation không hợp lệ khi đọc và ghi. |
+
+- Node 26.11.1, npm 11.20.0 trên Windows, khác pin 24.23.0 và 11.21.3. Backend PASS 249, SKIPPED 58 DB theo mặc định. PostgreSQL 17.12 chạy opt-in riêng PASS 3 Account, 42 Course, 6 Learning Path và 7 Library. Lần thử DB đầu bị chặn khi Docker Desktop dừng. Sau khi khởi động đúng container có sẵn, kiểm tra lại định danh rồi chạy thành công. Không migrate hoặc seed.
+- Frontend PASS 308, gồm 6 test Library. Vite cảnh báo chunk JS 667,74 kB sau minify. Kiểm tra [advisory PDF.js](https://github.com/advisories/GHSA-wgrm-67xf-hhpq) và [Busboy](https://github.com/fastify/busboy/security/advisories), pin `pdfjs-dist@6.5.438` và `@fastify/busboy@3.2.7`. Backend `npm audit --omit=dev` báo 0 lỗ hổng trong lần chạy này.
+- T23 với Chrome headless 158.0.8127.108, Vite 5173, Express 3000 và storage tạm PASS 5/5. Kiểm tra ở 320×568, 390×844, 768×1024, 1280×720 và 1440×900. INSTRUCTOR ở 768 px, các kích thước khác dùng STUDENT. Kiểm kéo thả TXT, picker PDF, điều hướng bàn phím, cảnh báo chưa lưu, xác nhận xóa, không tràn ngang, lỗi đọc danh sách và thử lại ở 320 px. Đã sửa kiểm tra MIME khi TXT có charset và chạy lại so byte. Lưu 20 ảnh danh sách, upload, chi tiết và thẻ ngoài Git. Chưa đánh giá WCAG đầy đủ.
+- Hồi quy [Dashboard](../../frontend/tests/learner-dashboard.browser.mjs) PASS 7/7 sau khi giữ thứ tự Tab từ Khóa học của tôi. [Learning Path](../../frontend/tests/learning-path.browser.mjs) PASS 5/5. Smoke `src/server.ts` với DB test cho cả localhost và 127.0.0.1 trả ready 200, preflight 204, GET Documents/Tags thiếu phiên 401, origin ngoài allowlist 403. Cổng 3000 và 5173 đã giải phóng.
+- Trước nghiệm thu thủ công, đối chiếu READ ONLY Development ở đầu và cuối đợt kiểm thử tự động cho kết quả trùng khớp với 3 Course, 23 Chapter, 92 Lesson, 5 Enrollment, 0 LessonProgress, 7 User, 2 LearningPath, 2 LearningPathItem, 2 Topic. Document, DocumentChunk, DocumentTag, Tag và Note đều 0. Thư mục uploads vẫn có một tệp 13.942 byte. Đây là so sánh số lượng và dung lượng. Không ghi Development.
+- Tổng cộng 615 PASS qua các lượt Backend, Frontend và bốn suite PostgreSQL. Kết quả trình duyệt, nghiệm thu thủ công và kiểm tra bổ sung được ghi riêng.
+- Kiểm tra bổ sung trước khi tạo PR trên DB test và storage tạm PASS. Grant có hiệu lực 60 giây. Dùng phiên khác cùng tài khoản hoặc đổi tài liệu trả 404. Thu hồi phiên trong lúc đọc tệp và thử lại đều trả 401. Hai yêu cầu DELETE chồng nhau trả 204, chặn đọc và sửa khi DELETING, giữ tài liệu còn lại.
+- Team Leader xác nhận [nghiệm thu thủ công trên Development](../../IMPLEMENTATION_GUIDE.md#nghiệm-thu-knowledge-library-core) 7/7 PASS, không ghi nhận vấn đề. Dữ liệu sau nghiệm thu có thể khác mốc trước đó.
+- [CI](../../.github/workflows/ci.yml) chạy suite Library sau Learning Path. Kiểm tra log job Backend trên từng PR để xác nhận cả bốn suite thực sự chạy trên PostgreSQL.
