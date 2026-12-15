@@ -1,6 +1,6 @@
 # Shared AI Service
 
-[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. Chưa có route, UI hoặc consumer AI trong [server.ts](../../backend/src/server.ts). Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
+[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. [server.ts](../../backend/src/server.ts) nối Library #25 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
 
 ## Contract cho module sử dụng
 
@@ -30,6 +30,29 @@ const result = await ai.generateStructured(
 ```
 
 Dùng một UUID v4 ngẫu nhiên cho mỗi thao tác logic và giữ nguyên khi gửi lại sau mất kết nối. Service chuẩn hóa chữ thường. Trùng `(userId, operation, requestKey)` ở bất kỳ trạng thái hoặc ngày nào trả 409. Bảng usage không chứa câu trả lời để phát lại. Module sử dụng tự đối soát kết quả nghiệp vụ trước khi chủ động tạo yêu cầu mới.
+
+## Embedding và retrieval
+
+[#25](https://github.com/anyl-mely/brainspace/issues/25) · Dev A phụ trách nội bộ. [Library](../design/API_SPECIFICATION.md#lập-chỉ-mục-ai) dùng phiên Bearer của chủ sở hữu. [Factory](../../backend/src/modules/ai/index.ts) chỉ khởi tạo AI cho indexing khi `AI_DOCUMENT_INDEXING_ENABLED=1`, ngoài Test, có `AI_GEMINI_FREE_TIER_CONFIRMED=1` và đủ cấu hình #26. Mặc định cả hai cờ bằng 0. Chưa được phép gọi Gemini thật. Mock chỉ được inject trong kiểm thử cô lập.
+
+**Mở rộng tương thích #26.** `embed(identity, request, guard?)` giữ nguyên DTO và lời gọi hai tham số. Hàm nội bộ tùy chọn `guard(tx)` chỉ kiểm DB, không do client cung cấp. [Usage](../../backend/src/modules/ai/ai-usage.service.ts) gọi trong giao dịch dispatch sau khi khóa User, trước khi kiểm lại phiên và lấy giờ DB. #25 dùng hàm này để ngăn gửi nếu nguồn bị xóa, đổi trạng thái hoặc mất lease sau reservation. Khi từ chối, giải phóng reservation chưa dispatch với FAILED, không gọi HTTP. Không đổi cách tính quota, concurrency hoặc timeout. PostgreSQL và HTTP không có giao dịch chung. Khi phiên bị thu hồi hoặc nguồn vào DELETING sau commit dispatch nhưng trước transport, batch đã được phép vẫn có thể tới provider. Guard tiếp theo và commit/đọc lại sẽ chặn batch sau, ghi READY và trả nguồn không còn hợp lệ.
+
+#25 chỉ trả claim về chờ xác nhận khi lần đặt chỗ đầu báo `CONCURRENCY_LIMIT` trước guard. Không suy trạng thái dispatch từ số vector nhận được. Giữ giới hạn hai request đồng thời theo user của #26. Hết chỗ ở batch sau, lỗi provider và timeout vẫn theo quy tắc FAILED tối đa ba lượt. Xem [contract HTTP](../design/API_SPECIFICATION.md#lập-chỉ-mục-ai).
+
+[Định dạng đầu vào](../../backend/src/modules/library/embedding.ts) giữ đúng [spike #8](../../spikes/rag-provider/src/embeddings/embedding-service.ts). Dùng `title: <tiêu đề trim hoặc none> | text: <nội dung đoạn>` và `task: question answering | query: <câu hỏi trim>`. Kiểm toàn bộ đầu vào đã định dạng, tối đa 4.096 byte UTF-8 mỗi chuỗi. Gọi theo thứ tự, 1–4 input mỗi batch với UUIDv4 mới, không tự retry. Chỉ nhận `gemini-embedding-2`, 768 chiều, `gemini2-qa-v1`. Ghép vector theo vị trí trong phản hồi của provider. Kiểm số lượng, float32 và bình phương norm hữu hạn, dương trước khi dùng pgvector. [Vòng đời và transaction](../design/DATABASE_DESIGN.md#lập-chỉ-mục-và-truy-xuất).
+
+### Bàn giao cho #27, #29 và #30
+
+[createRetrievalService(db, ai)](../../backend/src/modules/library/retrieval.service.ts) dùng chung instance AI. Đây là hàm nội bộ, chưa có endpoint hỏi đáp hay sinh tài nguyên.
+
+```ts
+const result = await retrieval.retrieve(identity, { documentId, question, topK: 3 })
+```
+
+- Chỉ một tài liệu READY thuộc người gọi. Câu hỏi sau trim dài 1–1.000 đơn vị UTF-16. `topK` nguyên 1–5, mặc định 3. Lỗi quyền và phiên giữ 401/403/404. Nguồn chưa sẵn sàng, không khớp dữ liệu #24, bị thay trong lúc truy xuất hoặc thiếu bất kỳ vector tương thích nào trả lỗi 409 `INDEX_NOT_READY`. Lỗi provider truyền qua `AiError`.
+- Kết quả `{status:"context",chunks}` chứa `chunkId, content, similarity, chunkIndex, segmentIndex, page, startOffset, endOffset` của đoạn gốc. Gắn với `documentId` đã chọn. Trang PDF từ 1, TXT là null. Offset UTF-16 trong segment, đầu bao gồm và cuối loại trừ. Giới hạn 12.288 byte JSON cho cả mảng, giữ nguyên từng đoạn. Khi tạo prompt, tính lại toàn bộ ngân sách 24.576 byte kể cả escaping và schema.
+- Không có đoạn đạt ngưỡng thì trả `{status:"no-context",chunks:[]}`. Mốc cosine 0,70 là lựa chọn tạm giữa fixture yếu 0,65 và phù hợp 0,75. [Kết quả test](../development/TESTING_GUIDE.md#embedding-và-retrieval) chỉ đo hành vi với vector kiểm soát. Chưa xác minh chất lượng ngữ nghĩa của Gemini hoặc ngưỡng production.
+- #27 Tutor cần thông báo thiếu ngữ cảnh, kiểm citation theo tập đã truy xuất và kiểm quyền lại khi ghi hoặc mở nguồn. #29 Quiz và #30 Flashcards cần kiểm quyền và xác nhận dữ liệu trước khi gửi tiếp, dừng khi thiếu nguồn. Cả ba coi nội dung là dữ liệu không tin cậy, kiểm lại phiên, owner và READY ở lần sử dụng sau. Không đưa nội dung, câu hỏi hay vector vào log.
 
 ## Provider và giới hạn
 
@@ -91,7 +114,7 @@ Hủy trước dispatch chỉ cập nhật hàng còn NULL. Ghi kết quả sau 
 
 Một reservation có tối đa một lần gọi SDK. Tắt retry tự động (`attempts: 1`) và tự tiếp tục generation (`automaticContinuation: false`). Chưa có bảo đảm idempotency từ provider để thử lại lỗi transient, 429 hay timeout một cách an toàn. Service đặt deadline, gửi AbortSignal và bỏ kết quả muộn ngay cả khi adapter không tuân thủ hủy. Hủy phía client không xác nhận dừng xử lý ở xa.
 
-[AiError.reason](../../backend/src/modules/ai/ai-error.ts) dùng nội bộ. Khi consumer được nối vào Express, [error handler](../../backend/src/middlewares/error-handler.ts) chỉ trả mã, thông báo cố định và requestId theo [REST contract](../design/API_SPECIFICATION.md#error-codes).
+[AiError.reason](../../backend/src/modules/ai/ai-error.ts) dùng nội bộ. Khi lỗi được trả trực tiếp qua Express, [error handler](../../backend/src/middlewares/error-handler.ts) chỉ trả mã, thông báo cố định và requestId theo [REST contract](../design/API_SPECIFICATION.md#error-codes).
 
 | Lý do nội bộ | HTTP | Mã công khai |
 |---|---|---|
@@ -113,4 +136,4 @@ Giữ `AI_GEMINI_FREE_TIER_CONFIRMED=0` và không cung cấp key cho CI. Chỉ 
 
 Theo [đánh giá quyền riêng tư của spike](../design/RAG_PROVIDER_SPIKE.md#52-data-privacy), dữ liệu gửi tới dịch vụ miễn phí có thể được dùng để cải thiện sản phẩm và được con người xem xét. Chỉ dùng fixture tổng hợp được phép. Không gửi dữ liệu cá nhân, tài liệu riêng tư hay bí mật. Trước khi đưa AI vào sản phẩm, cần duyệt điều khoản và hiển thị thông báo cho người dùng về dữ liệu được gửi, mục đích, bên nhận và giới hạn xử lý. Kiểm tra ownership và trạng thái tài nguyên tại consumer. Không ghi key, prompt, context, kết quả hoặc thông tin cá nhân vào log.
 
-Xem [kiểm thử và đối chiếu AC](../development/TESTING_GUIDE.md#shared-ai-service). Cần Dev B review provider contract và xác minh điều kiện truyền dữ liệu trước khi nối consumer.
+Xem [kiểm thử và đối chiếu AC](../development/TESTING_GUIDE.md#shared-ai-service). Cần review contract và xác minh điều kiện truyền dữ liệu trước khi cho phép gọi thật.

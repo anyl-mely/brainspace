@@ -67,9 +67,11 @@ export function State({ doc }: { doc: DocumentInfo }) {
     >
       <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
       {doc.status === 'PROCESSING'
-        ? doc.chunkCount
-          ? 'Đã trích xuất, chờ lập chỉ mục'
-          : 'Đang trích xuất'
+        ? doc.indexing
+          ? 'Đang lập chỉ mục AI'
+          : doc.chunkCount
+            ? 'Đã trích xuất, chờ lập chỉ mục'
+            : 'Đang trích xuất'
         : labels[doc.status]}
     </span>
   )

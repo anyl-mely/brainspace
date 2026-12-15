@@ -25,7 +25,10 @@ import type { Upload } from './upload.js'
 import { AppError } from '../../shared/app-error.js'
 import { publicFailure } from './document-text.js'
 import { MAX_ATTEMPTS } from './document-worker.js'
+import type { DocumentIndexer } from './document-indexer.js'
 
+// A review timestamp must change even when two metadata writes share one millisecond.
+const nextRevision = (previous: Date) => new Date(Math.max(Date.now(), previous.getTime() + 1))
 const summary = (ownerId: string) =>
   ({
     id: true,
@@ -35,6 +38,7 @@ const summary = (ownerId: string) =>
     mimeType: true,
     status: true,
     processingAttempts: true,
+    processingStartedAt: true,
     failureReason: true,
     _count: { select: { chunks: true } },
     createdAt: true,
@@ -46,10 +50,15 @@ const summary = (ownerId: string) =>
     },
   }) as const
 const detail = (ownerId: string) => ({ ...summary(ownerId), extractedText: true }) as const
-function dto<T extends Prisma.DocumentGetPayload<{ select: ReturnType<typeof summary> }>>(row: T) {
-  const { failureReason, _count, ...fields } = row
+type Summary = Prisma.DocumentGetPayload<{ select: ReturnType<typeof summary> }>
+function documentDto<T extends Summary>(row: T, indexer: Pick<DocumentIndexer, 'available'>) {
+  const { failureReason, processingStartedAt, _count, ...fields } = row
   return {
     ...fields,
+    indexing: row.status === 'PROCESSING' && _count.chunks > 0 && processingStartedAt !== null,
+    indexingBusy:
+      row.status === 'PROCESSING' && processingStartedAt === null && failureReason === 'INDEX_BUSY',
+    indexingAvailable: indexer.available(row.createdAt),
     chunkCount: _count.chunks,
     failureCode: row.status === 'FAILED' ? publicFailure(failureReason) : null,
     canRetry: row.status === 'FAILED' && row.processingAttempts < MAX_ATTEMPTS,
@@ -61,7 +70,12 @@ async function checkTags(tx: Tx, ownerId: string, ids: string[]) {
     throw missing()
 }
 const links = (ids: string[]) => ids.map((tagId) => ({ tagId }))
-export function createLibraryService(db: Database, storage: ObjectStorage) {
+export function createLibraryService(
+  db: Database,
+  storage: ObjectStorage,
+  indexer: Pick<DocumentIndexer, 'available'> = { available: () => false },
+) {
+  const dto = <T extends Summary>(row: T) => documentDto(row, indexer)
   return {
     async tags({ id: ownerId }: AuthIdentity, query: TagQuery) {
       const { page, limit, search } = query
@@ -129,7 +143,7 @@ export function createLibraryService(db: Database, storage: ObjectStorage) {
     retry(actor: AuthIdentity, id: string) {
       const ownerId = actor.id
       return write(db, actor, async (tx) => {
-        await lockSource(tx, ownerId, id)
+        const previous = await lockSource(tx, ownerId, id)
         const row = await tx.document.findUniqueOrThrow({
           where: { id, ownerId },
           select: {
@@ -150,6 +164,7 @@ export function createLibraryService(db: Database, storage: ObjectStorage) {
         const next = await tx.document.update({
           where: { id, ownerId },
           data: {
+            updatedAt: nextRevision(previous),
             processingStartedAt: null,
             failureReason: null,
             status: resume ? 'PROCESSING' : 'UPLOADED',
@@ -203,13 +218,13 @@ export function createLibraryService(db: Database, storage: ObjectStorage) {
     update(actor: AuthIdentity, id: string, { title, tagIds }: DocumentPatch) {
       const ownerId = actor.id
       return write(db, actor, async (tx) => {
-        await lockSource(tx, ownerId, id)
+        const previous = await lockSource(tx, ownerId, id)
         if (tagIds) await checkTags(tx, ownerId, tagIds)
         const row = await tx.document.update({
           where: { id, ownerId },
           data: {
             ...(title !== undefined && { title }),
-            updatedAt: new Date(),
+            updatedAt: nextRevision(previous),
             ...(tagIds && { tags: { deleteMany: {}, create: links(tagIds) } }),
           },
           select: detail(ownerId),

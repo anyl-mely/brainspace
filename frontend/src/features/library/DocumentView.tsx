@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { z } from 'zod'
 import {
@@ -19,7 +19,8 @@ import {
   detail,
   fileSize,
   libraryError,
-  needsExtraction,
+  indexAccepted,
+  needsPolling,
   processingError,
   stamp,
   useChange,
@@ -187,8 +188,8 @@ function DocumentForm({ doc, close }: { doc?: DocumentDetail; close?: (saved?: b
         </fieldset>
         {!doc && (
           <Alert>
-            BrainSpace tự trích xuất văn bản sau khi tải lên và không gửi tài liệu đến nhà cung cấp
-            AI. PDF chỉ có ảnh quét chưa được hỗ trợ.
+            BrainSpace tự trích xuất văn bản sau khi tải lên. Chỉ khi bạn xác nhận lập chỉ mục, tiêu
+            đề và văn bản mới được gửi đến Google Gemini. PDF chỉ có ảnh quét chưa được hỗ trợ.
           </Alert>
         )}
         {error && <Alert tone="error">{error}</Alert>}
@@ -228,7 +229,7 @@ export function DocumentView() {
 }
 function ReadDocument({ id }: { id: string }) {
   const [editing, setEditing] = useState(false)
-  const query = useLibraryQuery('/documents/' + id, detail, editing ? undefined : needsExtraction)
+  const query = useLibraryQuery('/documents/' + id, detail, editing ? undefined : needsPolling)
   const [saved, setSaved] = useState(false)
   const doc = query.data
   if (query.isError || query.isPaused)
@@ -279,6 +280,9 @@ function ReadDocument({ id }: { id: string }) {
           <Alert>Tệp đã được lưu riêng tư (UPLOADED) và đang chờ trích xuất văn bản.</Alert>
         )}
         {doc.status === 'FAILED' && <ProcessingFailure doc={doc} />}
+        {doc.status === 'PROCESSING' && doc.extractedText && doc.chunkCount > 0 && (
+          <IndexDocument doc={doc} />
+        )}
         {doc.extractedText && (
           <section className="space-y-3">
             <h2 className="text-lg font-bold">Văn bản trích xuất</h2>
@@ -292,12 +296,97 @@ function ReadDocument({ id }: { id: string }) {
   )
 }
 
+function IndexDocument({ doc }: { doc: DocumentDetail }) {
+  const [review, setReview] = useState<{ id: string; updatedAt: string } | null>(null)
+  const submitting = useRef(false)
+  const index = useChange()
+  const current = review && review.id === doc.id && review.updatedAt === doc.updatedAt
+  if (doc.indexing)
+    return (
+      <Alert>Bạn có thể rời trang này. Hãy giữ phiên đăng nhập đến khi lập chỉ mục xong.</Alert>
+    )
+  if (!doc.indexingAvailable)
+    return (
+      <Alert>
+        AI hiện không khả dụng cho tài liệu này. Bạn vẫn có thể đọc, chỉnh sửa và tải tệp gốc.
+      </Alert>
+    )
+  return (
+    <div className="space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/50 p-4 text-sm text-slate-700">
+      {doc.indexingBusy && (
+        <Alert>
+          AI đang bận. Bạn vẫn còn nguyên lượt xử lý. Hãy xác nhận lại khi muốn tiếp tục.
+        </Alert>
+      )}
+      <p>
+        Để tìm các đoạn liên quan đến câu hỏi, BrainSpace cần gửi tiêu đề và {doc.chunkCount} đoạn
+        văn bản đến Google Gemini.
+      </p>
+      <Button
+        busy={index.isPending}
+        onClick={() => {
+          index.reset()
+          setReview({ id: doc.id, updatedAt: doc.updatedAt })
+        }}
+      >
+        Lập chỉ mục AI
+      </Button>
+      {index.isError && <Alert tone="error">{libraryError(index.error)}</Alert>}
+      {review && !current && !index.isPending && !index.isError && !index.isSuccess && (
+        <Alert>Tài liệu đã thay đổi. Hãy kiểm tra nội dung rồi xác nhận lại.</Alert>
+      )}
+      {current && (
+        <ConfirmationDialog
+          title="Gửi văn bản đến Google Gemini?"
+          confirmLabel="Đồng ý gửi"
+          scrollableBody
+          busy={index.isPending}
+          onCancel={() => setReview(null)}
+          onConfirm={() => {
+            if (submitting.current) return
+            submitting.current = true
+            index.mutate(
+              {
+                method: 'POST',
+                path: '/documents/' + review.id + '/index',
+                json: { confirmProviderTransfer: true, expectedUpdatedAt: review.updatedAt },
+                schema: indexAccepted,
+              },
+              {
+                onSettled: () => {
+                  submitting.current = false
+                  setReview(null)
+                },
+              },
+            )
+          }}
+        >
+          <p>
+            BrainSpace sẽ gửi tiêu đề “{doc.title}” và toàn bộ văn bản đã trích xuất để tạo chỉ mục
+            tìm kiếm. Tệp gốc vẫn ở thư viện.
+          </p>
+          <p>
+            Ở gói miễn phí, Google có thể dùng nội dung để cải thiện sản phẩm và cho người xem xét.
+          </p>
+          <p className="font-semibold">
+            Chỉ gửi tài liệu mẫu được phép sử dụng. Không gửi dữ liệu cá nhân, tài liệu riêng tư
+            hoặc bí mật.
+          </p>
+        </ConfirmationDialog>
+      )}
+    </div>
+  )
+}
+
 function ProcessingFailure({ doc }: { doc: DocumentDetail }) {
   const retry = useChange()
   return (
     <div className="space-y-3">
       <Alert tone="error">
         {processingError(doc.failureCode)} Bạn vẫn có thể tải tệp gốc.
+        {doc.canRetry &&
+          doc.failureCode === 'EMBEDDING_FAILED' &&
+          ' Thử lại sẽ dùng một lượt xử lý. Bạn cần xác nhận lại trước khi gửi đến Google Gemini.'}
         {!doc.canRetry && ' Đã hết lượt xử lý.'}
       </Alert>
       {doc.canRetry && (

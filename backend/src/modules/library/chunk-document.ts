@@ -5,7 +5,7 @@ import { MAX_TEXT, ProcessingError, type Segment } from './document-text.js'
 export const CHUNKING_VERSION = 'word-aware-char-v1'
 const SIZE = 420
 const OVERLAP = 80
-const MAX_CHUNKS = 100
+export const MAX_CHUNKS = 100
 
 function chunkId(
   documentId: string,

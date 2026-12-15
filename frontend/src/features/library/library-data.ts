@@ -26,6 +26,9 @@ const summary = z.object({
     .max(10 * 1024 * 1024),
   mimeType: z.enum(['application/pdf', 'text/plain']),
   status: statuses,
+  indexing: z.boolean().default(false),
+  indexingBusy: z.boolean().default(false),
+  indexingAvailable: z.boolean().default(false),
   chunkCount: z.int().nonnegative().default(0),
   processingAttempts: z.int().nonnegative().default(0),
   failureCode: z.string().nullable().default(null),
@@ -35,8 +38,12 @@ const summary = z.object({
 export const detail = summary.extend({ extractedText: z.string().nullable() })
 export type DocumentInfo = z.infer<typeof summary>
 export type DocumentDetail = z.infer<typeof detail>
-export function needsExtraction(doc: DocumentInfo) {
-  return doc.status === 'UPLOADED' || (doc.status === 'PROCESSING' && doc.chunkCount === 0)
+export const indexAccepted = z.object({ id: z.uuid(), status: z.literal('PROCESSING') })
+export function needsPolling(doc: DocumentInfo) {
+  return (
+    doc.status === 'UPLOADED' ||
+    (doc.status === 'PROCESSING' && (doc.chunkCount === 0 || doc.indexing))
+  )
 }
 export function processingError(code: string | null) {
   switch (code) {
@@ -78,6 +85,12 @@ export const stamp = (value: string) =>
   new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
 export function libraryError(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === 'AI_UNAVAILABLE')
+      return 'AI hiện không khả dụng. Bạn vẫn có thể sử dụng thư viện.'
+    if (error.code === 'INDEX_SOURCE_INVALID')
+      return 'Văn bản và các đoạn trích không khớp. Bạn vẫn có thể tải tệp gốc.'
+    if (error.code === 'INDEX_NOT_AVAILABLE')
+      return 'Tài liệu đã thay đổi hoặc chưa thể lập chỉ mục. Hãy kiểm tra lại trước khi xác nhận.'
     if (error.code === 'PROCESSING_LIMIT_REACHED') return 'Đã hết lượt xử lý tài liệu này.'
     if (error.code === 'DOCUMENT_NOT_FAILED') return 'Trạng thái tài liệu đã thay đổi.'
     if (error.code === 'CLEANUP_PENDING')

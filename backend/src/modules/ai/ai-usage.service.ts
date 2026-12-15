@@ -10,6 +10,8 @@ import { AiError } from './ai-error.js'
 const GENERATION = ['GENERATE_TEXT', 'GENERATE_STRUCTURED'] as const
 const OPERATIONS = [...GENERATION, 'EMBED'] as const
 export type AiOperation = (typeof OPERATIONS)[number]
+// Internal, DB-only check of a consumer's source in the dispatch transaction.
+export type DispatchGuard = (tx: Prisma.TransactionClient) => Promise<void>
 const identitySchema = z.object({
   id: z.uuid(),
   sessionId: z.uuid(),
@@ -18,7 +20,7 @@ const identitySchema = z.object({
 
 export interface AiUsage {
   reserve(identity: AuthIdentity, operation: AiOperation, requestKey: string): Promise<string>
-  dispatch(identity: AuthIdentity, id: string): Promise<void>
+  dispatch(identity: AuthIdentity, id: string, guard?: DispatchGuard): Promise<void>
   cancel(id: string): Promise<void>
   finish(id: string, status: 'SUCCESS' | 'FAILED', tokenCount: number | null): Promise<void>
 }
@@ -40,6 +42,7 @@ function withUserLock<T>(
   db: Database,
   actor: AuthIdentity,
   work: (tx: Tx, userId: string, now: Date) => Promise<T>,
+  guard?: DispatchGuard,
 ) {
   // A missing sessionId must never drop the session filter in Prisma.
   const verified = identitySchema.safeParse(actor)
@@ -50,6 +53,8 @@ function withUserLock<T>(
       async (tx) => {
         // READ COMMITTED sees the previous worker's dispatch after acquiring this lock.
         await tx.$queryRaw`SELECT id FROM users WHERE id = ${identity.id}::uuid FOR NO KEY UPDATE`
+        // Recheck session and sample DB time after any wait for the source.
+        await guard?.(tx)
         await requireRole(tx, identity, ['STUDENT', 'INSTRUCTOR'])
         // Transaction start may have been yesterday. Use one DB timestamp for the decision and write.
         const [clock] = await tx.$queryRaw<
@@ -114,22 +119,27 @@ export function createAiUsage(db: Database) {
         return row.id
       })
     },
-    async dispatch(actor, id) {
-      await withUserLock(db, actor, async (tx, userId, now) => {
-        const row = await tx.aiUsageLog.findFirst({
-          where: { ...pending(userId), id, dispatchedAt: null },
-          select: { operation: true, createdAt: true },
-        })
-        if (!row) throw new AiError('DUPLICATE_REQUEST')
-        if (now.getTime() - row.createdAt.getTime() >= quotaPolicy.expiryMs)
-          throw new AiError('RESERVATION_EXPIRED')
-        if (row.operation !== 'EMBED') await checkQuota(tx, userId, now)
-        const result = await tx.aiUsageLog.updateMany({
-          where: { id, userId, status: 'PENDING', dispatchedAt: null },
-          data: { dispatchedAt: now },
-        })
-        if (result.count !== 1) throw new AiError('DUPLICATE_REQUEST')
-      })
+    async dispatch(actor, id, guard) {
+      await withUserLock(
+        db,
+        actor,
+        async (tx, userId, now) => {
+          const row = await tx.aiUsageLog.findFirst({
+            where: { ...pending(userId), id, dispatchedAt: null },
+            select: { operation: true, createdAt: true },
+          })
+          if (!row) throw new AiError('DUPLICATE_REQUEST')
+          if (now.getTime() - row.createdAt.getTime() >= quotaPolicy.expiryMs)
+            throw new AiError('RESERVATION_EXPIRED')
+          if (row.operation !== 'EMBED') await checkQuota(tx, userId, now)
+          const result = await tx.aiUsageLog.updateMany({
+            where: { id, userId, status: 'PENDING', dispatchedAt: null },
+            data: { dispatchedAt: now },
+          })
+          if (result.count !== 1) throw new AiError('DUPLICATE_REQUEST')
+        },
+        guard,
+      )
     },
     async cancel(id) {
       // A failed or ambiguous dispatch must never cancel an already dispatched request.

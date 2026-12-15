@@ -14,6 +14,9 @@ import { createAccountRouter } from '../../backend/dist/modules/account/account.
 import { createSessionVerifier } from '../../backend/dist/modules/auth/session-verifier.js'
 import { createCourseRouter } from '../../backend/dist/modules/course/course.routes.js'
 import { createLibraryRouter } from '../../backend/dist/modules/library/library.routes.js'
+import { createDocumentIndexer } from '../../backend/dist/modules/library/document-indexer.js'
+import { createAiService } from '../../backend/dist/modules/ai/ai.service.js'
+import { createAiUsage } from '../../backend/dist/modules/ai/ai-usage.service.js'
 import { processNextDocument } from '../../backend/dist/modules/library/document-worker.js'
 import { createLocalObjectStorage } from '../../backend/dist/storage/object-storage.js'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
@@ -41,8 +44,9 @@ async function start(t) {
     throw new Error('Isolated test database required')
   const db = createDatabase(url.href)
   t.after(() => db.$disconnect())
-  const [identity] = await db.$queryRaw`SELECT current_database() AS db, current_user AS role`
-  assert.deepEqual(identity, { db: 'brainspace_test', role: 'brainspace_app' })
+  const [identity] =
+    await db.$queryRaw`SELECT current_database() AS db, current_user AS role, EXISTS(SELECT 1 FROM pg_extension WHERE extname='vector') AS vector`
+  assert.deepEqual(identity, { db: 'brainspace_test', role: 'brainspace_app', vector: true })
   const secret = randomBytes(32).toString('hex')
   const config = readEnv({
     NODE_ENV: 'test',
@@ -52,13 +56,33 @@ async function start(t) {
   const root = await mkdtemp(join(tmpdir(), 'brainspace-browser-'))
   const storage = createLocalObjectStorage(root)
   t.after(() => rm(root, { recursive: true, force: true }))
+  const mock = { calls: 0, gate: null, fail: false, disabled: true }
+  const provider = {
+    metadata: {
+      provider: 'gemini',
+      embeddingModel: 'gemini-embedding-2',
+      formatVersion: 'gemini2-qa-v1',
+      dimension: 768,
+    },
+    embed: (inputs, _, dispatch) =>
+      dispatch(async () => {
+        mock.calls++
+        await mock.gate?.promise
+        if (mock.fail) throw new Error('fixture failure')
+        return { value: inputs.map(() => Array(768).fill(0.1)) }
+      }),
+  }
+  const indexer = createDocumentIndexer(db, createAiService(provider, createAiUsage(db), 30000))
+  const disabled = createLibraryRouter(db, verifySession, storage)
+  const enabled = createLibraryRouter(db, verifySession, storage, Date.now, indexer)
+  t.after(() => indexer.stop())
   const app = createApp(config, {
     verifySession,
     accountRouter: createAccountRouter(db, secret, verifySession, config, async () => {
       throw new Error('Mail disabled')
     }),
     courseRouter: createCourseRouter(db, verifySession),
-    libraryRouter: createLibraryRouter(db, verifySession, storage),
+    libraryRouter: (req, res, next) => (mock.disabled ? disabled : enabled)(req, res, next),
   })
   const api = app.listen(0, '127.0.0.1')
   t.after(() => api.close())
@@ -73,11 +97,11 @@ async function start(t) {
   })
   t.after(() => vite.close())
   await vite.listen()
-  return { db, storage, apiPort }
+  return { db, storage, apiPort, mock, indexer }
 }
 
 test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async (t) => {
-  const { db, storage, apiPort } = await start(t)
+  const { db, storage, apiPort, mock, indexer } = await start(t)
   const browser = await chromium.launch({ channel: 'chrome' })
   t.diagnostic('Chrome ' + browser.version())
   const users = []
@@ -90,8 +114,10 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
       [1440, 900],
     ]) {
       await t.test(
-        `${width}×${height} owner CRUD, upload, download, tags, filters and processing`,
+        `${width}×${height} owner CRUD, extraction, disabled AI, consent and indexing`,
         async (t) => {
+          mock.disabled = true
+          const before = mock.calls
           const password = randomBytes(20).toString('hex') + 'Aa1!'
           const email = randomUUID() + '@example.test'
           const user = await db.user.create({
@@ -289,6 +315,9 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
           await waiting.waitFor()
           await main.getByText(txt.toString()).waitFor()
           await check('extracted')
+          await main.getByText(/AI hiện không khả dụng/).waitFor()
+          assert.equal(await button('Lập chỉ mục AI').count(), 0)
+          assert.equal(await button('Tải xuống').isEnabled(), true)
           let reads = 0
           const count = (req) => {
             if (req.url() + '/retry' === retryUrl && req.method() === 'GET') reads++
@@ -298,6 +327,7 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
           await page.waitForTimeout(3300)
           page.off('request', count)
           assert.equal(reads, 0, 'polling stopped after extraction')
+          mock.disabled = false
           await link('Thư viện của tôi').press('Enter')
           await react.getByText('Đã trích xuất, chờ lập chỉ mục').waitFor()
           await txtLink.getByText('Đã trích xuất, chờ lập chỉ mục').waitFor()
@@ -305,7 +335,75 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
           await react.press('Enter')
           await main.getByRole('heading', { name: 'Văn bản trích xuất' }).waitFor()
           await main.locator('section p').filter({ hasText: /React/ }).waitFor()
+          const index = button('Lập chỉ mục AI')
+          const indexUrl = listUrl + '/' + new URL(page.url()).pathname.split('/').at(-1) + '/index'
+          await index.press('Enter')
+          const dialog = page.getByRole('dialog')
+          await dialog.getByText(/Không gửi dữ liệu cá nhân/).waitFor()
+          await dialog.getByText(/Google có thể dùng nội dung/).waitFor()
+          await check('consent')
+          await confirm('Hủy')
+          assert.equal(mock.calls, before)
+          let submissions = 0
+          page.on('request', (req) => {
+            if (req.method() === 'POST' && req.url() === indexUrl) submissions++
+          })
+          const accept = async (doubleClick = false) => {
+            await index.click()
+            const [response] = await Promise.all([
+              page.waitForResponse((r) => r.url() === indexUrl && r.request().method() === 'POST'),
+              doubleClick
+                ? dialog.getByRole('button', { name: 'Đồng ý gửi', exact: true }).dblclick()
+                : confirm('Đồng ý gửi'),
+            ])
+            const payload = response.request().postDataJSON()
+            assert.equal(
+              new Date(payload.expectedUpdatedAt).toISOString(),
+              payload.expectedUpdatedAt,
+            )
+            assert.deepEqual(payload, {
+              confirmProviderTransfer: true,
+              expectedUpdatedAt: payload.expectedUpdatedAt,
+            })
+            assert.equal(response.status(), 202)
+          }
+          if (width === 320 || width === 1280) {
+            mock.fail = true
+            await accept()
+            await main.getByText(/Chưa thể lập chỉ mục/).waitFor()
+            mock.fail = false
+            await retry.click()
+            await waiting.waitFor()
+            assert.equal(mock.calls, before + 1, 'retry requires fresh confirmation')
+          }
+          const previousSubmissions = submissions
+          const previousCalls = mock.calls
+          const chunkCount = await db.documentChunk.count({
+            where: { documentId: new URL(page.url()).pathname.split('/').at(-1) },
+          })
+          assert.ok(chunkCount > 0)
+          mock.gate = Promise.withResolvers()
+          try {
+            await accept(true)
+            await main.getByText('Đang lập chỉ mục AI', { exact: true }).waitFor()
+            assert.equal(await index.count(), 0)
+            await check('indexing')
+            await page.reload()
+            await main.getByText('Đang lập chỉ mục AI', { exact: true }).waitFor()
+            assert.equal(await index.count(), 0)
+            assert.equal(await main.getByText('Đã sẵn sàng', { exact: true }).count(), 0)
+            assert.equal(submissions, previousSubmissions + 1)
+            assert.equal(mock.calls, previousCalls + 1)
+          } finally {
+            mock.gate.resolve()
+            await indexer.drain()
+          }
+          await main.getByText('Đã sẵn sàng', { exact: true }).waitFor()
+          assert.equal(submissions, previousSubmissions + 1)
+          assert.equal(mock.calls, previousCalls + Math.ceil(chunkCount / 4))
+          await check('ready')
           await link('Thư viện của tôi').press('Enter')
+          await react.getByText('Đã sẵn sàng').waitFor()
           for (const item of [react, txtLink]) {
             await item.click()
             await button('Xóa').click()
@@ -320,10 +418,12 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
     }
   } finally {
     await browser.close()
+    await indexer.stop()
     const where = { ownerId: { in: users } }
     await db.$transaction([
       db.document.deleteMany({ where }),
       db.tag.deleteMany({ where }),
+      db.aiUsageLog.deleteMany({ where: { userId: { in: users } } }),
       db.user.deleteMany({ where: { id: { in: users } } }),
     ])
   }

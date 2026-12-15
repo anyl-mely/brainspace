@@ -6,6 +6,8 @@ import { createLearningPathRouter } from './modules/learning-path/learning-path.
 import { createAccountRouter } from './modules/account/account.routes.js'
 import { readEnv } from './config/env.js'
 import { createLibraryRouter } from './modules/library/library.routes.js'
+import { createDocumentIndexer } from './modules/library/document-indexer.js'
+import { indexingAi } from './modules/ai/index.js'
 import { createNotesRouter } from './modules/notes/notes.routes.js'
 import { startCleanup } from './modules/library/document-cleanup.js'
 import { startDocumentWorker } from './modules/library/document-worker.js'
@@ -17,11 +19,12 @@ function main(): void {
   const db = createDatabase(databaseConfig.url)
   const verifySession = createSessionVerifier(db, databaseConfig.jwtSecret)
   const storage = createObjectStorage(config.nodeEnv)
+  const indexer = createDocumentIndexer(db, indexingAi(db), config.documentProcessingFrom)
   const app = createApp(config, {
     verifySession,
     courseRouter: createCourseRouter(db, verifySession),
     learningPathRouter: createLearningPathRouter(db, verifySession),
-    libraryRouter: createLibraryRouter(db, verifySession, storage),
+    libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
     notesRouter: createNotesRouter(db, verifySession),
     accountRouter: createAccountRouter(
       db,
@@ -52,9 +55,9 @@ function main(): void {
 
   const shutdown = () => {
     stopCleanup?.()
-    const drained = stopWorker?.()
+    const drained = Promise.all([stopWorker?.(), indexer.stop()])
     server.close((error) => {
-      void Promise.resolve(drained)
+      void drained
         .then(() => db.$disconnect())
         .catch(() => {
           process.exitCode = 1

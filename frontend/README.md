@@ -16,7 +16,7 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 
 ## Chức năng đã triển khai
 
-- [Thư viện kiến thức](src/features/library) ở `/app/library` có danh sách, tìm và lọc, tải PDF/TXT lên, sửa tiêu đề, gán thẻ, tải xuống riêng tư và xác nhận xóa. Mở từ Sidebar hoặc lối tắt Dashboard. [Màn hình](../docs/design/UI_DESIGN.md#knowledge-library-core) · [API và grant 60 giây](../docs/design/API_SPECIFICATION.md#knowledge-library-core)
+- [Thư viện kiến thức](src/features/library) ở `/app/library` có danh sách, tìm và lọc, tải PDF/TXT lên, sửa tiêu đề, gán thẻ, tải xuống riêng tư và xác nhận xóa. Chi tiết theo dõi trích xuất và [lập chỉ mục AI](../docs/design/API_SPECIFICATION.md#lập-chỉ-mục-ai) sau khi xác nhận đúng phiên bản đã xem. Nếu dữ liệu thay đổi, cần mở lại hộp thoại. Khi AI bận trước batch đầu, người dùng giữ lượt và có thể xác nhận lại. AI tắt mặc định, CRUD vẫn hoạt động. Mở từ Sidebar hoặc lối tắt Dashboard. [Màn hình](../docs/design/UI_DESIGN.md#knowledge-library-core) · [API và grant 60 giây](../docs/design/API_SPECIFICATION.md#knowledge-library-core)
 
 - [Lộ trình học tập](src/features/learning-path) tại `/app/paths` cho phép STUDENT và INSTRUCTOR tạo lộ trình thủ công, tìm kiếm, sắp xếp nhiệm vụ theo chủ đề và theo dõi tiến độ. [Hợp đồng Learning Path Core](../docs/design/API_SPECIFICATION.md#learning-path-core)
 

@@ -156,14 +156,14 @@ Quy trình migration: PR thiết kế → chạy migration phát triển trên c
 
 ### Vector storage
 
-Provider spike #8 đã xác minh:
+Spike #8 chọn baseline. [Schema hiện hành](../../backend/prisma/schema.prisma) và [kiểm thử #25](../development/TESTING_GUIDE.md#embedding-và-retrieval) xác minh phần lưu trữ và truy vấn trên PostgreSQL.
 
 - Provider: Gemini Developer API.
 - Generation: gemini-3.5-flash-lite.
 - Embedding: gemini-embedding-2.
 - Dimension: 768.
 - PostgreSQL column: vector(768).
-- Prisma field dự kiến: Unsupported("vector(768)").
+- Prisma field là Unsupported("vector(768)").
 - Embedding format version: gemini2-qa-v1.
 - Similarity: cosine distance, toán tử <=>.
 - Unique(document_id, chunk_index).
@@ -181,7 +181,7 @@ Tham chiếu: [RAG Provider Spike](RAG_PROVIDER_SPIKE.md).
 
 ### Document Processing Core
 
-[Migration #24](../../backend/prisma/migrations/20261215_document_processing/migration.sql) giữ dữ liệu cũ, FK và enum. `processing_attempts` là số lượt đã nhận, mặc định 0, có CHECK không âm. [Service](../../backend/src/modules/library/library.service.ts) và [worker](../../backend/src/modules/library/document-worker.ts) giới hạn 3 lượt. `processing_started_at` là giờ DB bắt đầu lượt trích xuất, kiểu timestamptz(3) nullable. Không dùng `updated_at` vì sửa metadata cũng đổi giá trị này. Index `documents_processing_idx` bắt đầu bằng status và thời điểm nhận việc, dùng cho hàng đợi liên owner và tìm lease hết hạn.
+[Migration #24](../../backend/prisma/migrations/20261215_document_processing/migration.sql) giữ dữ liệu cũ, FK và enum. `processing_attempts` là số lượt đã nhận, mặc định 0, có CHECK không âm. [Service](../../backend/src/modules/library/library.service.ts) và [worker](../../backend/src/modules/library/document-worker.ts) giới hạn 3 lượt. `processing_started_at` là giờ DB nhận việc trích xuất hoặc gia hạn lập chỉ mục, kiểu timestamptz(3) nullable. Không dùng `updated_at` vì sửa metadata cũng đổi giá trị này. Index `documents_processing_idx` bắt đầu bằng status và thời điểm nhận việc, dùng cho hàng đợi liên owner và tìm lease hết hạn.
 
 - Worker chọn một dòng UPLOADED theo `created_at, id`, khóa `FOR UPDATE SKIP LOCKED`, tăng số lượt và chuyển PROCESSING trong cùng câu lệnh. Không giữ khóa trong lúc đọc storage hoặc chạy parser.
 - Khi ghi kết quả hoặc lỗi, khóa lại theo ID, owner, key, trạng thái PROCESSING, văn bản NULL, số lượt và thời điểm nhận việc. Kiểm tra lease 60 giây bằng giờ DB sau khi khóa. Bỏ qua kết quả cũ, tài liệu đã xóa hoặc DELETING. Thành công thay toàn bộ chunk và lưu `extracted_text` trong một transaction, đặt lease NULL, giữ PROCESSING. Lỗi ghi FAILED với mã chuẩn. Sau restart và mỗi vòng worker, tối đa 20 dòng PROCESSING thiếu văn bản với lease hết hạn hoặc bị thiếu chuyển FAILED, mã `PROCESSING_TIMEOUT`. Không tự xử lý lại. Xem [retry](API_SPECIFICATION.md#document-processing-core).
@@ -194,8 +194,31 @@ Tham chiếu: [RAG Provider Spike](RAG_PROVIDER_SPIKE.md).
 Trên Development, giữ [mốc bảo vệ tài liệu cũ](../../backend/README.md#knowledge-library-core) cho cả bước lập chỉ mục. Không tự quét hoặc gửi tài liệu trước mốc cho provider. Chỉ đưa tài liệu cũ vào xử lý sau khi có xác nhận phạm vi và quyền của chủ sở hữu. Tài liệu còn UPLOADED phải qua trích xuất trước. Không gỡ mốc để xử lý một tệp riêng lẻ.
 
 1. Lấy đúng owner, PROCESSING, văn bản khác NULL, lease trích xuất NULL và 1–100 chunk theo `chunkIndex ASC`. Giữ ID, thứ tự, nội dung và số lượt khi nhận. Retry sau lỗi embedding dùng lại các đoạn đã lưu. #24 không có worker embedding.
-2. [Shared AI Service](../architecture/AI_SERVICE.md) yêu cầu identity hợp lệ từ phiên và quyền gửi dữ liệu. #25 cần cung cấp ngữ cảnh xác thực này khi gọi `embed(identity,{requestKey,inputs})`. Không suy ra phiên từ ownerId. Dùng UUIDv4 riêng cho từng batch logic 1–4 chuỗi. Kiểm tra lại từng chuỗi sau khi định dạng, tối đa 4.096 byte UTF-8. Chunk thô tối đa 1.680 byte. Không suy số token từ số ký tự. Ghi token do provider đo nếu có.
+2. [Shared AI Service](../architecture/AI_SERVICE.md) yêu cầu identity hợp lệ từ phiên và quyền gửi dữ liệu. #25 cung cấp ngữ cảnh xác thực này và hàm kiểm tra nguồn khi gọi `embed`. Không suy ra phiên từ ownerId. Dùng UUIDv4 riêng cho từng batch logic 1–4 chuỗi. Kiểm tra lại từng chuỗi sau khi định dạng, tối đa 4.096 byte UTF-8. Chunk thô tối đa 1.680 byte. Không suy số token từ số ký tự. Ghi token do provider đo nếu có.
 3. Trước khi chốt, khóa lại Document và đối chiếu owner, PROCESSING, lượt xử lý và toàn bộ tập ID theo thứ tự. Kiểm đủ vector 768 chiều, hữu hạn, norm khác 0, cùng model và format. Lưu trọn bộ và chuyển READY trong cùng giao dịch. Lỗi hoặc thiếu vector không được READY. Khi thất bại xác định, giữ text và chunk, ghi FAILED với `EMBEDDING_FAILED` nếu lượt còn hợp lệ. Bỏ kết quả cũ hoặc mất nguồn. [Adapter giả trong test](../../backend/tests/document-processing.integration.test.ts) chỉ mô phỏng bước này.
+
+### Lập chỉ mục và truy xuất
+
+[#25](https://github.com/anyl-mely/brainspace/issues/25) dùng lại `documents_processing_idx`, `processing_attempts`, `processing_started_at`, `vector(768)` và hai cột metadata. Không có migration, backfill hay hàng đợi chứa Bearer. Hai bước dùng chung một lượt. Mốc `DEV_DOCUMENT_PROCESSING_FROM` áp dụng cho nhận việc và phục hồi.
+
+| PROCESSING | Lease NULL | Lease khác NULL |
+|---|---|---|
+| `extracted_text IS NULL` | Trích xuất thiếu lease, #24 phục hồi | Đang trích xuất, hạn 60 giây |
+| `extracted_text IS NOT NULL` | Đã trích xuất, chờ chủ sở hữu xác nhận | Đang lập chỉ mục, hạn 180 giây từ lần gia hạn gần nhất |
+
+[Indexer](../../backend/src/modules/library/document-indexer.ts) khóa Document theo owner, nhận đúng bản đang chờ bằng UPDATE có điều kiện và đọc 1–100 đoạn liên tiếp từ 0. Giữ tiêu đề tại lúc nhận việc và tập đoạn đã sắp xếp trong bộ nhớ. Sửa tiêu đề sau khi nhận việc không đổi nội dung gửi hoặc tự lập chỉ mục lại. Mỗi process có hai chỗ, kể cả lúc nhận việc. Mỗi tài liệu chạy tuần tự tối đa 25 batch.
+
+Phiên bản được xác nhận là `updated_at` chính xác đến mili giây. Khóa dòng theo owner rồi đối chiếu trong UPDATE nhận việc. Sửa thông tin, retry, nhận và trả claim đều cập nhật phiên bản. Gia hạn chỉ thay `processing_started_at`. Nếu #26 báo `CONCURRENCY_LIMIT` ngay lần đặt chỗ đầu, trước khi vào guard dispatch, worker khóa và kiểm lại đúng lease còn hạn, owner, object key, trạng thái và attempt. Worker đặt lease về NULL và lưu dấu `INDEX_BUSY` trong `failure_reason` của PROCESSING. DTO chỉ công bố `indexingBusy=true`. Claim kế tiếp xóa dấu này. Giữ nguyên lượt, văn bản và các đoạn.
+
+[Kiểm chứng nguồn](../../backend/src/modules/library/index-source.ts) chạy khi claim, trong guard từng batch, trước commit và ở ba lần kiểm tra retrieval. Giới hạn kích thước trước khi xử lý nội dung. Duyệt 1–100 đoạn theo thứ tự, kiểm MIME, chỉ số, trang, độ dài và nội dung từng lát UTF-16. TXT có một segment và trang NULL. PDF nhóm các segment liên tiếp, mỗi nhóm một trang, số trang tăng và có thể nhảy qua trang trắng. Lấy offset cuối lớn nhất của từng nhóm làm độ dài trang đã trim. Con trỏ chỉ bỏ hai LF đúng chỗ nối trang và phải dùng hết văn bản. Gọi lại `chunkDocument` để so tổng số và từng trường, gồm ID UUIDv8, ranh giới và phần chồng lấn.
+
+Phép kiểm chứng này xác nhận tính nhất quán nội bộ. Nếu cả metadata lẫn ID bị thay đồng bộ, chuỗi văn bản ghép không thể tự chứng minh số trang trong PDF gốc. Không đọc lại private object, không thêm cột hay migration.
+
+Trước mỗi batch, khóa dòng rồi kiểm ID, owner, object key, PROCESSING, văn bản khác NULL, lượt, lease cũ và hạn bằng `clock_timestamp()`. Chỉ khi tất cả khớp mới cấp mốc mới. 180 giây bao gồm cửa sổ chuẩn bị 120 giây, timeout 30 giây và thời gian giao dịch ngắn. [Kiểm tra phiên](../../backend/src/modules/library/library-db.ts) và nguồn tại dispatch, không giữ khóa trong khi chờ mạng. Lúc chốt, khóa phiên, Document và toàn bộ đoạn, đối chiếu lại cả ID, thứ tự, nội dung, segment, trang và offset. Ghi bằng `UPDATE … FROM (VALUES …)` có tham số, kiểm số hàng và kiểm lại quyền, lease trước khi chuyển READY trong cùng transaction.
+
+Các lỗi còn lại khi claim vẫn hợp lệ, kể cả hết chỗ sau batch đầu, timeout và kết quả không chắc chắn, chuyển FAILED với `EMBEDDING_FAILED`, giữ nguyên text và chunk. [Worker](../../backend/src/modules/library/document-worker.ts) phục hồi tối đa 20 lease lập chỉ mục hết hạn mỗi vòng bằng `FOR UPDATE SKIP LOCKED`, kể cả khi AI tắt. Tiến trình khác có thể vẫn đang chạy nên restart không thu hồi lease còn hạn. Kết quả muộn không ghi đè lượt mới, DELETING hoặc READY. Không tự gửi lại. Chủ sở hữu cần [retry rồi xác nhận](API_SPECIFICATION.md#lập-chỉ-mục-ai).
+
+[Retrieval](../../backend/src/modules/library/retrieval.service.ts) khóa lại tài liệu và kiểm toàn bộ index trước gọi AI, tại dispatch và sau khi nhận vector query. Nguồn sai hoặc thay đổi so với bản đã kiểm, thiếu vector, sai model/format hoặc tập rỗng đều chặn truy xuất. SQL tham số lọc owner, ID tài liệu, READY, vector và metadata trước `LIMIT`, xếp theo `1 - (embedding <=> query)` giảm dần, rồi `chunk_index, id` tăng dần. Exact search trên tối đa 100 đoạn không cần index ANN. Giữ khóa nguồn đến hết truy vấn và kiểm lại phiên trước khi trả. [Giới hạn context và bàn giao](../architecture/AI_SERVICE.md#embedding-và-retrieval).
 
 ### Delete, archive và idempotency
 
@@ -204,7 +227,7 @@ Trên Development, giữ [mốc bảo vệ tài liệu cũ](../../backend/README
   course có enrollment phải được archive.
 - Path: cascade items; giữ topic còn được tham chiếu.
 - [Library Core](API_SPECIFICATION.md#knowledge-library-core) dùng lại [schema](../../backend/prisma/schema.prisma) và [FK hiện hữu](../../backend/prisma/migrations/20261207_init/migration.sql). Không cần DDL. `documents.status = DELETING` chặn truy cập ngay sau commit, xóa extracted text và thay citation có nguồn này bằng `[{"available":false}]`. Áp dụng cho hội thoại của owner gắn với tài liệu và dữ liệu citation chứa UUID tài liệu hoặc chunk của nó. Chính sách một nguồn mỗi hội thoại thay toàn bộ trường citation bị ảnh hưởng, giữ nội dung tin nhắn.
-- [Dọn tệp](../../backend/src/modules/library/document-cleanup.ts) ngoài transaction rồi xóa Document theo ID, owner, key và DELETING. FK cascade xóa DocumentChunk và DocumentTag. SET NULL giữ Note, Quiz, FlashcardDeck, Conversation và tài nguyên con, gồm bài làm, thẻ và tin nhắn. Nếu thao tác thất bại, retry từ DELETING. Xóa Tag chỉ cascade DocumentTag. Khi tích hợp #25 và #27, kiểm owner và READY trước retrieval và kiểm lại quyền trước ghi hoặc mở citation.
+- [Dọn tệp](../../backend/src/modules/library/document-cleanup.ts) ngoài transaction rồi xóa Document theo ID, owner, key và DELETING. FK cascade xóa DocumentChunk và DocumentTag. SET NULL giữ Note, Quiz, FlashcardDeck, Conversation và tài nguyên con, gồm bài làm, thẻ và tin nhắn. Nếu thao tác thất bại, retry từ DELETING. Xóa Tag chỉ cascade DocumentTag. #25 kiểm owner và READY trước retrieval. #27 cần kiểm lại quyền trước ghi hoặc mở citation.
 - Quiz: giữ attempt snapshot và kết quả đã nộp.
 - Flashcard: xóa review theo chính sách MVP.
 - Reorder: kiểm tra đủ ID, không trùng, đúng ownership;
