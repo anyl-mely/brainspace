@@ -185,9 +185,8 @@ Tham chiếu: [RAG Provider Spike](RAG_PROVIDER_SPIKE.md).
 - Course: chỉ hard-delete bản nháp không có enrollment;
   course có enrollment phải được archive.
 - Path: cascade items; giữ topic còn được tham chiếu.
-- Document: chặn truy cập ngay, cleanup object/chunks,
-  giữ note/quiz/deck và đặt liên kết nguồn về null.
-- Citation của document bị xóa phải báo nguồn không khả dụng.
+- [Library Core](API_SPECIFICATION.md#knowledge-library-core) dùng lại [schema](../../backend/prisma/schema.prisma) và [FK hiện hữu](../../backend/prisma/migrations/20261207_init/migration.sql). Không cần DDL. `documents.status = DELETING` chặn truy cập ngay sau commit, xóa extracted text và thay citation có nguồn này bằng `[{"available":false}]`. Áp dụng cho hội thoại của owner gắn với tài liệu và dữ liệu citation chứa UUID tài liệu hoặc chunk của nó. Chính sách một nguồn mỗi hội thoại thay toàn bộ trường citation bị ảnh hưởng, giữ nội dung tin nhắn.
+- [Dọn tệp](../../backend/src/modules/library/document-cleanup.ts) ngoài transaction rồi xóa Document theo ID, owner, key và DELETING. FK cascade xóa DocumentChunk và DocumentTag. SET NULL giữ Note, Quiz, FlashcardDeck, Conversation và tài nguyên con, gồm bài làm, thẻ và tin nhắn. Nếu thao tác thất bại, retry từ DELETING. Xóa Tag chỉ cascade DocumentTag. Khi tích hợp #25 và #27, kiểm owner và READY trước retrieval và kiểm lại quyền trước ghi hoặc mở citation.
 - Quiz: giữ attempt snapshot và kết quả đã nộp.
 - Flashcard: xóa review theo chính sách MVP.
 - Reorder: kiểm tra đủ ID, không trùng, đúng ownership;

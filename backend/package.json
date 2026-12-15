@@ -30,6 +30,7 @@
     "pretypecheck": "npm run db:generate"
   },
   "dependencies": {
+    "@fastify/busboy": "3.2.7",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
     "bcryptjs": "3.0.3",
@@ -39,6 +40,7 @@
     "helmet": "8.3.0",
     "jose": "6.3.0",
     "nodemailer": "10.6.4",
+    "pdfjs-dist": "6.5.438",
     "pg": "8.23.1",
     "sharp": "0.35.6",
     "zod": "4.6.7"

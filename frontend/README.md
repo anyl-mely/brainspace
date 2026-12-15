@@ -16,6 +16,8 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 
 ## Chức năng đã triển khai
 
+- [Thư viện kiến thức](src/features/library) ở `/app/library` có danh sách, tìm và lọc, tải PDF/TXT lên, sửa tiêu đề, gán thẻ, tải xuống riêng tư và xác nhận xóa. Mở từ Sidebar hoặc lối tắt Dashboard. [Màn hình](../docs/design/UI_DESIGN.md#knowledge-library-core) · [API và grant 60 giây](../docs/design/API_SPECIFICATION.md#knowledge-library-core)
+
 - [Lộ trình học tập](src/features/learning-path) tại `/app/paths` cho phép STUDENT và INSTRUCTOR tạo lộ trình thủ công, tìm kiếm, sắp xếp nhiệm vụ theo chủ đề và theo dõi tiến độ. [Hợp đồng Learning Path Core](../docs/design/API_SPECIFICATION.md#learning-path-core)
 
 - [Tổng quan học tập](src/features/course/LearnerHome.tsx) tại `/app` hiển thị số liệu của người đang đăng nhập, bài chưa hoàn thành đầu tiên trong khóa được gợi ý, tiến độ và hoạt động ghi danh hoặc hoàn thành bài. [Hợp đồng Dashboard Core](../docs/design/API_SPECIFICATION.md#tổng-quan-học-tập)
@@ -47,7 +49,7 @@ Dùng Tailwind CSS, UI primitives và layout dùng chung. `ActionMenu` và `Conf
 
 ## Placeholder Modules
 
-`/app/library`, `/app/notes`, `/app/tutor`, `/app/quizzes`, `/app/flashcards` và `/app/analytics` hiển thị `PagePlaceholder`. Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
+`/app/notes`, `/app/tutor`, `/app/quizzes`, `/app/flashcards` và `/app/analytics` hiển thị `PagePlaceholder`. Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
 
 ## Development và Testing
 

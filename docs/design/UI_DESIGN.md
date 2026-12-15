@@ -187,6 +187,19 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 | UI-LEARN-01 — Khóa học đã ghi danh | `/app/enrollments` | STUDENT / INSTRUCTOR | COURSE-05/06 | Khóa đã archive: học viên cũ vẫn đọc nếu có quyền. Không đăng ký trùng. |
 | UI-LEARN-02 — Bài học và tiến độ | `/app/courses/:courseId/lessons/:lessonId` | STUDENT / INSTRUCTOR | COURSE-05/06 | Backend kiểm tra enrollment, owner/course và lesson. 403 sai role; 404 tài nguyên không có quyền nhìn thấy. |
 
+### Knowledge Library Core
+
+[Route thực tế](../../frontend/src/app/router/app-routes.tsx) · [UI](../../frontend/src/features/library) · [API](API_SPECIFICATION.md#knowledge-library-core). Các mô tả lịch sử về xử lý tài liệu và Smart Notes ở dưới vẫn là thiết kế.
+
+| Màn hình | Hành vi nghiệm thu #21–22 |
+|---|---|
+| `/app/library` | STUDENT/INSTRUCTOR mở từ Sidebar hoặc lối tắt Dashboard. Tìm tên và lọc thẻ, loại tệp, trạng thái. Điện thoại thu gọn bộ lọc. URL giữ điều kiện và trang khi đi đến chi tiết rồi quay lại. Thứ tự mới nhất trước. Có trạng thái chờ, trống, lỗi và thử lại. |
+| `/app/library/upload` | Chọn một file bằng bàn phím hoặc kéo thả. PDF tối đa 100 trang hoặc TXT UTF-8, tối đa 10 MiB. Sửa tiêu đề và chọn thẻ. Hiện trạng thái chờ thật cùng thông báo lưu cá nhân, chưa gửi đến AI. Lỗi giữ tệp để thử lại. |
+| `/app/library/:documentId` | Hiện trạng thái thực, loại, tên, kích thước, thời gian và thẻ. UPLOADED giải thích chưa xử lý. Văn bản có sẵn hiển thị dạng text. Có thể tải bản gốc, sửa metadata, xác nhận xóa. Cảnh báo khi điều hướng có thay đổi chưa lưu. Xóa không làm mất tài nguyên học tập độc lập. |
+| `/app/library/tags` | Tạo và đổi tên thẻ. Xác nhận gỡ thẻ khỏi mọi tài liệu trước khi xóa. Giải thích thẻ khác chủ đề học tập. |
+
+[Query và mutation](../../frontend/src/features/library/library-data.ts) dùng khóa theo ID, role và tham số tài nguyên. AuthProvider xóa cache khi mất phiên hoặc đổi tài khoản. [Client](../../frontend/src/lib/api/api-client.ts) gửi FormData hoặc nhận Blob đã kiểm tra. Grant chỉ đi qua body có Bearer, URL blob được thu hồi sau tải. Chưa mở Notes, trình soạn Markdown hay thao tác AI.
+
 ### 05 — Thư viện kiến thức
 
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/05-knowledge-library.svg).

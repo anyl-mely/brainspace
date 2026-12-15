@@ -54,6 +54,10 @@ export function LearnerHome() {
           <Link to="/app/paths" className={textLink}>
             <LayoutIcon name="path" className="hidden size-5 min-[390px]:block" /> Lộ trình của tôi
           </Link>
+          <Link to="/app/library" className={textLink}>
+            <LayoutIcon name="library" className="hidden size-5 min-[390px]:block" /> Thư viện của
+            tôi
+          </Link>
           <Link to="/app/enrollments" className={textLink}>
             <LayoutIcon name="book" className="hidden size-5 min-[390px]:block" /> Khóa học của tôi
           </Link>

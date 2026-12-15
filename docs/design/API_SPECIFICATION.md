@@ -1,6 +1,6 @@
 # Đặc tả REST API — BrainSpace 1.0
 
-Đường dẫn cơ sở là `/api/v1`. Phần đầu ghi hợp đồng M1–M2 tại `1cd243d`, quy tắc tính tiến độ 02C trên nền `f7dd021` và Dashboard Core trên nền `976c489`. Các mục đánh số bên dưới lưu thiết kế ban đầu và lịch sử thay đổi. Avatar upload nhận raw bytes. Tài liệu multipart thuộc thiết kế Library.
+Đường dẫn cơ sở là `/api/v1`. Phần đầu ghi hợp đồng M1–M2 tại `1cd243d`, quy tắc tính tiến độ 02C trên nền `f7dd021` và Dashboard Core trên nền `976c489`. Các mục đánh số bên dưới lưu thiết kế ban đầu và lịch sử thay đổi. Avatar upload nhận raw bytes. Hợp đồng upload multipart và tải tệp riêng tư nằm ở [Knowledge Library Core](#knowledge-library-core).
 
 ## Hợp đồng hiện hành M1–M2
 
@@ -149,6 +149,32 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 
 [Routes](../../backend/src/modules/learning-path/learning-path.routes.ts) · [Validation](../../backend/src/modules/learning-path/learning-path.schemas.ts) · [Service](../../backend/src/modules/learning-path/learning-path.service.ts) · [Frontend DTO](../../frontend/src/features/learning-path/path-data.ts) · [Kiểm thử](../development/TESTING_GUIDE.md#learning-path-core). PATH-02 và POST `/learning-paths/generate` chỉ thuộc thiết kế.
 
+### Knowledge Library Core
+
+[Router](../../backend/src/modules/library/library.routes.ts) · [Zod](../../backend/src/modules/library/library.schemas.ts) · [Service](../../backend/src/modules/library/library.service.ts) · [Client](../../frontend/src/features/library/library-data.ts). Áp dụng cho #21–22, LIB-01 đến LIB-04, BR-05/06/12. Bearer STUDENT hoặc INSTRUCTOR trên **mọi** request, kể cả nhận bytes. Backend lấy owner từ session, kiểm phiên lại trong giao dịch ghi. ADMIN nhận 403, thiếu phiên nhận 401. Tài nguyên khác owner, thẻ ngoài quyền hoặc tài liệu đã bị chặn trả 404. Response dùng `Cache-Control: private, no-store`.
+
+| Request dưới `/api/v1` | Input | Thành công |
+|---|---|---|
+| GET `/documents` | `search, tagId, type, status, page, limit, sort` | 200 trang Document |
+| POST `/documents` | multipart `file, title, tagIds?` | 201 chi tiết Document, `UPLOADED` |
+| GET `/documents/:id` | UUID | 200 chi tiết Document |
+| PATCH `/documents/:id` | `{title?,tagIds?}`, ít nhất một trường | 200 chi tiết Document |
+| DELETE `/documents/:id` | UUID | 204 rỗng khi đã hoàn tất dọn dẹp |
+| GET `/documents/:id/download` | UUID | 200 `{grant,expiresAt}` |
+| POST `/documents/:id/content` | JSON `{grant}` | 200 binary attachment |
+| GET `/tags` | `search, page, limit, sort` | 200 trang Tag |
+| POST `/tags` | `{name}` | 201 Tag |
+| PATCH `/tags/:id` | `{name}` | 200 Tag |
+| DELETE `/tags/:id` | UUID | 204 rỗng, chỉ xóa thẻ và liên kết |
+
+- Trang gồm `{items,pagination:{page,limit,total}}`. Page 1–100.000, limit 1–100, mặc định 1/20. Sort duy nhất `createdAt:desc`, thứ tự `createdAt DESC, id DESC`. Search tối đa 150 ký tự, tìm chuỗi con literal tiêu đề hoặc tên thẻ chuẩn hóa, không phân biệt hoa thường. Lọc `type=pdf` hoặc `txt`, `tagId` UUID thuộc owner, `status` thuộc UPLOADED, PROCESSING, READY, FAILED. Loại DELETING trước đếm và phân trang.
+- Tag gồm `id,name,createdAt,updatedAt`. Tên hiển thị qua NFKC, trim, gộp khoảng trắng. Khóa duy nhất theo owner và tên viết thường. Trùng tên hoặc xung đột ghi trả 409. Tag độc lập với Topic. Tiêu đề và tên thẻ dài 1–150 ký tự sau chuẩn hóa tương ứng. `tagIds` tối đa 100 UUID khác nhau. PATCH thay cả tập, `[]` gỡ hết, bỏ trường thì giữ nguyên.
+- Document gồm `id,title,originalName,mimeType,sizeBytes,status,createdAt,updatedAt,tags`. Chi tiết thêm `extractedText` nullable. Không trả object key, đường dẫn hay chi tiết lỗi nội bộ. Chỉ nhận các trường ghi trong bảng. Tệp mới có `extractedText=null`. Không gọi provider, gắn READY hay mở route retry AI.
+- [Upload](../../backend/src/modules/library/upload.ts) nhận đúng một file, tối đa hai field văn bản (8 KiB/field), `tagIds` là chuỗi JSON mảng. Giới hạn file 10 MiB, tổng request thêm tối đa 32 KiB, 30 giây nhận multipart, hai lượt đồng thời/process. TXT `text/plain` cần UTF-8 hợp lệ và nội dung ngoài khoảng trắng, loại ký tự điều khiển bất thường và chữ ký PDF. PDF `application/pdf` kiểm header, startxref, EOF và cây trang bằng [PDF.js](../../backend/src/modules/library/pdf-check.ts) ở tiến trình riêng, 1–100 trang, 8 giây, V8 old space 128 MiB. Kiểm tra cấu trúc không xác nhận mọi stream hay phát hiện bản scan. Phần trích xuất và scan thuộc #24.
+- Lỗi input hoặc PDF hỏng/quá trang trả 400, timeout upload 408, quá cỡ 413, sai loại 415, hết lượt truyền 429 kèm `Retry-After`. Storage lỗi 503 `STORAGE_UNAVAILABLE`. Ghi file trước giao dịch metadata, dọn khi callback chưa thể commit. Nếu kết quả commit không chắc chắn thì giữ object chờ đối soát. Khi mất phản hồi upload, kiểm tra danh sách trước khi gửi lại.
+- [Grant](../../backend/src/modules/library/download.ts) HMAC gắn với owner, session, document và hạn tuyệt đối 60 giây. Client giữ trong bộ nhớ, gửi qua body POST để tránh URL, history và access log. Kiểm tra quyền, hạn, trạng thái trước và sau đọc tối đa 10 MiB, tối đa bốn lượt tải đồng thời/process. Hết hạn trả 409 `GRANT_EXPIRED`. Xin grant mới khi thử lại. Hợp lệ nhiều lần trong TTL nếu phiên và tài liệu còn hiệu lực. Khóa ngẫu nhiên theo process, restart làm mất hiệu lực, nhiều instance cần định tuyến cùng instance hoặc quản lý khóa chung. Không thu hồi được bytes đã phát. Tệp trả đúng MIME, `nosniff`, `Content-Disposition: attachment` với tên `document-<uuid>.pdf` hoặc `.txt`.
+- [Xóa theo BR-06](../../backend/src/modules/library/document-cleanup.ts) commit DELETING và xử lý citation trước khi xóa file. Dọn file idempotent ngoài transaction, xóa metadata kèm cascade và SET NULL theo [DB](DATABASE_DESIGN.md#delete-archive-và-idempotency). Lỗi sau khi khóa trả 503 `CLEANUP_PENDING`. Có thể gọi lại DELETE khi còn DELETING. [Server](../../backend/src/server.ts) tự quét tối đa 20 dòng lúc khởi động và 60 giây sau mỗi lượt, đưa lỗi về cuối hàng đợi. Sau khi hoàn tất, gọi lại trả 404. Không có đường khôi phục truy cập khi dọn thất bại.
+
 ## Thiết kế ban đầu và lịch sử hợp đồng
 
 Các mục dưới đây giữ baseline và ví dụ thiết kế của BrainSpace 1.0. Xem [Learning Path Core](#learning-path-core) cho hợp đồng thủ công hiện hành. Tham khảo [Module Status](../development/MODULE_STATUS.md) trước khi dùng một endpoint trong mục này.
@@ -267,7 +293,7 @@ và `tagIds` tùy chọn (chuỗi JSON chứa mảng UUID).
 Trả HTTP 201 sau khi lưu private object và metadata UPLOADED.
 Quy trình xử lý tiếp theo chuyển PROCESSING rồi READY hoặc FAILED.
 READY chỉ có sau khi lưu embeddings thành công.
-Baseline từng dự kiến upload/metadata ở M2 và AI processing ở M3. M2 chỉ triển khai upload avatar. Library upload/processing chưa có trong runtime và phạm vi M3 đang chờ duyệt.
+Mốc M2 chỉ có avatar. [Library Core](#knowledge-library-core) đã triển khai upload và metadata. Phần xử lý tiếp theo và endpoint retry bên dưới vẫn thuộc thiết kế LIB-06.
 
 `POST /documents/:id/retry`: HTTP 202 khi chấp nhận xử lý lại
 document FAILED. Không tạo processing job trùng.

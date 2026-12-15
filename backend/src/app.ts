@@ -18,6 +18,7 @@ export interface AppDependencies {
   accountRouter?: Router
   courseRouter?: Router
   learningPathRouter?: Router
+  libraryRouter?: Router
   checkDatabase?: () => Promise<boolean>
 }
 
@@ -73,6 +74,7 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   if (dependencies.accountRouter) app.use('/api/v1', dependencies.accountRouter)
   if (dependencies.courseRouter) app.use('/api/v1', dependencies.courseRouter)
   if (dependencies.learningPathRouter) app.use('/api/v1', dependencies.learningPathRouter)
+  if (dependencies.libraryRouter) app.use('/api/v1', dependencies.libraryRouter)
   app.use('/api/v1', apiRouter)
 
   app.use((_req, _res, next) => {

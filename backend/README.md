@@ -12,6 +12,7 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 | [Account](src/modules/account)             | Đăng ký, OTP, login/refresh/logout, khôi phục hoặc đổi mật khẩu, hồ sơ, avatar và quản trị tài khoản |
 | [Course](src/modules/course)               | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                       |
 | [Learning Path](src/modules/learning-path) | Lộ trình và nhiệm vụ cá nhân, chủ đề theo người sở hữu, thứ tự và tiến độ                            |
+| [Library](src/modules/library)             | Tài liệu riêng tư, thẻ, grant tải xuống và phục hồi khi dọn tệp lỗi                                  |
 | [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness               |
 
 ## Auth, Account và email OTP
@@ -19,6 +20,14 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 - Đăng ký và khôi phục mật khẩu dùng OTP email. Backend giữ challenge dưới dạng hash và đổi mã hợp lệ lấy grant dùng một lần. Grant được giới hạn theo mục đích. Chính sách hết hạn, cooldown và giới hạn thử mã nằm trong [M2 Auth](../docs/milestones/m2/M2_AUTH.md).
 - Login tạo phiên, trả access JWT ngắn hạn và đặt refresh cookie HttpOnly. Refresh xoay token được lưu dưới dạng hash. Mỗi request Bearer xác minh JWT và kiểm session còn hiệu lực, tài khoản ACTIVE và email đã xác thực trong DB. Logout, thao tác mật khẩu và thay đổi quyền/trạng thái tài khoản có thể thu hồi phiên theo từng chính sách. [Session verifier](src/modules/auth/session-verifier.ts) · [Account service](src/modules/account/account.service.ts)
 - Account cung cấp hồ sơ cá nhân và avatar. Admin có danh sách, lọc, đổi role/status và nhật ký thay đổi tài khoản. Các thay đổi quản trị có audit trong cùng transaction. [Account routes](src/modules/account/account.routes.ts) · [M2 Admin](../docs/milestones/m2/M2_ADMIN.md)
+
+## Knowledge Library Core
+
+STUDENT và INSTRUCTOR truy cập tài liệu của mình qua [API Library](../docs/design/API_SPECIFICATION.md#knowledge-library-core). Tải lên PDF tối đa 100 trang hoặc TXT UTF-8, mỗi tệp tối đa 10 MiB. Ghi thành công trả UPLOADED. Không chạy extraction, embedding, retrieval hay gửi tệp cho AI. Smart Notes do workstream #23 phụ trách.
+
+[ObjectStorage](src/storage/object-storage.ts) dùng chung cho avatar và tài liệu. Backend sinh khóa bất biến trong namespace `documents/<owner UUID>/<random UUID>`. Adapter local mặc định ghi dưới `backend/uploads/objects` khi chạy từ backend. Không mount static. Chỉ cấp quyền ghi cho dịch vụ. Nếu đặt `STORAGE_LOCAL_ROOT`, dùng đường dẫn tuyệt đối tới thư mục tin cậy ngoài mọi web root. Test luôn dùng thư mục tạm riêng.
+
+[Cleanup](src/modules/library/document-cleanup.ts) dùng DELETING làm hàng đợi lưu trong PostgreSQL. Kiểm tra thống kê bản ghi kẹt, quyền và tình trạng volume khi gặp `document_cleanup_pending`. Sau khi sửa storage, tiến trình tự thử lại. Trước production cần storage bền vững dùng chung, giới hạn RAM/CPU và request tại hạ tầng, backup và diễn tập phục hồi đồng bộ DB với object. Khi gặp `document_reconciliation_pending`, đối chiếu object với metadata và giao dịch đang chạy sau thời gian chờ an toàn. Tránh xóa object khi chưa chắc việc commit. Chưa có tác vụ tự động quét orphan.
 
 ## Course Management
 
@@ -56,4 +65,4 @@ Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest
 | `npm run test -- tests/otp.test.ts` | Chạy unit tests của OTP                                       |
 | `npm run check`                     | Prisma validate, format check, lint, typecheck, test và build |
 
-API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course và Learning Path cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
+API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course, Learning Path và Library cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)

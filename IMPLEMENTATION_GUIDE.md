@@ -125,11 +125,17 @@ npm run dev
 
 Mở [Frontend local](http://localhost:5173) sau khi API báo ready. Có thể kiểm tra catalog và OTP bằng Mailpit, sau đó đăng nhập và làm mới trang để kiểm tra việc khôi phục phiên. Cấu hình API URL được dùng khi build Frontend. Lệnh `npm run build` rồi `npm run preview` kiểm tra bản build trên máy, còn public deployment cần môi trường riêng. [Frontend manifest](frontend/package.json)
 
+### Nghiệm thu Knowledge Library Core
+
+Trên checkout từ `0a279ed` có thay đổi #21–22, cài lại backend theo lockfile bằng `npm ci` rồi `npm run db:generate`. Không cần migration hay seed. Kiểm tra [private storage](backend/README.md#knowledge-library-core) và khả năng ghi của ứng dụng. Giữ đúng volume Development, tránh đổi root khi còn tệp đã lưu.
+
+Chạy theo [hai terminal Git Bash](frontend/README.md#khởi-động-local-bằng-git-bash) với `backend/.env.local-db`, PostgreSQL Development và tài khoản thường dùng khi nghiệm thu. Mở [Thư viện](http://localhost:5173/app/library), tạo thẻ, tải PDF hoặc TXT, kiểm tra UPLOADED và tải lại đúng tệp. Sửa tiêu đề, gỡ/gán thẻ, kiểm bộ lọc khi quay lại. Xóa thẻ phải giữ tệp. Chỉ xóa tài liệu do chính người nghiệm thu vừa tạo khi muốn thử xóa. Sau khi xóa, mở lại địa chỉ chi tiết phải bị từ chối. Không dùng dữ liệu Development trong script test.
+
 ## 5. Testing và Quality Gates
 
 Chạy `npm run check` riêng trong `frontend/` và `backend/`. Cả hai gate kiểm định dạng, lint, typecheck, tests và build. Backend chạy thêm `db:validate`. CI còn có job riêng cho RAG spike. [Frontend scripts](frontend/package.json) · [Backend scripts](backend/package.json) · [CI workflow](.github/workflows/ci.yml)
 
-Ba suite Account, Course và Learning Path mặc định bỏ qua kiểm thử DB. Để chạy riêng, chuẩn bị `backend/.env.test-db` có `NODE_ENV=test` và đúng URLs của `brainspace_test`. Từ `backend/` đã cài dependencies, dùng PostgreSQL test cô lập. Các lệnh setup DB bên dưới chỉ dùng cho DB test đã xác nhận.
+Bốn suite Account, Course, Learning Path và Library mặc định bỏ qua kiểm thử DB. Để chạy riêng, chuẩn bị `backend/.env.test-db` có `NODE_ENV=test` và đúng URLs của `brainspace_test`. Từ `backend/` đã cài dependencies, dùng PostgreSQL test cô lập. Các lệnh setup DB bên dưới chỉ dùng cho DB test đã xác nhận.
 
 ```bash
 docker compose --env-file .env.db up -d --wait --wait-timeout 120 postgres-test
@@ -144,6 +150,7 @@ docker compose --env-file .env.db up -d --wait --wait-timeout 120 postgres-test
   BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/account.integration.test.ts
   BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/course.integration.test.ts
   BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/learning-path.integration.test.ts
+  BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/library.integration.test.ts
 )
 ```
 

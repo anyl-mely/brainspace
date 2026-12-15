@@ -202,9 +202,11 @@ describe('Workspace navigation composition', () => {
     renderWorkspace('/profile', 'STUDENT')
     const nav = openNavigation('Không gian học tập')
     expect(nav.getByRole('link', { name: 'Gia sư AI' })).toBeTruthy()
-    expect(nav.getAllByText('Chưa mở')).toHaveLength(6)
+    expect(nav.getAllByText('Chưa mở')).toHaveLength(5)
+    const library = nav.getByRole('link', { name: 'Thư viện kiến thức' })
+    expect(library.hasAttribute('aria-description')).toBe(false)
+    expect(library.getAttribute('href')).toBe('/app/library')
     for (const name of [
-      'Thư viện kiến thức',
       'Ghi chú',
       'Gia sư AI',
       'Bài kiểm tra',
