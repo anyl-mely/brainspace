@@ -371,18 +371,20 @@ model Message {
 }
 
 model AiUsageLog {
-  id         String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
-  userId     String        @map("user_id") @db.Uuid
-  operation  String
-  status     AiUsageStatus @default(PENDING)
-  tokenCount Int?          @map("token_count")
-  requestKey String?       @map("request_key")
-  user       User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  dispatchedAt DateTime?     @map("dispatched_at") @db.Timestamptz(3)
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  userId       String        @map("user_id") @db.Uuid
+  operation    String
+  status       AiUsageStatus @default(PENDING)
+  tokenCount   Int?          @map("token_count")
+  requestKey   String?       @map("request_key")
+  user         User          @relation(fields: [userId], references: [id], onDelete: Restrict)
 
   @@unique([userId, operation, requestKey])
   @@index([userId, operation, createdAt])
+  @@index([userId, operation, dispatchedAt])
   @@map("ai_usage_logs")
 }
 

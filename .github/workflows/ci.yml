@@ -102,6 +102,7 @@ jobs:
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/course.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/learning-path.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/library.integration.test.ts
+          BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/ai.integration.test.ts
 
   rag-spike:
     name: rag-spike

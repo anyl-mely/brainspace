@@ -13,7 +13,16 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 | [Course](src/modules/course)               | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                       |
 | [Learning Path](src/modules/learning-path) | Lộ trình và nhiệm vụ cá nhân, chủ đề theo người sở hữu, thứ tự và tiến độ                            |
 | [Library](src/modules/library)             | Tài liệu riêng tư, thẻ, grant tải xuống và phục hồi khi dọn tệp lỗi                                  |
+| [Shared AI Service](src/modules/ai)        | Dịch vụ nội bộ cho generation, structured output, embedding và quota theo phiên đã xác thực          |
 | [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness               |
+
+## Shared AI Service
+
+Chỉ khởi tạo [createSharedAiService](src/modules/ai/index.ts) khi có module sử dụng AI. Truyền service qua dependency injection và lấy `AuthIdentity` từ phiên đã xác minh. Backend hiện chưa nối AI vào router. CRUD khởi động độc lập với cấu hình AI.
+
+Quota Policy v1.0 tính 20 lượt generation theo `dispatchedAt` mỗi user mỗi ngày UTC. Reservation giữ một trong hai chỗ đồng thời dùng chung với embedding. [Migration bổ sung](prisma/migrations/20261215_ai_usage_dispatch/migration.sql) giữ NULL cho dữ liệu lịch sử. Chỉ chạy service trên DB đã áp dụng migration này.
+
+Giữ `AI_GEMINI_FREE_TIER_CONFIRMED=0` và để trống `AI_API_KEY` khi chạy local, CI và automated tests. Mock HTTP dùng SDK thật với khóa giả. Xem [contract, giới hạn và quyền riêng tư](../docs/architecture/AI_SERVICE.md), [biến môi trường](.env.example) và [kiểm thử AI-03](../docs/development/TESTING_GUIDE.md#shared-ai-service).
 
 ## Auth, Account và email OTP
 
@@ -61,8 +70,8 @@ Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest
 | ----------------------------------- | ------------------------------------------------------------- |
 | `npm ci`                            | Cài dependencies theo lockfile                                |
 | `npm run dev`                       | Khởi động API development. Hook `predev` tạo Prisma Client    |
-| `npm run test`                      | Chạy Vitest. Ba suite DB mặc định bị skip                     |
+| `npm run test`                      | Chạy Vitest. Năm suite DB mặc định bị skip                    |
 | `npm run test -- tests/otp.test.ts` | Chạy unit tests của OTP                                       |
 | `npm run check`                     | Prisma validate, format check, lint, typecheck, test và build |
 
-API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course, Learning Path và Library cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
+API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course, Learning Path, Library và AI cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)

@@ -9,7 +9,7 @@
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
 - **E2E thủ công hoặc Playwright:** login → upload → Tutor → Quiz → Analytics → ôn tập Flashcards; luồng kiểm duyệt khóa học là luồng phụ.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
-- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng bốn suite Account, Course, Learning Path và Library với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
+- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng năm suite Account, Course, Learning Path, Library và AI với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
 | Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
@@ -18,6 +18,7 @@
 | Course / Hardening | [Course integration](../../backend/tests/course.integration.test.ts), [transaction retry](../../backend/tests/course.transaction.test.ts), [editor](../../frontend/src/features/course/CourseTeachingPages.test.tsx), [review](../../frontend/src/features/course/CourseAdminPages.test.tsx) | Test DB cô lập · link/POP/refetch/reload, browser dialog và workspace regression |
 | Learning Path Core | [Validation và tiến độ](../../backend/tests/learning-path.test.ts), [API với PostgreSQL](../../backend/tests/learning-path.integration.test.ts), [form và cache](../../frontend/src/features/learning-path/LearningPath.test.tsx) | [T04, T05, T23](#learning-path-core) · [Chrome](../../frontend/tests/learning-path.browser.mjs) với Vite và Express |
 | Knowledge Library Core | [Upload và validation](../../backend/tests/library.test.ts), [API với PostgreSQL](../../backend/tests/library.integration.test.ts), [UI và cache](../../frontend/src/features/library/Library.test.tsx) | [T09, T10, T11, T22, T23](#knowledge-library-core) · [Chrome](../../frontend/tests/library.browser.mjs) |
+| Shared AI Service | [Unit và SDK với mock HTTP](../../backend/tests/ai.test.ts), [PostgreSQL](../../backend/tests/ai.integration.test.ts) | [AI-03](#shared-ai-service) · xác minh tier và smoke provider thật riêng |
 | RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · product integration cần test riêng khi có |
 
 ### Bằng chứng CI M2
@@ -262,3 +263,57 @@ Dùng phiên bản Node/npm theo repository, Chrome và Playwright Core cục b�
 - Kiểm tra bổ sung trước khi tạo PR trên DB test và storage tạm PASS. Grant có hiệu lực 60 giây. Dùng phiên khác cùng tài khoản hoặc đổi tài liệu trả 404. Thu hồi phiên trong lúc đọc tệp và thử lại đều trả 401. Hai yêu cầu DELETE chồng nhau trả 204, chặn đọc và sửa khi DELETING, giữ tài liệu còn lại.
 - Team Leader xác nhận [nghiệm thu thủ công trên Development](../../IMPLEMENTATION_GUIDE.md#nghiệm-thu-knowledge-library-core) 7/7 PASS, không ghi nhận vấn đề. Dữ liệu sau nghiệm thu có thể khác mốc trước đó.
 - [CI](../../.github/workflows/ci.yml) chạy suite Library sau Learning Path. Kiểm tra log job Backend trên từng PR để xác nhận cả bốn suite thực sự chạy trên PostgreSQL.
+
+## Shared AI Service
+
+[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3. Đọc [contract và chính sách quyền riêng tư](../architecture/AI_SERVICE.md) trước khi tích hợp. Các bài kiểm thử dùng provider giả hoặc SDK Gemini với HTTP giả, key fixture và nội dung tổng hợp. Không cần API key thật.
+
+Chạy từ `backend/` bằng Node 24.23.0 và npm 11.21.3 với dependencies đã cài. Dùng Git Bash cho nhóm lệnh sau. File local `.env.test-db` phải trỏ đến DB test đã sẵn sàng. Không dùng cấu hình Development.
+
+```bash
+npm run check
+npm run test -- tests/ai.test.ts
+NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run tests/ai.integration.test.ts
+npm audit
+```
+
+[Suite DB](../../backend/tests/ai.integration.test.ts) kiểm URL và kiểm tra `current_database()`, `current_user` trên hai Prisma client trước khi tạo fixture. Chỉ chấp nhận `brainspace_app@127.0.0.1:5434/brainspace_test`. Dọn usage và user theo ID của lần chạy, session được xóa theo FK. [CI](../../.github/workflows/ci.yml) chạy riêng `BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/ai.integration.test.ts` sau Library với biến môi trường test đã nạp. Xem log job Backend để đối chiếu số test đã chạy.
+
+| Tiêu chí | Cách nghiệm thu và kết quả mong đợi |
+|---|---|
+| AC1 · adapter và quota | [Unit](../../backend/tests/ai.test.ts) kiểm payload SDK, model, định dạng, số vector, dimension, giới hạn input và token. PostgreSQL cho 20 lượt hỗn hợp, chặn lượt 21. Hai pool tranh lượt cuối, một lệnh giữ PENDING khi provider chưa trả lời, lệnh kia bị 429. Kiểm riêng user, operation, UTC, concurrency và requestKey. |
+| AC2 · T14 | Kiểm 429, timeout 504, lỗi provider, 401/403, token có hoặc thiếu, FAILED khi hỏng output, hết hạn PENDING và từ chối kết quả muộn. Không retry, không lộ dữ liệu qua log hoặc lỗi. |
+| AC3 · T06 và T15 ở tầng dùng chung | Schema strict, JSON hỏng, trường lạ hoặc sai giới hạn phải bị loại. Kiểm factory cùng SDK, HTTP giả và DB thật. T06 và T15 ở tầng nghiệp vụ Learning Path và Quiz nằm ngoài #26. Smoke provider thật và review privacy cho sản phẩm còn chờ. |
+
+### Quota Policy v1.0 và migration
+
+Trước khi chạy suite, xác nhận [migration bổ sung](../../backend/prisma/migrations/20261215_ai_usage_dispatch/migration.sql) đã áp dụng trên `brainspace_test`. Tách role migrator khỏi app. Dùng `brainspace_migrator` tại `127.0.0.1:5434/brainspace_test` để kiểm schema. Đối chiếu URL, `current_database()`, `current_user` và danh sách migration trước mọi thao tác ghi. Với Git Bash và `.env.test-db` đã xác minh, kiểm trạng thái và drift bằng các lệnh sau.
+
+```bash
+node --env-file=.env.test-db node_modules/prisma/build/index.js migrate status
+node --env-file=.env.test-db node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema=prisma/schema.prisma --exit-code
+```
+
+Khi kiểm đường nâng cấp trên DB test cô lập có 8 migration cũ, tạo ba fixture usage PENDING, FAILED, SUCCESS dưới user thử nghiệm riêng. Lưu các trường ban đầu trong bộ nhớ. Chỉ chạy `prisma migrate deploy` sau khi xác nhận duy nhất migration AI-03 còn chờ và có quyền trên DB đó. Kiểm lại từng trường cũ, `dispatched_at IS NULL` cho cả ba, index theo user, operation, dispatchedAt và drift bằng 0. Dọn fixture đúng ID. Không chạy lại migration trên DB đã cập nhật. CI dựng DB mới từ đầu trước khi chạy các suite.
+
+| Trường hợp | Kiểm chứng trong [suite PostgreSQL](../../backend/tests/ai.integration.test.ts) |
+|---|---|
+| 1–2 · Trước dispatch | Hai reservation cùng chờ lượt cuối. Lỗi input, config, chuẩn bị nội bộ, thu hồi phiên và hết hạn trước gửi không tạo dispatch. Hàng đã đặt chỗ được giải phóng với timestamp NULL. |
+| 3–6 · Sau dispatch | Thành công, timeout, provider error và output sai đều ghi một timestamp. Không hoàn lượt khi FAILED, không retry và không ghi thành công giả. |
+| 7–9 · UTC và quota | Dùng hai phía mốc 00:00 UTC, gồm bản ghi tạo hôm trước và gửi hôm sau. Hai pool cùng qua bước đặt chỗ rồi tranh lượt 20. Chỉ một transport được gọi. Kiểm HTTP 429 và `AI_QUOTA_EXCEEDED` qua Express trong test. |
+| 10–11 · Concurrency và embedding | Hai request giữ hai chỗ, chặn request thứ ba. Embedding ghi usage riêng. Generation vẫn đủ 20 lượt và người dùng khác có quota độc lập. |
+| 12–15 · Recovery và idempotency | Giả lập thời gian quá hạn bằng timestamp fixture. Chạy hai worker recovery cho cả hai loại PENDING, kiểm chỉ một worker cập nhật và giữ nguyên timestamp. Kiểm trùng key, trùng dispatch và completion đồng thời với recovery. Chỉ một trạng thái cuối được ghi. |
+
+[Chính sách đã duyệt](../architecture/AI_SERVICE.md#quota-policy-v10) tính từ lúc Backend bàn giao yêu cầu cho transport. Timestamp không xác nhận provider đã xử lý thành công. Kiểm 120 giây từ lúc giữ chỗ trước dispatch và từ lúc dispatch đối với request đã gửi. Timeout provider là 30 giây. Unit test dùng đồng hồ giả, một số test DB inject timeout ngắn cho mock.
+
+### Kết quả local của AI-03
+
+Windows, 15/12/2026, working tree `feature/shared-ai-service-core` trên `bef2406`, Node 24.23.0, npm 11.21.3, PostgreSQL 17.12. Trước Policy v1.0, suite AI có 43 unit và 8 integration. So với mốc đó, tăng 7 unit và 16 integration.
+
+- PASS kiểm tra drift trước và sau migration trên `brainspace_test`. Tám migration cũ khớp checksum. Chỉ áp dụng `20261215_ai_usage_dispatch`, giữ nguyên cả ba fixture lịch sử, dọn fixture theo ID. Prisma báo 9 migration đã đồng bộ. Không migrate Development.
+- PASS `npm run check` Backend gồm Prisma validate, format, lint, typecheck, 299 test và build. Trong đó có 50 unit AI. 82 test PostgreSQL SKIPPED theo mặc định.
+- PASS opt-in trên PostgreSQL với 24 AI, 3 Account, 42 Course, 6 Learning Path và 7 Library. Tổng cộng 381 test Backend riêng biệt, gồm 74 test AI và 307 test ngoài AI. Có thể chạy lại 5 suite theo thứ tự bằng `NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism tests/*.integration.test.ts`.
+- PASS `npm audit` Backend với 0 lỗ hổng được báo ở thời điểm chạy. SDK kéo theo `node-domexception` đã deprecated.
+- GitHub Actions trên branch, Frontend và Gemini live NOT RUN. Không đổi UI hoặc REST contract. Không dùng API key thật, không kích hoạt billing. Smoke lịch sử của spike #8 không chứng minh kết quả cho #26.
+
+**Nghiệm thu bổ sung sau phê duyệt.** Dev B review [provider interface](../../backend/src/modules/ai/ai-provider.ts) và quy ước định dạng. Sau khi xác minh tier và quyền xử lý dữ liệu, dùng môi trường smoke cô lập đã được phép, key ngoài Git và fixture tổng hợp. Kiểm ba hàm qua factory với phiên thử nghiệm, đối chiếu model/version, độ trễ, schema, dimension 768, token nếu có và trạng thái usage. Chỉ ghi bằng chứng đã khử thông tin riêng. Không dùng tài liệu người dùng hoặc ghi usage vào Development.
