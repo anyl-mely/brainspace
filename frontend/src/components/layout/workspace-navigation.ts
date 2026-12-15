@@ -35,7 +35,7 @@ const learnerSections: readonly SectionDefinition[] = [
     title: 'Tri thức & AI',
     items: [
       { label: 'Thư viện kiến thức', path: '/app/library', icon: 'library' },
-      { label: 'Ghi chú', path: '/app/notes', unavailable: true, icon: 'note' },
+      { label: 'Ghi chú', path: '/app/notes', icon: 'note' },
       { label: 'Gia sư AI', path: '/app/tutor', unavailable: true, icon: 'ai' },
     ],
   },

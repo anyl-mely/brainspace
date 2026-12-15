@@ -9,7 +9,7 @@
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
 - **E2E thủ công hoặc Playwright:** login → upload → Tutor → Quiz → Analytics → ôn tập Flashcards; luồng kiểm duyệt khóa học là luồng phụ.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
-- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng năm suite Account, Course, Learning Path, Library và AI với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
+- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng sáu suite Account, Course, Learning Path, Library, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
 | Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
@@ -18,6 +18,7 @@
 | Course / Hardening | [Course integration](../../backend/tests/course.integration.test.ts), [transaction retry](../../backend/tests/course.transaction.test.ts), [editor](../../frontend/src/features/course/CourseTeachingPages.test.tsx), [review](../../frontend/src/features/course/CourseAdminPages.test.tsx) | Test DB cô lập · link/POP/refetch/reload, browser dialog và workspace regression |
 | Learning Path Core | [Validation và tiến độ](../../backend/tests/learning-path.test.ts), [API với PostgreSQL](../../backend/tests/learning-path.integration.test.ts), [form và cache](../../frontend/src/features/learning-path/LearningPath.test.tsx) | [T04, T05, T23](#learning-path-core) · [Chrome](../../frontend/tests/learning-path.browser.mjs) với Vite và Express |
 | Knowledge Library Core | [Upload và validation](../../backend/tests/library.test.ts), [API với PostgreSQL](../../backend/tests/library.integration.test.ts), [UI và cache](../../frontend/src/features/library/Library.test.tsx) | [T09, T10, T11, T22, T23](#knowledge-library-core) · [Chrome](../../frontend/tests/library.browser.mjs) |
+| Smart Notes Core | [Backend unit](../../backend/tests/notes.test.ts), [API với PostgreSQL](../../backend/tests/notes.integration.test.ts), [Frontend](../../frontend/src/features/notes/Notes.test.tsx) | [LIB-05 và BR-06](#smart-notes-core) · [Chrome](../../frontend/tests/notes.browser.mjs) |
 | Shared AI Service | [Unit và SDK với mock HTTP](../../backend/tests/ai.test.ts), [PostgreSQL](../../backend/tests/ai.integration.test.ts) | [AI-03](#shared-ai-service) · xác minh tier và smoke provider thật riêng |
 | RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · product integration cần test riêng khi có |
 
@@ -317,3 +318,36 @@ Windows, 15/12/2026, working tree `feature/shared-ai-service-core` trên `bef240
 - GitHub Actions trên branch, Frontend và Gemini live NOT RUN. Không đổi UI hoặc REST contract. Không dùng API key thật, không kích hoạt billing. Smoke lịch sử của spike #8 không chứng minh kết quả cho #26.
 
 **Nghiệm thu bổ sung sau phê duyệt.** Dev B review [provider interface](../../backend/src/modules/ai/ai-provider.ts) và quy ước định dạng. Sau khi xác minh tier và quyền xử lý dữ liệu, dùng môi trường smoke cô lập đã được phép, key ngoài Git và fixture tổng hợp. Kiểm ba hàm qua factory với phiên thử nghiệm, đối chiếu model/version, độ trễ, schema, dimension 768, token nếu có và trạng thái usage. Chỉ ghi bằng chứng đã khử thông tin riêng. Không dùng tài liệu người dùng hoặc ghi usage vào Development.
+
+## Smart Notes Core
+
+[#23](https://github.com/anyl-mely/brainspace/issues/23) · [API](../design/API_SPECIFICATION.md#smart-notes-core) · [Giao diện](../design/UI_DESIGN.md#06--ghi-chú-cá-nhân) · [Schema](../../backend/prisma/schema.prisma). Dùng Node 24.23.0, npm 11.21.3. Chạy `npm run check` và `npm audit` trong cả `backend/` và `frontend/`. Trên Windows, [quy tắc LF](../../.gitattributes) cho `notes.browser.mjs` khớp Prettier.
+
+### Chạy riêng Notes
+
+1. Trong `backend/`, chạy `npm run test -- tests/notes.test.ts`. Trong `frontend/`, chạy `npm run test -- src/features/notes/Notes.test.tsx src/components/layout/WorkspaceNavigation.test.tsx`.
+2. Kiểm tra cấu hình test cục bộ và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. DB test cần schema hiện hành và quyền ứng dụng. #23 dùng bảng và FK hiện có. Không cần migration, seed hay reset. Dùng một phiên PowerShell riêng cho test, bắt đầu trong `backend/`.
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:BRAINSPACE_RUN_DB_TESTS = '1'
+node --env-file=.env.test-db node_modules/vitest/vitest.mjs run tests/notes.integration.test.ts
+```
+
+3. Sau khi build Backend, trong `frontend/` với cùng hai cờ test, chạy `node --env-file=../backend/.env.test-db tests/notes.browser.mjs <đường-dẫn-đến-playwright-core/index.mjs>`. Có thể bỏ đối số cuối khi đã resolve được Playwright Core. Runner dùng Chrome cài sẵn, khởi động Vite và Express cục bộ, kiểm DB và role trước khi tạo fixture. Mặc định dùng cổng 5173 cho Vite và 3000 cho Express. Nếu đang chạy Development, đặt `$env:NOTES_UI_PORT = '15173'` và `$env:NOTES_API_PORT = '13000'` trên hai cổng trống trước khi chạy. Nó dọn tài khoản, ghi chú và tài liệu theo ID thử nghiệm. Đặt `NOTES_SCREENSHOTS` trỏ tới thư mục tạm ngoài Git nếu cần ảnh.
+
+### Phạm vi và kết quả local
+
+Windows 15/12/2026, `feature/smart-notes-core` từ `a742362`, PostgreSQL 17.12 và Chrome 158.0.8127.108. Kết quả tại working tree trước khi stage.
+
+| Kiểm tra | Kết quả và phạm vi |
+|---|---|
+| Backend check | PASS 317, gồm 18 unit Notes về Zod, Unicode, byte UTF-8, PATCH, phân trang, owner và lỗi DB. 90 test DB SKIPPED theo mặc định. |
+| PostgreSQL opt-in | PASS 8 Notes riêng với phiên thật, hai vai trò học tập, guest, ADMIN, phiên thu hồi, khác owner, phân trang, thời điểm cập nhật, liên kết, gỡ, DELETING, xóa hai chiều và tranh chấp. PASS hồi quy 3 Account, 42 Course, 6 Learning Path, 7 Library, 24 AI với transport giả. |
+| Frontend check | PASS 324, gồm 16 Notes. Kiểm danh sách, lỗi và thử lại, chuyển trang, liên kết, PATCH từng trường, giữ bản nháp, xác nhận xóa, chặn điều hướng, cache theo tài khoản và vai trò. Build cảnh báo chunk trên 500 kB. |
+| Chrome tự động | PASS 5/5 tại 320 × 568, 390 × 844, 768 × 1024, 1280 × 720 và 1440 × 900. Kiểm luồng đăng nhập, CRUD, liên kết và gỡ nguồn, Tab, Enter, Escape, focus hộp thoại và tràn ngang. Script, thuộc tính sự kiện và JavaScript URL không tạo nội dung thực thi trong preview. |
+| Dependency | PASS `npm audit` cả hai package, 0 lỗ hổng được báo tại thời điểm chạy. |
+| Nghiệm thu thủ công | Team Leader xác nhận 7/7 tiêu chí PASS cho Smart Notes Core. |
+| GitHub Actions | Xem kết quả BrainSpace CI theo commit trong mục Checks của PR dành cho Issue #23. |
+
+**Các bước kiểm tra lại.** Với dữ liệu thử, mở hai phiên khác tài khoản. Kiểm tra liên kết chỉ liệt kê tài liệu riêng, truy cập trực tiếp ghi chú khác chủ bị chặn. Thử lưu khi mạng lỗi, xem lại Markdown và thoát khi chưa lưu. Xóa tài liệu từ Library rồi mở lại ghi chú để đối chiếu tiêu đề, nội dung và trạng thái không liên kết. Khi xóa ghi chú đã liên kết, kiểm tra tài liệu vẫn mở được.

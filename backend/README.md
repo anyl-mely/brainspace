@@ -13,6 +13,7 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 | [Course](src/modules/course)               | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                       |
 | [Learning Path](src/modules/learning-path) | Lộ trình và nhiệm vụ cá nhân, chủ đề theo người sở hữu, thứ tự và tiến độ                            |
 | [Library](src/modules/library)             | Tài liệu riêng tư, thẻ, grant tải xuống và phục hồi khi dọn tệp lỗi                                  |
+| [Notes](src/modules/notes)                 | CRUD ghi chú Markdown cá nhân và liên kết tùy chọn với tài liệu cùng chủ sở hữu                      |
 | [Shared AI Service](src/modules/ai)        | Dịch vụ nội bộ cho generation, structured output, embedding và quota theo phiên đã xác thực          |
 | [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness               |
 
@@ -32,11 +33,15 @@ Giữ `AI_GEMINI_FREE_TIER_CONFIRMED=0` và để trống `AI_API_KEY` khi chạ
 
 ## Knowledge Library Core
 
-STUDENT và INSTRUCTOR truy cập tài liệu của mình qua [API Library](../docs/design/API_SPECIFICATION.md#knowledge-library-core). Tải lên PDF tối đa 100 trang hoặc TXT UTF-8, mỗi tệp tối đa 10 MiB. Ghi thành công trả UPLOADED. Không chạy extraction, embedding, retrieval hay gửi tệp cho AI. Smart Notes do workstream #23 phụ trách.
+STUDENT và INSTRUCTOR truy cập tài liệu của mình qua [API Library](../docs/design/API_SPECIFICATION.md#knowledge-library-core). Tải lên PDF tối đa 100 trang hoặc TXT UTF-8, mỗi tệp tối đa 10 MiB. Ghi thành công trả UPLOADED. Không chạy extraction, embedding, retrieval hay gửi tệp cho AI.
 
 [ObjectStorage](src/storage/object-storage.ts) dùng chung cho avatar và tài liệu. Backend sinh khóa bất biến trong namespace `documents/<owner UUID>/<random UUID>`. Adapter local mặc định ghi dưới `backend/uploads/objects` khi chạy từ backend. Không mount static. Chỉ cấp quyền ghi cho dịch vụ. Nếu đặt `STORAGE_LOCAL_ROOT`, dùng đường dẫn tuyệt đối tới thư mục tin cậy ngoài mọi web root. Test luôn dùng thư mục tạm riêng.
 
 [Cleanup](src/modules/library/document-cleanup.ts) dùng DELETING làm hàng đợi lưu trong PostgreSQL. Kiểm tra thống kê bản ghi kẹt, quyền và tình trạng volume khi gặp `document_cleanup_pending`. Sau khi sửa storage, tiến trình tự thử lại. Trước production cần storage bền vững dùng chung, giới hạn RAM/CPU và request tại hạ tầng, backup và diễn tập phục hồi đồng bộ DB với object. Khi gặp `document_reconciliation_pending`, đối chiếu object với metadata và giao dịch đang chạy sau thời gian chờ an toàn. Tránh xóa object khi chưa chắc việc commit. Chưa có tác vụ tự động quét orphan.
+
+## Smart Notes Core
+
+[API Notes](../docs/design/API_SPECIFICATION.md#smart-notes-core) phục vụ STUDENT và INSTRUCTOR. Router kiểm Bearer và byte UTF-8 trước khi giải mã JSON. Service giới hạn truy vấn theo chủ sở hữu, giữ nguyên Markdown tối đa 32 KiB và dùng [lockSource](src/modules/library/library-db.ts) trong transaction khi liên kết. Xóa tài liệu giữ nguyên ghi chú qua FK SET NULL. Xóa ghi chú giữ nguyên tài liệu. Schema hiện hành đủ cho #23. Xem [kiểm thử Notes](../docs/development/TESTING_GUIDE.md#smart-notes-core).
 
 ## Course Management
 
@@ -70,7 +75,7 @@ Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest
 | ----------------------------------- | ------------------------------------------------------------- |
 | `npm ci`                            | Cài dependencies theo lockfile                                |
 | `npm run dev`                       | Khởi động API development. Hook `predev` tạo Prisma Client    |
-| `npm run test`                      | Chạy Vitest. Năm suite DB mặc định bị skip                    |
+| `npm run test`                      | Chạy Vitest. Sáu suite DB mặc định bị skip                    |
 | `npm run test -- tests/otp.test.ts` | Chạy unit tests của OTP                                       |
 | `npm run check`                     | Prisma validate, format check, lint, typecheck, test và build |
 

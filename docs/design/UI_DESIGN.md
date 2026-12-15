@@ -189,7 +189,7 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 
 ### Knowledge Library Core
 
-[Route thực tế](../../frontend/src/app/router/app-routes.tsx) · [UI](../../frontend/src/features/library) · [API](API_SPECIFICATION.md#knowledge-library-core). Các mô tả lịch sử về xử lý tài liệu và Smart Notes ở dưới vẫn là thiết kế.
+[Route thực tế](../../frontend/src/app/router/app-routes.tsx) · [UI](../../frontend/src/features/library) · [API](API_SPECIFICATION.md#knowledge-library-core). Xử lý tài liệu vẫn là thiết kế. Smart Notes có phạm vi riêng ở mục 06.
 
 | Màn hình | Hành vi nghiệm thu #21–22 |
 |---|---|
@@ -198,7 +198,7 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 | `/app/library/:documentId` | Hiện trạng thái thực, loại, tên, kích thước, thời gian và thẻ. UPLOADED giải thích chưa xử lý. Văn bản có sẵn hiển thị dạng text. Có thể tải bản gốc, sửa metadata, xác nhận xóa. Cảnh báo khi điều hướng có thay đổi chưa lưu. Xóa không làm mất tài nguyên học tập độc lập. |
 | `/app/library/tags` | Tạo và đổi tên thẻ. Xác nhận gỡ thẻ khỏi mọi tài liệu trước khi xóa. Giải thích thẻ khác chủ đề học tập. |
 
-[Query và mutation](../../frontend/src/features/library/library-data.ts) dùng khóa theo ID, role và tham số tài nguyên. AuthProvider xóa cache khi mất phiên hoặc đổi tài khoản. [Client](../../frontend/src/lib/api/api-client.ts) gửi FormData hoặc nhận Blob đã kiểm tra. Grant chỉ đi qua body có Bearer, URL blob được thu hồi sau tải. Chưa mở Notes, trình soạn Markdown hay thao tác AI.
+[Query và mutation](../../frontend/src/features/library/library-data.ts) dùng khóa theo ID, role và tham số tài nguyên. AuthProvider xóa cache khi mất phiên hoặc đổi tài khoản. [Client](../../frontend/src/lib/api/api-client.ts) gửi FormData hoặc nhận Blob đã kiểm tra. Grant chỉ đi qua body có Bearer, URL blob được thu hồi sau tải. Liên kết ghi chú thực hiện trong trình soạn Markdown. Chưa mở thao tác AI.
 
 ### 05 — Thư viện kiến thức
 
@@ -217,8 +217,16 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 
 | Screen ID / Màn hình | Route Frontend đề xuất | Actor | Truy vết yêu cầu | Quy tắc / điều kiện bàn giao |
 | --- | --- | --- | --- | --- |
-| UI-NOTE-01 — Danh sách ghi chú | `/app/notes` | STUDENT / INSTRUCTOR | LIB-05 | Không lộ ghi chú tài khoản khác. Tìm kiếm là phương án UI, chốt #4 nếu cần. |
-| UI-NOTE-02 — Chi tiết / biên tập ghi chú | `/app/notes/new` · `/app/notes/:noteId` | STUDENT / INSTRUCTOR | LIB-05; BR-06 | Tài liệu liên kết phải của owner; preview đã sanitize; thay đổi chưa lưu có xác nhận khi rời trang. |
+| UI-NOTE-01 — Danh sách ghi chú | `/app/notes` | STUDENT / INSTRUCTOR | LIB-05 | Danh sách riêng theo người dùng, phân trang 20 mục, mới sửa trước. MVP bỏ ô tìm kiếm. |
+| UI-NOTE-02 — Chi tiết / biên tập ghi chú | `/app/notes/new` · `/app/notes/:noteId` | STUDENT / INSTRUCTOR | LIB-05, BR-06 | Tài liệu cùng chủ sở hữu, xem trước an toàn và xác nhận trước khi bỏ thay đổi. |
+
+**Smart Notes Core #23** · [UI](../../frontend/src/features/notes) · [API](API_SPECIFICATION.md#smart-notes-core) · [Kiểm thử](../development/TESTING_GUIDE.md#smart-notes-core).
+
+- Sidebar mở **Ghi chú** trong không gian học tập. Danh sách hiển thị tiêu đề, tên tài liệu nếu có, thời gian cập nhật và phân trang. Mở tiêu đề hoặc chọn **Sửa** để đọc và sửa trên cùng màn hình. Có trạng thái tải, trống, lỗi và thử lại.
+- Trình soạn có tiêu đề 1–150 ký tự, bộ chọn tài liệu từ `GET /documents` theo trang và vùng Markdown tối đa 32 KiB UTF-8. Hai cột soạn và xem trước xếp dọc trên màn hình hẹp. Có thể ghi chú độc lập khi danh sách tài liệu gặp lỗi.
+- [Renderer](../../frontend/src/features/course/CourseMarkdown.tsx) hỗ trợ tiêu đề, chữ đậm, danh sách, mã và liên kết HTTPS qua [safeHttpsUrl](../../frontend/src/features/course/course-data.ts). HTML được hiển thị dưới dạng chữ. Không thực thi script, event handler, URL JavaScript hoặc tải ảnh ngoài.
+- Chọn **Không liên kết tài liệu** để gỡ liên kết. Sau khi xóa tài liệu, trường nguồn hiển thị cùng trạng thái này. Schema không phân biệt ghi chú từng mất nguồn với ghi chú chưa từng liên kết. Nếu nguồn mới chọn bị xóa khi đang soạn, giữ bản nháp và hướng dẫn bỏ liên kết khi lưu gặp 404.
+- Lưu thành công trở về danh sách. Lỗi ghi giữ nội dung trên trang. Không tự gửi lại mutation. Sau lỗi 401, lần thử lại do người dùng yêu cầu sẽ kiểm tra phiên và danh tính bằng `GET /auth/session` trước khi ghi. Xóa có xác nhận riêng ở danh sách và trình soạn. [Chặn điều hướng](../../frontend/src/features/course/course-navigation.ts) cảnh báo khi còn thay đổi hoặc đang gửi. Cache theo ID và vai trò. Khi đổi tài khoản, trình soạn được khởi tạo lại. Không ghi bản nháp vào lưu trữ trình duyệt.
 
 ### 07 — Gia sư AI có trích dẫn
 

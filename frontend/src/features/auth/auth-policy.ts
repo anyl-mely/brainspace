@@ -43,6 +43,8 @@ const returnRoutes = [
   '/app/library/tags',
   '/app/library/:documentId',
   '/app/notes',
+  '/app/notes/new',
+  '/app/notes/:noteId',
   '/app/tutor',
   '/app/quizzes',
   '/app/flashcards',
