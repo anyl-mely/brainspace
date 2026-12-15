@@ -175,6 +175,25 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 - [Grant](../../backend/src/modules/library/download.ts) HMAC gắn với owner, session, document và hạn tuyệt đối 60 giây. Client giữ trong bộ nhớ, gửi qua body POST để tránh URL, history và access log. Kiểm tra quyền, hạn, trạng thái trước và sau đọc tối đa 10 MiB, tối đa bốn lượt tải đồng thời/process. Hết hạn trả 409 `GRANT_EXPIRED`. Xin grant mới khi thử lại. Hợp lệ nhiều lần trong TTL nếu phiên và tài liệu còn hiệu lực. Khóa ngẫu nhiên theo process, restart làm mất hiệu lực, nhiều instance cần định tuyến cùng instance hoặc quản lý khóa chung. Không thu hồi được bytes đã phát. Tệp trả đúng MIME, `nosniff`, `Content-Disposition: attachment` với tên `document-<uuid>.pdf` hoặc `.txt`.
 - [Xóa theo BR-06](../../backend/src/modules/library/document-cleanup.ts) commit DELETING và xử lý citation trước khi xóa file. Dọn file idempotent ngoài transaction, xóa metadata kèm cascade và SET NULL theo [DB](DATABASE_DESIGN.md#delete-archive-và-idempotency). Lỗi sau khi khóa trả 503 `CLEANUP_PENDING`. Có thể gọi lại DELETE khi còn DELETING. [Server](../../backend/src/server.ts) tự quét tối đa 20 dòng lúc khởi động và 60 giây sau mỗi lượt, đưa lỗi về cuối hàng đợi. Sau khi hoàn tất, gọi lại trả 404. Không có đường khôi phục truy cập khi dọn thất bại.
 
+### Smart Notes Core
+
+[#23](https://github.com/anyl-mely/brainspace/issues/23) · LIB-05, BR-06 · [Router](../../backend/src/modules/notes/notes.routes.ts) · [Zod](../../backend/src/modules/notes/notes.schemas.ts) · [Service](../../backend/src/modules/notes/notes.service.ts) · [Client](../../frontend/src/features/notes/notes-data.ts).
+
+Mỗi request cần Bearer hợp lệ của STUDENT hoặc INSTRUCTOR. Thiếu hoặc mất phiên trả 401, ADMIN nhận 403. Backend lấy `ownerId` từ phiên đã xác minh và kiểm lại quyền trong transaction ghi. Truy vấn danh sách, tổng số, đọc, sửa và xóa đều giới hạn theo chủ sở hữu. UUID hợp lệ nhưng không tồn tại hoặc ngoài quyền trả 404. Response dùng `Cache-Control: private, no-store` và JSON `{success:true,data}` trừ 204.
+
+| Request dưới `/api/v1` | Đầu vào | Thành công |
+|---|---|---|
+| GET `/notes` | `page` 1–100.000, `limit` 1–100, mặc định 1 và 20 | 200 `{items,pagination:{page,limit,total}}` theo `updatedAt DESC, id DESC` |
+| POST `/notes` | `{title,markdown,documentId?}` | 201 chi tiết |
+| GET `/notes/:id` | UUID ghi chú | 200 chi tiết |
+| PATCH `/notes/:id` | Một hoặc nhiều trường trong `{title?,markdown?,documentId?}` | 200 chi tiết sau sửa |
+| DELETE `/notes/:id` | UUID ghi chú | 204 rỗng, giữ tài liệu |
+
+- Mỗi mục có `id,title,createdAt,updatedAt,documentId,document`. Chi tiết thêm `markdown`. Khi còn liên kết hợp lệ, `document` chỉ gồm `id,title`. Khi mất nguồn hoặc nguồn đang DELETING, cả hai trường liên kết trả `null`. Không trả khóa lưu trữ, nội dung trích xuất hay định danh chủ sở hữu.
+- Tiêu đề sau trim dài 1–150 ký tự Unicode. Markdown là chuỗi bắt buộc khi tạo, cho phép rỗng, giữ nguyên khoảng trắng và xuống dòng, tối đa 32 KiB UTF-8. Toàn bộ JSON sau mã hóa vẫn phải nằm trong giới hạn 100 KiB. Quá giới hạn JSON trả 413. Từ chối UTF-8 lỗi, NUL, surrogate đơn lẻ, UUID sai, trường lạ kể cả `ownerId`, PATCH rỗng và tham số danh sách ngoài bảng bằng 400. MVP chưa hỗ trợ tìm kiếm hay lọc nguồn.
+- Bỏ `documentId` khi tạo để ghi chú độc lập, bỏ khi PATCH để giữ liên kết, gửi `null` để gỡ. Khi gửi UUID, [lockSource](../../backend/src/modules/library/library-db.ts) khóa dòng tài liệu cùng chủ chưa DELETING trước khi ghi. Tài liệu không khả dụng trả 404. Xung đột ghi trả 409. [Quy trình xóa Library](../../backend/src/modules/library/document-cleanup.ts) chặn nguồn trước khi dọn tệp. FK SET NULL khi xóa metadata, giữ tiêu đề và Markdown của ghi chú. Dùng lại [schema hiện hành](../../backend/prisma/schema.prisma).
+- Markdown lưu dưới dạng nguồn. [Bản xem trước](../../frontend/src/features/notes/NoteEditor.tsx) dựng phần tử React từ tập cú pháp giới hạn, giữ HTML dưới dạng chữ và chỉ tạo liên kết HTTPS an toàn.
+
 ## Thiết kế ban đầu và lịch sử hợp đồng
 
 Các mục dưới đây giữ baseline và ví dụ thiết kế của BrainSpace 1.0. Xem [Learning Path Core](#learning-path-core) cho hợp đồng thủ công hiện hành. Tham khảo [Module Status](../development/MODULE_STATUS.md) trước khi dùng một endpoint trong mục này.
@@ -455,7 +474,7 @@ Response 200 chứa danh sách đã sắp xếp.
   public chỉ thấy PUBLISHED.
 - Instructor courses: search, status.
 - Documents: search title, tagId, type, status.
-- Notes: search title, documentId.
+- Notes: search title, documentId (đề xuất lịch sử, ngoài [MVP #23](#smart-notes-core)).
 - Analytics: days=7 hoặc days=30.
 
 ### Error codes

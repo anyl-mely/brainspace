@@ -19,6 +19,7 @@ export interface AppDependencies {
   courseRouter?: Router
   learningPathRouter?: Router
   libraryRouter?: Router
+  notesRouter?: Router
   checkDatabase?: () => Promise<boolean>
 }
 
@@ -57,6 +58,8 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
     }),
   )
 
+  // Notes validates the original UTF-8 bytes before decoding JSON.
+  if (dependencies.notesRouter) app.use('/api/v1/notes', dependencies.notesRouter)
   app.use(
     express.json({
       limit: '100kb',

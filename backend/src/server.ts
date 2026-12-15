@@ -6,6 +6,7 @@ import { createLearningPathRouter } from './modules/learning-path/learning-path.
 import { createAccountRouter } from './modules/account/account.routes.js'
 import { readEnv } from './config/env.js'
 import { createLibraryRouter } from './modules/library/library.routes.js'
+import { createNotesRouter } from './modules/notes/notes.routes.js'
 import { startCleanup } from './modules/library/document-cleanup.js'
 import { createObjectStorage } from './storage/object-storage.js'
 
@@ -20,6 +21,7 @@ function main(): void {
     courseRouter: createCourseRouter(db, verifySession),
     learningPathRouter: createLearningPathRouter(db, verifySession),
     libraryRouter: createLibraryRouter(db, verifySession, storage),
+    notesRouter: createNotesRouter(db, verifySession),
     accountRouter: createAccountRouter(
       db,
       databaseConfig.jwtSecret,
