@@ -7,7 +7,7 @@ import { createQueryClient } from '../../app/providers/query-client'
 import { createAppRoutes } from '../../app/router/app-routes'
 import AuthProvider from '../auth/AuthProvider'
 import { getPostLoginPath } from '../auth/auth-policy'
-import { filterParams } from './library-data'
+import { detail, filterParams, needsExtraction } from './library-data'
 
 const id = '10000000-0000-4000-8000-000000000001'
 const stamp = '2026-12-15T04:00:00.000Z'
@@ -20,6 +20,10 @@ const doc = {
   createdAt: stamp,
   updatedAt: stamp,
   status: 'UPLOADED',
+  chunkCount: 0,
+  processingAttempts: 0,
+  failureCode: null,
+  canRetry: false,
   tags: [],
   extractedText: null,
 }
@@ -54,6 +58,12 @@ function open(route: string) {
     unavailable: false,
     readCount: 0,
     denied: false,
+    currentDoc: {
+      ...doc,
+      failureCode: null as string | null,
+      extractedText: '<script>unsafe()</script>' as string | null,
+    },
+    retryRequest: undefined as (() => Promise<Response>) | undefined,
   }
   vi.stubEnv('VITE_API_BASE_URL', 'http://localhost:3000/api/v1')
   vi.stubGlobal(
@@ -71,16 +81,17 @@ function open(route: string) {
       if (path.endsWith('/download')) return ok({ grant: 'secret', expiresAt: stamp })
       if (init.method === 'POST') {
         state.writes.push(init)
+        if (path === '/documents/' + id + '/retry' && state.retryRequest)
+          return state.retryRequest()
         if (path.endsWith('/content')) return fail(409, 'GRANT_EXPIRED')
         if (state.unavailable) return fail(503, 'STORAGE_UNAVAILABLE')
         return ok(doc)
       }
       if (path === '/documents') {
         state.readCount++
-        return page(state.empty ? [] : [doc])
+        return page(state.empty ? [] : [state.currentDoc])
       }
-      if (path === '/documents/' + id && !state.denied)
-        return ok({ ...doc, extractedText: '<script>unsafe()</script>' })
+      if (path === '/documents/' + id && !state.denied) return ok(state.currentDoc)
       return fail(404, 'NOT_FOUND')
     }),
   )
@@ -159,4 +170,70 @@ it('hides details on denial and does not leak raw errors', async () => {
   state.denied = true
   await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('Không tìm thấy'))
   expect(screen.queryByText(doc.title)).toBeNull()
+})
+it('polls only queued and actively extracting documents', () => {
+  for (const [status, chunkCount, expected] of [
+    ['UPLOADED', 0, true],
+    ['PROCESSING', 0, true],
+    ['PROCESSING', 1, false],
+    ['FAILED', 0, false],
+    ['FAILED', 1, false],
+    ['READY', 1, false],
+  ] as const) {
+    expect(needsExtraction(detail.parse({ ...doc, status, chunkCount }))).toBe(expected)
+  }
+})
+it('explains scan failure, disables pending retry, and refreshes list and detail after 202', async () => {
+  const { state, client, router } = open('/app/library')
+  state.empty = false
+  state.currentDoc = {
+    ...doc,
+    status: 'FAILED',
+    failureCode: 'UNSUPPORTED_SCANNED_PDF',
+    canRetry: true,
+    processingAttempts: 1,
+  }
+  await screen.findByRole('link', { name: /Xử lý thất bại/ })
+  await act(() => router.navigate('/app/library/' + id))
+  await screen.findByText(/Không tìm thấy văn bản trong PDF/)
+  let release!: () => void
+  state.retryRequest = async () => {
+    await new Promise<void>((resolve) => {
+      release = resolve
+    })
+    state.currentDoc = { ...doc, status: 'PROCESSING', processingAttempts: 2 }
+    return Response.json({ success: true, data: state.currentDoc }, { status: 202 })
+  }
+  const retry = screen.getByRole('button', { name: 'Thử lại' }) as HTMLButtonElement
+  fireEvent.click(retry)
+  await waitFor(() => expect(retry.disabled).toBe(true))
+  fireEvent.click(retry)
+  expect(state.writes).toHaveLength(1)
+  expect(state.writes[0]?.body).toBeNull()
+  release()
+  await screen.findByText('Đang trích xuất')
+  expect(client.getQueryState(['library', id, 'STUDENT', '/documents'])?.isInvalidated).toBe(true)
+  state.currentDoc = { ...state.currentDoc, chunkCount: 1, extractedText: 'Nội dung' }
+  await act(() => router.navigate('/app/library'))
+  await screen.findByRole('link', { name: /Đã trích xuất, chờ lập chỉ mục/ })
+})
+it('never auto-retries a failed mutation, retains downloads and hides retry at the limit', async () => {
+  const { state, client } = open('/app/library/' + id)
+  state.currentDoc = {
+    ...doc,
+    status: 'FAILED',
+    failureCode: 'PROCESSING_TIMEOUT',
+    canRetry: true,
+    processingAttempts: 2,
+  }
+  state.retryRequest = async () => fail(503, 'STORAGE_UNAVAILABLE')
+  fireEvent.click(await screen.findByRole('button', { name: 'Thử lại' }))
+  await screen.findByText(/Tạm thời không thể xử lý tệp/)
+  expect(state.writes).toHaveLength(1)
+  expect(screen.queryByText(/private debug/)).toBeNull()
+  state.currentDoc = { ...state.currentDoc, canRetry: false, processingAttempts: 3 }
+  await act(() => client.invalidateQueries({ queryKey: ['library', id] }))
+  await screen.findByText(/Đã hết lượt xử lý/)
+  expect(screen.queryByRole('button', { name: 'Thử lại' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Tải xuống' })).toBeTruthy()
 })

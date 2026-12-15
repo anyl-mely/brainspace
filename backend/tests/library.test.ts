@@ -161,7 +161,7 @@ it('cleans rejected writes but never deletes after an uncertain commit', async (
       document: {
         create: async () => {
           if (!committed) throw Error('write failed')
-          return { tags: [] }
+          return { tags: [], status: 'UPLOADED', processingAttempts: 0, _count: { chunks: 0 } }
         },
       },
     }

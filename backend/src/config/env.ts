@@ -6,6 +6,7 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
 
   CLIENT_URL: z.string().default('http://localhost:5173'),
+  DEV_DOCUMENT_PROCESSING_FROM: z.iso.datetime().optional(),
 })
 
 export function readEnv(source: NodeJS.ProcessEnv = process.env) {
@@ -16,6 +17,9 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env) {
   }
 
   const data = result.data
+  if (data.DEV_DOCUMENT_PROCESSING_FROM && data.NODE_ENV !== 'development') {
+    throw new Error('DEV_DOCUMENT_PROCESSING_FROM requires development mode.')
+  }
 
   if (data.NODE_ENV === 'production' && !source.CLIENT_URL) {
     throw new Error('CLIENT_URL is required in production.')
@@ -45,6 +49,9 @@ export function readEnv(source: NodeJS.ProcessEnv = process.env) {
     nodeEnv: data.NODE_ENV,
     port: data.PORT,
     clientOrigins,
+    ...(data.DEV_DOCUMENT_PROCESSING_FROM && {
+      documentProcessingFrom: new Date(data.DEV_DOCUMENT_PROCESSING_FROM),
+    }),
   }
 }
 

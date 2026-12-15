@@ -75,7 +75,7 @@ erDiagram
 | lessons | chapter_id, title, markdown, video_url, attachment_key, sort_order | Duy nhất theo chương/thứ tự |
 | enrollments | user_id, course_id, enrolled_at | Duy nhất theo người dùng/khóa học |
 | lesson_progress | enrollment_id, lesson_id, completed_at | Duy nhất theo lần ghi danh/bài học; bảo đảm bài học thuộc đúng khóa học đã ghi danh |
-| documents | owner_id, object_key, title, mime_type, size_bytes, status, failure_reason | object_key duy nhất; chỉ mục theo chủ sở hữu/trạng thái/thời điểm tạo |
+| documents | owner_id, object_key, title, mime_type, size_bytes, status, failure_reason, extracted_text, processing_attempts, processing_started_at | object_key duy nhất; chỉ mục theo chủ sở hữu/trạng thái/thời điểm tạo |
 | document_chunks | document_id, chunk_index, content, page_start/end, segment_index, start_offset, end_offset, embedding, embedding_model, embedding_format_version | Duy nhất theo tài liệu/chỉ số đoạn; số chiều vector gắn với model |
 | notes | owner_id, document_id cho phép null, title, markdown | Chỉ mục theo chủ sở hữu/thời điểm cập nhật |
 | tags | owner_id, name | Duy nhất theo chủ sở hữu/tên đã chuẩn hóa |
@@ -122,7 +122,7 @@ Quy trình migration: PR thiết kế → chạy migration phát triển trên c
 - LearningLevel: BEGINNER, INTERMEDIATE, ADVANCED.
 - LearningItemStatus: NOT_STARTED, IN_PROGRESS, COMPLETED.
 - CourseStatus: DRAFT, PENDING, PUBLISHED, REJECTED, ARCHIVED.
-- DocumentStatus: UPLOADED, PROCESSING, READY, FAILED.
+- DocumentStatus: UPLOADED, PROCESSING, READY, FAILED, DELETING.
 - DELETING là trạng thái nội bộ để chặn truy cập trong lúc cleanup.
 - QuizAttemptStatus: IN_PROGRESS, SUBMITTED.
 - FlashcardRating: AGAIN, HARD, GOOD, EASY.
@@ -178,6 +178,24 @@ Provider spike #8 đã xác minh:
 - Dùng SQL có tham số cho thao tác vector.
 
 Tham chiếu: [RAG Provider Spike](RAG_PROVIDER_SPIKE.md).
+
+### Document Processing Core
+
+[Migration #24](../../backend/prisma/migrations/20261215_document_processing/migration.sql) giữ dữ liệu cũ, FK và enum. `processing_attempts` là số lượt đã nhận, mặc định 0, có CHECK không âm. [Service](../../backend/src/modules/library/library.service.ts) và [worker](../../backend/src/modules/library/document-worker.ts) giới hạn 3 lượt. `processing_started_at` là giờ DB bắt đầu lượt trích xuất, kiểu timestamptz(3) nullable. Không dùng `updated_at` vì sửa metadata cũng đổi giá trị này. Index `documents_processing_idx` bắt đầu bằng status và thời điểm nhận việc, dùng cho hàng đợi liên owner và tìm lease hết hạn.
+
+- Worker chọn một dòng UPLOADED theo `created_at, id`, khóa `FOR UPDATE SKIP LOCKED`, tăng số lượt và chuyển PROCESSING trong cùng câu lệnh. Không giữ khóa trong lúc đọc storage hoặc chạy parser.
+- Khi ghi kết quả hoặc lỗi, khóa lại theo ID, owner, key, trạng thái PROCESSING, văn bản NULL, số lượt và thời điểm nhận việc. Kiểm tra lease 60 giây bằng giờ DB sau khi khóa. Bỏ qua kết quả cũ, tài liệu đã xóa hoặc DELETING. Thành công thay toàn bộ chunk và lưu `extracted_text` trong một transaction, đặt lease NULL, giữ PROCESSING. Lỗi ghi FAILED với mã chuẩn. Sau restart và mỗi vòng worker, tối đa 20 dòng PROCESSING thiếu văn bản với lease hết hạn hoặc bị thiếu chuyển FAILED, mã `PROCESSING_TIMEOUT`. Không tự xử lý lại. Xem [retry](API_SPECIFICATION.md#document-processing-core).
+- [Chuẩn hóa](../../backend/src/modules/library/document-text.ts) giữ TXT UTF-8 giải mã nghiêm ngặt, bỏ BOM, trim và chuyển CRLF/CR thành LF. PDF dùng chuỗi văn bản và ngắt dòng của PDF.js, trim từng trang, bỏ trang trống. Nối các đoạn nguồn bằng hai LF, tính cả dấu phân cách trong giới hạn 100.000 đơn vị UTF-16. Mỗi trang có chữ là một đoạn nguồn. TXT là một đoạn có trang NULL.
+- [word-aware-char-v1](../../backend/src/modules/library/chunk-document.ts) theo [baseline spike](RAG_PROVIDER_SPIKE.md#22-document-processing-configuration) chia trong từng đoạn nguồn, tối đa 420 code point. Ưu tiên khoảng trắng trong 25% cuối, chồng lấn tối đa 80 code point, cắt cứng chuỗi dài liền nhau. Trên 100 chunk thì từ chối toàn bộ. `segmentIndex` đếm đoạn không rỗng từ 0. `chunkIndex` liên tục từ 0 trên toàn tài liệu. `pageStart=pageEnd` là trang PDF thực từ 1 hoặc cả hai NULL với TXT. `[startOffset,endOffset)` tính theo UTF-16 trong đoạn nguồn đã chuẩn hóa, không tính từ đầu chuỗi ghép. Dùng cặp trang và segment với offset khi trích dẫn. Hai LF cũng có thể xuất hiện trong một trang.
+- ID là UUIDv8 từ 16 byte đầu SHA-256 của JSON UTF-8 `[version,documentId,segmentIndex,page,startOffset,endOffset,420,80,content]`, đặt bit version 8 và variant RFC, còn 122 bit digest. Giữ PK UUID và unique `(document_id,chunk_index)`. Đổi thuật toán hoặc quy ước chuẩn hóa làm thay đổi định danh cần đánh phiên bản mới.
+
+#### Bàn giao cho #25
+
+Trên Development, giữ [mốc bảo vệ tài liệu cũ](../../backend/README.md#knowledge-library-core) cho cả bước lập chỉ mục. Không tự quét hoặc gửi tài liệu trước mốc cho provider. Chỉ đưa tài liệu cũ vào xử lý sau khi có xác nhận phạm vi và quyền của chủ sở hữu. Tài liệu còn UPLOADED phải qua trích xuất trước. Không gỡ mốc để xử lý một tệp riêng lẻ.
+
+1. Lấy đúng owner, PROCESSING, văn bản khác NULL, lease trích xuất NULL và 1–100 chunk theo `chunkIndex ASC`. Giữ ID, thứ tự, nội dung và số lượt khi nhận. Retry sau lỗi embedding dùng lại các đoạn đã lưu. #24 không có worker embedding.
+2. [Shared AI Service](../architecture/AI_SERVICE.md) yêu cầu identity hợp lệ từ phiên và quyền gửi dữ liệu. #25 cần cung cấp ngữ cảnh xác thực này khi gọi `embed(identity,{requestKey,inputs})`. Không suy ra phiên từ ownerId. Dùng UUIDv4 riêng cho từng batch logic 1–4 chuỗi. Kiểm tra lại từng chuỗi sau khi định dạng, tối đa 4.096 byte UTF-8. Chunk thô tối đa 1.680 byte. Không suy số token từ số ký tự. Ghi token do provider đo nếu có.
+3. Trước khi chốt, khóa lại Document và đối chiếu owner, PROCESSING, lượt xử lý và toàn bộ tập ID theo thứ tự. Kiểm đủ vector 768 chiều, hữu hạn, norm khác 0, cùng model và format. Lưu trọn bộ và chuyển READY trong cùng giao dịch. Lỗi hoặc thiếu vector không được READY. Khi thất bại xác định, giữ text và chunk, ghi FAILED với `EMBEDDING_FAILED` nếu lượt còn hợp lệ. Bỏ kết quả cũ hoặc mất nguồn. [Adapter giả trong test](../../backend/tests/document-processing.integration.test.ts) chỉ mô phỏng bước này.
 
 ### Delete, archive và idempotency
 

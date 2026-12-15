@@ -14,6 +14,7 @@ import { createAccountRouter } from '../../backend/dist/modules/account/account.
 import { createSessionVerifier } from '../../backend/dist/modules/auth/session-verifier.js'
 import { createCourseRouter } from '../../backend/dist/modules/course/course.routes.js'
 import { createLibraryRouter } from '../../backend/dist/modules/library/library.routes.js'
+import { processNextDocument } from '../../backend/dist/modules/library/document-worker.js'
 import { createLocalObjectStorage } from '../../backend/dist/storage/object-storage.js'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -22,6 +23,7 @@ const { hash } = createRequire(new URL('../../backend/package.json', import.meta
 const { chromium } = await import(
   process.argv[2] ? pathToFileURL(process.argv[2]).href : 'playwright-core'
 )
+const uiPort = 15324
 
 async function start(t) {
   const url = new URL(process.env.DATABASE_URL)
@@ -44,10 +46,11 @@ async function start(t) {
   const secret = randomBytes(32).toString('hex')
   const config = readEnv({
     NODE_ENV: 'test',
-    CLIENT_URL: 'http://localhost:5173,http://127.0.0.1:5173',
+    CLIENT_URL: `http://localhost:${uiPort},http://127.0.0.1:${uiPort}`,
   })
   const verifySession = createSessionVerifier(db, secret)
   const root = await mkdtemp(join(tmpdir(), 'brainspace-browser-'))
+  const storage = createLocalObjectStorage(root)
   t.after(() => rm(root, { recursive: true, force: true }))
   const app = createApp(config, {
     verifySession,
@@ -55,24 +58,26 @@ async function start(t) {
       throw new Error('Mail disabled')
     }),
     courseRouter: createCourseRouter(db, verifySession),
-    libraryRouter: createLibraryRouter(db, verifySession, createLocalObjectStorage(root)),
+    libraryRouter: createLibraryRouter(db, verifySession, storage),
   })
-  const api = app.listen(3000, '127.0.0.1')
+  const api = app.listen(0, '127.0.0.1')
   t.after(() => api.close())
   await once(api, 'listening')
-  process.env.VITE_API_BASE_URL = 'http://localhost:3000/api/v1'
+  const apiPort = api.address().port
+  process.env.VITE_API_BASE_URL = `http://localhost:${apiPort}/api/v1`
   const vite = await createServer({
     envFile: false,
-    server: { host: '127.0.0.1', port: 5173, strictPort: true },
+    cacheDir: join(root, 'vite'),
+    server: { host: '127.0.0.1', port: uiPort, strictPort: true },
     logLevel: 'error',
   })
   t.after(() => vite.close())
   await vite.listen()
-  return db
+  return { db, storage, apiPort }
 }
 
 test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async (t) => {
-  const db = await start(t)
+  const { db, storage, apiPort } = await start(t)
   const browser = await chromium.launch({ channel: 'chrome' })
   t.diagnostic('Chrome ' + browser.version())
   const users = []
@@ -85,7 +90,7 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
       [1440, 900],
     ]) {
       await t.test(
-        `${width}×${height} owner CRUD, upload, download, tags and filters`,
+        `${width}×${height} owner CRUD, upload, download, tags, filters and processing`,
         async (t) => {
           const password = randomBytes(20).toString('hex') + 'Aa1!'
           const email = randomUUID() + '@example.test'
@@ -109,7 +114,7 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
           page.on('pageerror', (e) => errors.push(e.name))
           page.setDefaultTimeout(8000)
           const host = width === 390 || width === 1280 ? 'localhost' : '127.0.0.1'
-          const origin = 'http://' + host + ':5173'
+          const origin = 'http://' + host + ':' + uiPort
           const main = page.getByRole('main')
           const button = (name) => main.getByRole('button', { name, exact: true })
           const link = (name) => main.getByRole('link', { name, exact: true })
@@ -130,7 +135,7 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
           await page.locator('input[type=password]').fill(password)
           await page.getByRole('button', { name: 'Đăng nhập', exact: true }).click()
 
-          const listUrl = 'http://' + host + ':3000/api/v1/documents'
+          const listUrl = 'http://' + host + ':' + apiPort + '/api/v1/documents'
           if (width === 320)
             await page.route(listUrl, (route) => route.abort('internetdisconnected'))
           await link('Thư viện của tôi').click()
@@ -233,6 +238,74 @@ test('Knowledge Library Core with Vite, Express and isolated PostgreSQL', async 
           await confirm('Xóa thẻ')
           await main.getByText('Chưa có thẻ nào').waitFor()
           await link('Thư viện của tôi').click()
+          // Control when the real worker reads this user's fixtures. Keep the original
+          // upload and UPLOADED filter checks above independent of processing speed.
+          await txtLink.press('Enter')
+          await main.getByText(/UPLOADED/).waitFor()
+          const gate = Promise.withResolvers()
+          const first = processNextDocument(
+            db,
+            {
+              ...storage,
+              read: async () => {
+                await gate.promise
+                throw Error('temporary storage outage')
+              },
+            },
+            user.id,
+          )
+          try {
+            await main.getByText('Đang trích xuất', { exact: true }).waitFor()
+            await check('extracting')
+          } finally {
+            gate.resolve()
+            assert.equal(await first, true)
+          }
+          await main.getByText('Xử lý thất bại', { exact: true }).waitFor()
+          await main.getByText(/Chưa đọc được tệp gốc/).waitFor()
+          await check('failed')
+          const [original] = await Promise.all([
+            page.waitForEvent('download'),
+            button('Tải xuống').press('Enter'),
+          ])
+          assert.deepEqual(await readFile(await original.path()), txt)
+          await original.delete()
+          const retry = button('Thử lại')
+          const retryUrl = listUrl + '/' + new URL(page.url()).pathname.split('/').at(-1) + '/retry'
+          await page.route(retryUrl, (route) => route.abort('internetdisconnected'), { times: 1 })
+          await retry.press('Enter')
+          await main.getByText(/Mất kết nối/).waitFor()
+          const [accepted] = await Promise.all([
+            page.waitForResponse(retryUrl),
+            retry.press('Enter'),
+          ])
+          assert.equal(accepted.status(), 202)
+          await main.getByText(/UPLOADED/).waitFor()
+          assert.equal(await processNextDocument(db, storage, user.id), true)
+          const waiting = main.getByText('Đã trích xuất, chờ lập chỉ mục', { exact: true })
+          await waiting.waitFor()
+          await main.getByText(txt.toString()).waitFor()
+          await page.reload()
+          await waiting.waitFor()
+          await main.getByText(txt.toString()).waitFor()
+          await check('extracted')
+          let reads = 0
+          const count = (req) => {
+            if (req.url() + '/retry' === retryUrl && req.method() === 'GET') reads++
+          }
+          page.on('request', count)
+          assert.equal(await processNextDocument(db, storage, user.id), true)
+          await page.waitForTimeout(3300)
+          page.off('request', count)
+          assert.equal(reads, 0, 'polling stopped after extraction')
+          await link('Thư viện của tôi').press('Enter')
+          await react.getByText('Đã trích xuất, chờ lập chỉ mục').waitFor()
+          await txtLink.getByText('Đã trích xuất, chờ lập chỉ mục').waitFor()
+          await check('waiting-list')
+          await react.press('Enter')
+          await main.getByRole('heading', { name: 'Văn bản trích xuất' }).waitFor()
+          await main.locator('section p').filter({ hasText: /React/ }).waitFor()
+          await link('Thư viện của tôi').press('Enter')
           for (const item of [react, txtLink]) {
             await item.click()
             await button('Xóa').click()

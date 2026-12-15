@@ -19,6 +19,8 @@ import {
   detail,
   fileSize,
   libraryError,
+  needsExtraction,
+  processingError,
   stamp,
   useChange,
   useDownload,
@@ -185,8 +187,8 @@ function DocumentForm({ doc, close }: { doc?: DocumentDetail; close?: (saved?: b
         </fieldset>
         {!doc && (
           <Alert>
-            Thao tác này chỉ lưu tệp. BrainSpace chưa trích xuất văn bản và không gửi tài liệu đến
-            nhà cung cấp AI khi tải lên.
+            BrainSpace tự trích xuất văn bản sau khi tải lên và không gửi tài liệu đến nhà cung cấp
+            AI. PDF chỉ có ảnh quét chưa được hỗ trợ.
           </Alert>
         )}
         {error && <Alert tone="error">{error}</Alert>}
@@ -225,8 +227,8 @@ export function DocumentView() {
   )
 }
 function ReadDocument({ id }: { id: string }) {
-  const query = useLibraryQuery('/documents/' + id, detail)
   const [editing, setEditing] = useState(false)
+  const query = useLibraryQuery('/documents/' + id, detail, editing ? undefined : needsExtraction)
   const [saved, setSaved] = useState(false)
   const doc = query.data
   if (query.isError || query.isPaused)
@@ -266,19 +268,17 @@ function ReadDocument({ id }: { id: string }) {
       {saved && <Alert tone="success">Đã lưu thay đổi.</Alert>}
       <Panel>
         <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600">
-          <State doc={doc} />
+          <span role="status">
+            <State doc={doc} />
+          </span>
           <span>Tải lên {stamp(doc.createdAt)}</span>
           <span>Cập nhật {stamp(doc.updatedAt)}</span>
         </div>
         <Chips items={doc.tags} />
         {doc.status === 'UPLOADED' && (
-          <Alert>
-            Tệp đã được lưu riêng tư (UPLOADED). Tài liệu chưa được xử lý để trích xuất văn bản.
-          </Alert>
+          <Alert>Tệp đã được lưu riêng tư (UPLOADED) và đang chờ trích xuất văn bản.</Alert>
         )}
-        {doc.status === 'FAILED' && (
-          <Alert tone="error">Chưa thể xử lý tài liệu này. Bạn vẫn có thể tải tệp gốc.</Alert>
-        )}
+        {doc.status === 'FAILED' && <ProcessingFailure doc={doc} />}
         {doc.extractedText && (
           <section className="space-y-3">
             <h2 className="text-lg font-bold">Văn bản trích xuất</h2>
@@ -289,6 +289,34 @@ function ReadDocument({ id }: { id: string }) {
         )}
       </Panel>
     </>
+  )
+}
+
+function ProcessingFailure({ doc }: { doc: DocumentDetail }) {
+  const retry = useChange()
+  return (
+    <div className="space-y-3">
+      <Alert tone="error">
+        {processingError(doc.failureCode)} Bạn vẫn có thể tải tệp gốc.
+        {!doc.canRetry && ' Đã hết lượt xử lý.'}
+      </Alert>
+      {doc.canRetry && (
+        <Button
+          variant="secondary"
+          busy={retry.isPending}
+          onClick={() =>
+            retry.mutate({
+              method: 'POST',
+              path: '/documents/' + doc.id + '/retry',
+              schema: detail,
+            })
+          }
+        >
+          Thử lại
+        </Button>
+      )}
+      {retry.isError && <Alert tone="error">{libraryError(retry.error)}</Alert>}
+    </div>
   )
 }
 

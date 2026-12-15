@@ -128,6 +128,7 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
         ['delete', '/documents/id'],
         ['get', '/documents/id/download'],
         ['post', '/documents/id/content'],
+        ['post', '/documents/id/retry'],
         ['get', '/tags'],
         ['post', '/tags'],
         ['patch', '/tags/id'],

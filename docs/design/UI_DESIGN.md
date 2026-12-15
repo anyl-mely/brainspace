@@ -189,14 +189,18 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 
 ### Knowledge Library Core
 
-[Route thực tế](../../frontend/src/app/router/app-routes.tsx) · [UI](../../frontend/src/features/library) · [API](API_SPECIFICATION.md#knowledge-library-core). Xử lý tài liệu vẫn là thiết kế. Smart Notes có phạm vi riêng ở mục 06.
+[Route thực tế](../../frontend/src/app/router/app-routes.tsx) · [UI](../../frontend/src/features/library) · [API](API_SPECIFICATION.md#knowledge-library-core). [LIB-06](API_SPECIFICATION.md#document-processing-core) có trích xuất và retry. Smart Notes có phạm vi riêng ở mục 06.
 
 | Màn hình | Hành vi nghiệm thu #21–22 |
 |---|---|
 | `/app/library` | STUDENT/INSTRUCTOR mở từ Sidebar hoặc lối tắt Dashboard. Tìm tên và lọc thẻ, loại tệp, trạng thái. Điện thoại thu gọn bộ lọc. URL giữ điều kiện và trang khi đi đến chi tiết rồi quay lại. Thứ tự mới nhất trước. Có trạng thái chờ, trống, lỗi và thử lại. |
 | `/app/library/upload` | Chọn một file bằng bàn phím hoặc kéo thả. PDF tối đa 100 trang hoặc TXT UTF-8, tối đa 10 MiB. Sửa tiêu đề và chọn thẻ. Hiện trạng thái chờ thật cùng thông báo lưu cá nhân, chưa gửi đến AI. Lỗi giữ tệp để thử lại. |
-| `/app/library/:documentId` | Hiện trạng thái thực, loại, tên, kích thước, thời gian và thẻ. UPLOADED giải thích chưa xử lý. Văn bản có sẵn hiển thị dạng text. Có thể tải bản gốc, sửa metadata, xác nhận xóa. Cảnh báo khi điều hướng có thay đổi chưa lưu. Xóa không làm mất tài nguyên học tập độc lập. |
+| `/app/library/:documentId` | Hiện trạng thái thực, loại, tên, kích thước, thời gian và thẻ. Theo dõi trích xuất, hiển thị văn bản dạng text, báo lỗi và cho thử lại khi còn lượt. Có thể tải bản gốc, sửa metadata, xác nhận xóa. Cảnh báo khi điều hướng có thay đổi chưa lưu. Xóa không làm mất tài nguyên học tập độc lập. |
 | `/app/library/tags` | Tạo và đổi tên thẻ. Xác nhận gỡ thẻ khỏi mọi tài liệu trước khi xóa. Giải thích thẻ khác chủ đề học tập. |
+
+Danh sách và chi tiết hiển thị **Đã tải lên**, **Đang trích xuất**, **Đã trích xuất, chờ lập chỉ mục**, **Đã sẵn sàng** hoặc **Xử lý thất bại**. Hai nhãn trích xuất dùng chung PROCESSING, phân biệt bằng số chunk. Chỉ cập nhật định kỳ mỗi 3 giây khi còn mục UPLOADED hoặc đang trích xuất trên trang đang xem. Dừng ở lỗi truy vấn, khi sửa metadata và khi đã trích xuất xong. Vùng trạng thái chi tiết thông báo thay đổi cho trình đọc màn hình. Văn bản dài có thể cuộn bằng bàn phím.
+
+Ở chi tiết FAILED, giải thích cách đổi PDF scan sang bản có chữ, chia tệp quá dài hoặc thử lại khi gặp lỗi tạm thời. Giữ thao tác tải xuống. Chỉ hiện **Thử lại** khi `canRetry=true`, khóa nút trong lúc gửi, không tự gửi lại khi mất mạng. Làm mới cache danh sách và chi tiết theo tài khoản sau yêu cầu. Cho phép xem văn bản đã lưu nếu lỗi ở bước lập chỉ mục. #24 chưa có thao tác AI.
 
 [Query và mutation](../../frontend/src/features/library/library-data.ts) dùng khóa theo ID, role và tham số tài nguyên. AuthProvider xóa cache khi mất phiên hoặc đổi tài khoản. [Client](../../frontend/src/lib/api/api-client.ts) gửi FormData hoặc nhận Blob đã kiểm tra. Grant chỉ đi qua body có Bearer, URL blob được thu hồi sau tải. Liên kết ghi chú thực hiện trong trình soạn Markdown. Chưa mở thao tác AI.
 
@@ -207,7 +211,7 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 | Screen ID / Màn hình | Route Frontend đề xuất | Actor | Truy vết yêu cầu | Quy tắc / điều kiện bàn giao |
 | --- | --- | --- | --- | --- |
 | UI-LIB-01 — Danh sách tài liệu | `/app/library` | STUDENT / INSTRUCTOR | LIB-02/04 | Chỉ list của owner; trạng thái do server trả; filter rõ khi không có kết quả. |
-| UI-LIB-02 — Tải tài liệu lên | `/app/library/upload` | STUDENT / INSTRUCTOR | LIB-01/06; BR-05 | Giới hạn phải được BE kiểm tra. Trạng thái trả ngay sau upload/201–202 chờ #4; không tự hiển thị READY. |
+| UI-LIB-02 — Tải tài liệu lên | `/app/library/upload` | STUDENT / INSTRUCTOR | LIB-01/06; BR-05 | Giới hạn phải được BE kiểm tra. Upload trả 201 UPLOADED, retry hợp lệ trả 202. READY do server xác nhận. |
 | UI-LIB-03 — Chi tiết, sửa và xử lý | `/app/library/:documentId` | STUDENT / INSTRUCTOR | LIB-02/03/06 | Xóa chặn retrieval ngay; giữ tài nguyên phát sinh theo BR-06, nguồn mất được đánh dấu; không public URL. |
 | UI-LIB-04 — Quản lý tag | `/app/library/tags` | STUDENT / INSTRUCTOR | LIB-04; API tags | Tag cá nhân; hành vi chi tiết khi xóa tag chốt tại #4 và #22 (CORE-10). |
 

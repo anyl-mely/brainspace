@@ -8,6 +8,7 @@ import { readEnv } from './config/env.js'
 import { createLibraryRouter } from './modules/library/library.routes.js'
 import { createNotesRouter } from './modules/notes/notes.routes.js'
 import { startCleanup } from './modules/library/document-cleanup.js'
+import { startDocumentWorker } from './modules/library/document-worker.js'
 import { createObjectStorage } from './storage/object-storage.js'
 
 function main(): void {
@@ -37,8 +38,10 @@ function main(): void {
   })
 
   let stopCleanup: (() => void) | undefined
+  let stopWorker: (() => Promise<void>) | undefined
   const server = app.listen(config.port, '0.0.0.0', () => {
     stopCleanup = startCleanup(db, storage)
+    stopWorker = startDocumentWorker(db, storage, undefined, config.documentProcessingFrom)
     console.info(`BrainSpace API listening on port ${config.port}`)
   })
 
@@ -49,10 +52,13 @@ function main(): void {
 
   const shutdown = () => {
     stopCleanup?.()
+    const drained = stopWorker?.()
     server.close((error) => {
-      void db.$disconnect().catch(() => {
-        process.exitCode = 1
-      })
+      void Promise.resolve(drained)
+        .then(() => db.$disconnect())
+        .catch(() => {
+          process.exitCode = 1
+        })
       if (error) {
         process.exitCode = 1
       }
