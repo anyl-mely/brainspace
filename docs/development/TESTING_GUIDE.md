@@ -9,7 +9,7 @@
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
 - **E2E thủ công hoặc Playwright:** login → upload → Tutor → Quiz → Analytics → ôn tập Flashcards; luồng kiểm duyệt khóa học là luồng phụ.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
-- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng sáu suite Account, Course, Learning Path, Library, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
+- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng bảy suite Account, Course, Learning Path, Library, Document Processing, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
 | Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
@@ -18,6 +18,7 @@
 | Course / Hardening | [Course integration](../../backend/tests/course.integration.test.ts), [transaction retry](../../backend/tests/course.transaction.test.ts), [editor](../../frontend/src/features/course/CourseTeachingPages.test.tsx), [review](../../frontend/src/features/course/CourseAdminPages.test.tsx) | Test DB cô lập · link/POP/refetch/reload, browser dialog và workspace regression |
 | Learning Path Core | [Validation và tiến độ](../../backend/tests/learning-path.test.ts), [API với PostgreSQL](../../backend/tests/learning-path.integration.test.ts), [form và cache](../../frontend/src/features/learning-path/LearningPath.test.tsx) | [T04, T05, T23](#learning-path-core) · [Chrome](../../frontend/tests/learning-path.browser.mjs) với Vite và Express |
 | Knowledge Library Core | [Upload và validation](../../backend/tests/library.test.ts), [API với PostgreSQL](../../backend/tests/library.integration.test.ts), [UI và cache](../../frontend/src/features/library/Library.test.tsx) | [T09, T10, T11, T22, T23](#knowledge-library-core) · [Chrome](../../frontend/tests/library.browser.mjs) |
+| Document Processing Core | [PDF, TXT và chunking](../../backend/tests/document-processing.test.ts), [worker và retry](../../backend/tests/document-processing.integration.test.ts) | [T09, T10, T22, T23](#document-processing-core) · [Chrome](../../frontend/tests/library.browser.mjs) |
 | Smart Notes Core | [Backend unit](../../backend/tests/notes.test.ts), [API với PostgreSQL](../../backend/tests/notes.integration.test.ts), [Frontend](../../frontend/src/features/notes/Notes.test.tsx) | [LIB-05 và BR-06](#smart-notes-core) · [Chrome](../../frontend/tests/notes.browser.mjs) |
 | Shared AI Service | [Unit và SDK với mock HTTP](../../backend/tests/ai.test.ts), [PostgreSQL](../../backend/tests/ai.integration.test.ts) | [AI-03](#shared-ai-service) · xác minh tier và smoke provider thật riêng |
 | RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · product integration cần test riêng khi có |
@@ -222,7 +223,7 @@ cd frontend && NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=../backen
 
 ### Chạy lại Library
 
-Dùng phiên bản Node/npm theo repository, Chrome và Playwright Core cục bộ. Từ thư mục gốc trong Git Bash, xác minh `backend/.env.test-db` trỏ tới `brainspace_app@127.0.0.1:5434/brainspace_test` đã sẵn sàng. Các suite đối chiếu URL, database và role. Dùng storage tạm riêng, dọn fixture theo ID sau khi chạy. Giải phóng cổng 3000/5173 trước khi chạy Chrome và thay đường dẫn mẫu bằng file `index.mjs` thực tế. Đặt `LIBRARY_SCREENSHOTS` tới thư mục ngoài repo nếu cần ảnh.
+Dùng phiên bản Node/npm theo repository, Chrome và Playwright Core cục bộ. Từ thư mục gốc trong Git Bash, xác minh `backend/.env.test-db` trỏ tới `brainspace_app@127.0.0.1:5434/brainspace_test` đã sẵn sàng. Các suite đối chiếu URL, database và role. Dùng storage tạm riêng, dọn fixture theo ID sau khi chạy. Runner hiện dùng Vite trên loopback 15324 và Express trên cổng tự cấp. Thay đường dẫn mẫu bằng file `index.mjs` thực tế. Đặt `LIBRARY_SCREENSHOTS` tới thư mục ngoài repo nếu cần ảnh.
 
 ```bash
 (cd backend && npm run check)
@@ -264,6 +265,41 @@ Dùng phiên bản Node/npm theo repository, Chrome và Playwright Core cục b�
 - Kiểm tra bổ sung trước khi tạo PR trên DB test và storage tạm PASS. Grant có hiệu lực 60 giây. Dùng phiên khác cùng tài khoản hoặc đổi tài liệu trả 404. Thu hồi phiên trong lúc đọc tệp và thử lại đều trả 401. Hai yêu cầu DELETE chồng nhau trả 204, chặn đọc và sửa khi DELETING, giữ tài liệu còn lại.
 - Team Leader xác nhận [nghiệm thu thủ công trên Development](../../IMPLEMENTATION_GUIDE.md#nghiệm-thu-knowledge-library-core) 7/7 PASS, không ghi nhận vấn đề. Dữ liệu sau nghiệm thu có thể khác mốc trước đó.
 - [CI](../../.github/workflows/ci.yml) chạy suite Library sau Learning Path. Kiểm tra log job Backend trên từng PR để xác nhận cả bốn suite thực sự chạy trên PostgreSQL.
+
+## Document Processing Core
+
+[#24](https://github.com/anyl-mely/brainspace/issues/24) · LIB-06 · Windows, Node 24.23.0, npm 11.21.3, PostgreSQL 17.12. Ngày 15/12/2026 trên working tree `feature/document-processing-core`, base `bfe6968`. [API và mã lỗi](../design/API_SPECIFICATION.md#document-processing-core) · [DB và ranh giới #25](../design/DATABASE_DESIGN.md#document-processing-core).
+
+Dùng Git Bash từ gốc repo. Xác minh URL và danh tính DB trước khi chạy. Chỉ dùng `backend/.env.test-db` với `127.0.0.1:5434/brainspace_test`. Migration dùng `brainspace_migrator`, suite và Chrome dùng `brainspace_app`. Chỉ chạy deploy khi được phép và đã kiểm tra migration còn thiếu. Các lệnh dưới giả định [migration #24](../../backend/prisma/migrations/20261215_document_processing/migration.sql) đã có. Bảy suite PostgreSQL chạy riêng và được bỏ qua trong lượt mặc định. Runner Chrome dùng storage tạm, worker giới hạn theo owner fixture, cổng 15324 và cổng API tự cấp. Không yêu cầu khóa AI.
+
+```bash
+(cd backend && npm run check && npm audit)
+(cd frontend && npm run check && npm audit)
+(
+  set -e
+  cd backend
+  node --env-file=.env.test-db node_modules/prisma/build/index.js migrate status
+  node --env-file=.env.test-db node_modules/prisma/build/index.js migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+  export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+  for suite in account course learning-path library document-processing ai notes; do
+    node --env-file=.env.test-db node_modules/vitest/vitest.mjs run "tests/$suite.integration.test.ts" --reporter=verbose
+  done
+)
+(cd frontend && NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=../backend/.env.test-db tests/library.browser.mjs /path/to/playwright-core/index.mjs)
+```
+
+| Phạm vi | Kết quả local |
+|---|---|
+| Migration test | PASS 10/10. Đối chiếu checksum, CHECK không âm, index và `prisma migrate diff` không có sai lệch. Không cần chạy lại migration. |
+| Backend | PASS 327, SKIPPED 102 test DB trong lượt mặc định. [9 test #24](../../backend/tests/document-processing.test.ts) kiểm UTF-8, scan, trang trống, PDF hỏng và fixture yêu cầu mật khẩu, giới hạn file/trang/text/chunk/byte, overlap, UTF-16 và ID UUIDv8. |
+| PostgreSQL · T09/T10/T22 | PASS 7/7 [Library](../../backend/tests/library.integration.test.ts) và 12/12 [Document Processing](../../backend/tests/document-processing.integration.test.ts). Hai worker tranh một dòng, bỏ qua khóa, xử lý tài liệu khác, timeout khi đọc, sửa metadata, khởi động lại worker, mốc loại trừ tài liệu cũ, recovery 21 lease qua ba lượt 20/1/0, kết quả đến muộn, dừng nhận việc, xóa giữa lúc đọc, DELETING, giữ tài nguyên liên kết và không có chunk mồ côi. Kiểm 401/403/404/409, retry đồng thời, giới hạn lượt và giữ file gốc. |
+| Hồi quy PostgreSQL | PASS 102/102 gồm Account 3, Course 42, Learning Path 6, Library 7, Document Processing 12, AI 24, Notes 8. Các ca Library và Document Processing ở trên đã nằm trong tổng này. |
+| Embedding giả | PASS trong suite DB. Adapter chỉ trong test trả lỗi, thiếu vector hoặc đủ vector 768 chiều. Hai trường hợp đầu FAILED, retry giữ nguyên chunk. Chỉ bộ đủ mới lưu vector giả và chuyển READY. Không có nhánh READY trong worker thật. |
+| Frontend | PASS 327, gồm [9 test Library](../../frontend/src/features/library/Library.test.tsx). Kiểm nhãn, dừng polling, lỗi scan, nút bận, hết lượt, không tự gửi lại, cache và render text. Vite cảnh báo JS 680,82 kB sau minify. |
+| Chrome · T23 | PASS 5/5 với Chrome headless 158.0.8127.108, Vite, Express, PostgreSQL và trích xuất PDF/TXT thật. 320×568, 390×844, 768×1024, 1280×720, 1440×900. Sau upload, giữ tạm bước đọc để quan sát PROCESSING rồi mô phỏng lỗi storage và ngắt mạng ở POST retry đầu. Tải xuống khi FAILED và đối chiếu từng byte với tệp gốc. Dùng Enter thử lại, xác nhận 202, nội dung sau reload, không đọc chi tiết thêm trong 3,3 giây chờ lập chỉ mục và không tràn ngang. |
+| Dependency | PASS `npm audit` ở Backend và Frontend, mỗi bên báo 0 lỗ hổng. Dùng lại PDF.js. |
+| Nghiệm thu Development | Team Leader xác nhận 8/8 PASS. Lần migration được phê duyệt trước đó đã đạt 10/10, dữ liệu gốc của 31 bảng nghiệp vụ và private storage khớp SHA-256 tại thời điểm đối chiếu. Backup đọc được, chưa thử restore. Không chạy hồi quy trên Development. |
+| Ngoài lượt chạy local | NOT RUN Gemini live smoke, đo token bằng provider hoặc tokenizer, embedding thật, retrieval, trình duyệt khác và đánh giá WCAG toàn diện. Xem kết quả CI theo SHA của PR. |
 
 ## Shared AI Service
 

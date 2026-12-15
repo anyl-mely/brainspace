@@ -13,7 +13,7 @@ export const statuses = z.enum(['UPLOADED', 'PROCESSING', 'READY', 'FAILED'])
 export const labels = {
   UPLOADED: 'Đã tải lên',
   PROCESSING: 'Đang xử lý',
-  READY: 'Sẵn sàng',
+  READY: 'Đã sẵn sàng',
   FAILED: 'Xử lý thất bại',
 }
 const summary = z.object({
@@ -26,11 +26,41 @@ const summary = z.object({
     .max(10 * 1024 * 1024),
   mimeType: z.enum(['application/pdf', 'text/plain']),
   status: statuses,
+  chunkCount: z.int().nonnegative().default(0),
+  processingAttempts: z.int().nonnegative().default(0),
+  failureCode: z.string().nullable().default(null),
+  canRetry: z.boolean().default(false),
   tags: z.array(tag),
 })
 export const detail = summary.extend({ extractedText: z.string().nullable() })
 export type DocumentInfo = z.infer<typeof summary>
 export type DocumentDetail = z.infer<typeof detail>
+export function needsExtraction(doc: DocumentInfo) {
+  return doc.status === 'UPLOADED' || (doc.status === 'PROCESSING' && doc.chunkCount === 0)
+}
+export function processingError(code: string | null) {
+  switch (code) {
+    case 'UNSUPPORTED_SCANNED_PDF':
+      return 'Không tìm thấy văn bản trong PDF. Hãy tải lên bản có thể chọn và sao chép chữ.'
+    case 'INVALID_PDF':
+      return 'Không đọc được PDF. Hãy kiểm tra tệp và gỡ mật khẩu trước khi tải lên.'
+    case 'INVALID_TEXT_CONTENT':
+    case 'INVALID_TEXT_ENCODING':
+    case 'EMPTY_DOCUMENT':
+      return 'Hãy lưu tệp dưới dạng TXT UTF-8 có nội dung và tải lên lại.'
+    case 'CHUNK_LIMIT_EXCEEDED':
+    case 'TEXT_LIMIT_EXCEEDED':
+      return 'Văn bản quá dài để xử lý. Hãy chia tài liệu thành các tệp ngắn hơn.'
+    case 'STORAGE_UNAVAILABLE':
+      return 'Chưa đọc được tệp gốc. Vui lòng thử lại sau.'
+    case 'PROCESSING_TIMEOUT':
+      return 'Quá trình trích xuất đã hết thời gian chờ.'
+    case 'EMBEDDING_FAILED':
+      return 'Chưa thể lập chỉ mục. Văn bản đã trích xuất vẫn được giữ lại.'
+    default:
+      return 'Chưa thể xử lý tài liệu này.'
+  }
+}
 const pagination = z.object({
   page: z.int().positive(),
   limit: z.int().positive(),
@@ -48,6 +78,8 @@ export const stamp = (value: string) =>
   new Date(value).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
 export function libraryError(error: unknown) {
   if (error instanceof ApiError) {
+    if (error.code === 'PROCESSING_LIMIT_REACHED') return 'Đã hết lượt xử lý tài liệu này.'
+    if (error.code === 'DOCUMENT_NOT_FAILED') return 'Trạng thái tài liệu đã thay đổi.'
     if (error.code === 'CLEANUP_PENDING')
       return 'Đã chặn truy cập tài liệu. Hệ thống sẽ tự thử lại việc dọn tệp.'
     if (error.code === 'GRANT_EXPIRED')
@@ -101,11 +133,17 @@ export function useLibraryKey() {
   const { user } = useAuth()
   return ['library', user?.id, user?.role] as const
 }
-export function useLibraryQuery<T>(path: string, schema: z.ZodType<T>) {
+export function useLibraryQuery<T>(
+  path: string,
+  schema: z.ZodType<T>,
+  pending?: (data: NoInfer<T>) => boolean,
+) {
   const account = useAccount()
-  return useQuery({
+  return useQuery<T>({
     queryKey: [...useLibraryKey(), path],
     staleTime: 0,
+    refetchInterval: ({ state }) =>
+      state.status === 'success' && state.data && pending?.(state.data) ? 3000 : false,
     queryFn: ({ signal }) => account.request(path, schema, { signal }),
   })
 }

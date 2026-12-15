@@ -22,6 +22,9 @@ import {
 } from './library.schemas.js'
 import { unavailable } from './document-cleanup.js'
 import type { Upload } from './upload.js'
+import { AppError } from '../../shared/app-error.js'
+import { publicFailure } from './document-text.js'
+import { MAX_ATTEMPTS } from './document-worker.js'
 
 const summary = (ownerId: string) =>
   ({
@@ -31,6 +34,9 @@ const summary = (ownerId: string) =>
     sizeBytes: true,
     mimeType: true,
     status: true,
+    processingAttempts: true,
+    failureReason: true,
+    _count: { select: { chunks: true } },
     createdAt: true,
     updatedAt: true,
     tags: {
@@ -41,7 +47,14 @@ const summary = (ownerId: string) =>
   }) as const
 const detail = (ownerId: string) => ({ ...summary(ownerId), extractedText: true }) as const
 function dto<T extends Prisma.DocumentGetPayload<{ select: ReturnType<typeof summary> }>>(row: T) {
-  return { ...row, tags: row.tags.map((link) => link.tag) }
+  const { failureReason, _count, ...fields } = row
+  return {
+    ...fields,
+    chunkCount: _count.chunks,
+    failureCode: row.status === 'FAILED' ? publicFailure(failureReason) : null,
+    canRetry: row.status === 'FAILED' && row.processingAttempts < MAX_ATTEMPTS,
+    tags: row.tags.map((link) => link.tag),
+  }
 }
 async function checkTags(tx: Tx, ownerId: string, ids: string[]) {
   if (ids.length && (await tx.tag.count({ where: { ownerId, id: { in: ids } } })) !== ids.length)
@@ -112,6 +125,40 @@ export function createLibraryService(db: Database, storage: ObjectStorage) {
       })
       if (!row) throw missing()
       return dto(row)
+    },
+    retry(actor: AuthIdentity, id: string) {
+      const ownerId = actor.id
+      return write(db, actor, async (tx) => {
+        await lockSource(tx, ownerId, id)
+        const row = await tx.document.findUniqueOrThrow({
+          where: { id, ownerId },
+          select: {
+            status: true,
+            processingAttempts: true,
+            extractedText: true,
+            _count: { select: { chunks: true } },
+          },
+        })
+        if (row.status !== 'FAILED')
+          throw new AppError(409, 'DOCUMENT_NOT_FAILED', 'Only failed documents can be retried.')
+        if (row.processingAttempts >= MAX_ATTEMPTS)
+          throw new AppError(409, 'PROCESSING_LIMIT_REACHED', 'No attempts remaining.')
+        // A complete extraction resumes at the #25 handoff. Otherwise the worker
+        // consumes the next attempt when it claims the file.
+        const resume = !!row.extractedText && row._count.chunks > 0
+        if (!resume) await tx.documentChunk.deleteMany({ where: { documentId: id } })
+        const next = await tx.document.update({
+          where: { id, ownerId },
+          data: {
+            processingStartedAt: null,
+            failureReason: null,
+            status: resume ? 'PROCESSING' : 'UPLOADED',
+            ...(resume ? { processingAttempts: { increment: 1 } } : { extractedText: null }),
+          },
+          select: detail(ownerId),
+        })
+        return dto(next)
+      })
     },
     async upload(
       actor: AuthIdentity,

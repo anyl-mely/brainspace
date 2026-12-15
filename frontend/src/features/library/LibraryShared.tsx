@@ -61,12 +61,16 @@ export function State({ doc }: { doc: DocumentInfo }) {
   return (
     <span
       className={cx(
-        'inline-flex w-fit items-center gap-2 rounded-full px-2.5 py-1 text-xs font-semibold',
+        'inline-flex w-fit max-w-full items-center gap-2 rounded-xl px-2.5 py-1 text-xs font-semibold',
         style[doc.status],
       )}
     >
-      <span aria-hidden className="size-1.5 rounded-full bg-current" />
-      {labels[doc.status]}
+      <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+      {doc.status === 'PROCESSING'
+        ? doc.chunkCount
+          ? 'Đã trích xuất, chờ lập chỉ mục'
+          : 'Đang trích xuất'
+        : labels[doc.status]}
     </span>
   )
 }

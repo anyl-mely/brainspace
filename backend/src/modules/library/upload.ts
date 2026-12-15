@@ -1,11 +1,11 @@
-import { spawn } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
 import { Busboy } from '@fastify/busboy'
 import type { Request } from 'express'
 import { AppError } from '../../shared/app-error.js'
 import { metadata, type Metadata } from './library.schemas.js'
+import { decodeText, MAX_BYTES, parsePdf } from './document-text.js'
 
-export const MAX_BYTES = 10 * 1024 * 1024
+export { MAX_BYTES } from './document-text.js'
+
 const MAX_REQUEST = MAX_BYTES + 32768
 const invalid = () => new AppError(400, 'VALIDATION_ERROR', 'Invalid multipart document.')
 const unsupported = () =>
@@ -14,57 +14,25 @@ const large = () => new AppError(413, 'PAYLOAD_TOO_LARGE', 'Document exceeds the
 type FileInfo = { originalName: string; mimeType: string }
 export type Upload = Metadata & FileInfo & { bytes: Buffer }
 
-function checkPdf(bytes: Buffer) {
-  const ext = import.meta.url.endsWith('.ts') ? 'ts' : 'js'
-  const script = fileURLToPath(new URL('./pdf-check.' + ext, import.meta.url))
-  return new Promise<boolean>((resolve) => {
-    const child = spawn(
-      process.execPath,
-      ['--max-old-space-size=128', '--max-semi-space-size=4', script],
-      {
-        windowsHide: true,
-        stdio: ['pipe', 'ignore', 'ignore'],
-        env: {},
-        timeout: 8000,
-        killSignal: 'SIGKILL',
-      },
-    )
-    child.once('error', () => resolve(false))
-    child.once('close', (code) => resolve(code === 0))
-    child.stdin.on('error', () => resolve(false))
-    child.stdin.end(bytes)
-  })
-}
-
 export async function validateFile({ originalName, mimeType }: FileInfo, bytes: Buffer) {
   if (!bytes.length) throw invalid()
   if (bytes.length > MAX_BYTES) throw large()
   if (!originalName || originalName.length > 255 || /[\p{Cc}\p{Cf}\\/]/u.test(originalName))
     throw invalid()
   if (mimeType === 'text/plain' && /\.txt$/i.test(originalName)) {
-    let value: string
     try {
-      value = new TextDecoder('utf-8', { fatal: true }).decode(bytes).trim()
+      decodeText(bytes)
     } catch {
       throw invalid()
     }
-    if (!value || value.startsWith('%PDF-') || /[^\P{Cc}\t\r\n]/u.test(value)) throw invalid()
     return
   }
   if (mimeType !== 'application/pdf' || !/\.pdf$/i.test(originalName)) throw unsupported()
-  const trailer = /startxref\s+(\d{1,10})\s+%%EOF\s*$/.exec(
-    bytes.subarray(-1024).toString('latin1'),
-  )
-  const offset = Number(trailer?.[1])
-  if (
-    !/^%PDF-(?:1\.[0-7]|2\.0)[\r\n]/.test(bytes.subarray(0, 10).toString('latin1')) ||
-    !trailer ||
-    offset <= 0 ||
-    offset >= bytes.length ||
-    !/^(xref\b|\d+\s+\d+\s+obj\b)/.test(bytes.subarray(offset, offset + 48).toString('latin1')) ||
-    !(await checkPdf(bytes))
-  )
+  try {
+    await parsePdf(bytes, 'check')
+  } catch {
     throw new AppError(400, 'INVALID_PDF', 'Invalid PDF or over 100 pages.')
+  }
 }
 
 export async function readUpload(req: Request): Promise<Upload> {

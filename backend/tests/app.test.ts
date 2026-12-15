@@ -157,6 +157,18 @@ describe('Environment validation', () => {
     ).toThrow()
   })
 
+  it('accepts an upload cutoff only for local development', () => {
+    const from = new Date(1000).toISOString()
+    expect(readEnv({ DEV_DOCUMENT_PROCESSING_FROM: from }).documentProcessingFrom).toEqual(
+      new Date(from),
+    )
+    expect(() => readEnv({ DEV_DOCUMENT_PROCESSING_FROM: 'invalid' })).toThrow()
+    expect(() => readEnv({ NODE_ENV: 'test', DEV_DOCUMENT_PROCESSING_FROM: from })).toThrow()
+    const production = { NODE_ENV: 'production', CLIENT_URL: 'https://example.com' }
+    expect(readEnv(production).documentProcessingFrom).toBeUndefined()
+    expect(() => readEnv({ ...production, DEV_DOCUMENT_PROCESSING_FROM: from })).toThrow()
+  })
+
   it('requires a production frontend origin', () => {
     expect(() =>
       readEnv({

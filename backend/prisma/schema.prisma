@@ -265,6 +265,8 @@ model Document {
   status         DocumentStatus  @default(UPLOADED)
   failureReason  String?         @map("failure_reason")
   extractedText  String?         @map("extracted_text")
+  processingAttempts Int         @default(0) @map("processing_attempts")
+  processingStartedAt DateTime?  @map("processing_started_at") @db.Timestamptz(3)
   owner          User            @relation(fields: [ownerId], references: [id], onDelete: Restrict)
   chunks         DocumentChunk[]
   notes          Note[]
@@ -275,6 +277,7 @@ model Document {
 
   @@index([ownerId, status, createdAt])
   @@index([ownerId, createdAt, id])
+  @@index([status, processingStartedAt, createdAt, id], map: "documents_processing_idx")
   @@map("documents")
 }
 

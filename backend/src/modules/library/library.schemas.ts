@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 export const idSchema = z.uuid().toLowerCase()
+export const retryRequest = z.strictObject({}).optional()
 const title = z
   .string()
   .trim()

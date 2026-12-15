@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 // Private object bytes only. The feature owns authorization and metadata.
 export interface ObjectStorage {
   put(key: string, content: Buffer): Promise<void>
-  read(key: string, maxBytes: number): Promise<Buffer | null>
+  read(key: string, maxBytes: number, signal?: AbortSignal): Promise<Buffer | null>
   remove(key: string): Promise<void>
 }
 
@@ -46,7 +46,7 @@ export function createLocalObjectStorage(directory: string): ObjectStorage {
         throw error
       }
     },
-    async read(key, maxBytes) {
+    async read(key, maxBytes, signal) {
       if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) throw new Error('Invalid read limit.')
       const target = file(key)
       try {
@@ -54,7 +54,7 @@ export function createLocalObjectStorage(directory: string): ObjectStorage {
         try {
           const stat = await handle.stat()
           if (!stat.isFile() || stat.size > maxBytes) throw new Error('Invalid stored object size.')
-          const bytes = await handle.readFile()
+          const bytes = await handle.readFile(signal ? { signal } : undefined)
           if (bytes.length > maxBytes) throw new Error('Invalid stored object size.')
           return bytes
         } finally {

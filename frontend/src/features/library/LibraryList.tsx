@@ -16,6 +16,7 @@ import {
   documents,
   fileSize,
   labels,
+  needsExtraction,
   stamp,
   statuses,
   useLibraryLinks,
@@ -114,7 +115,9 @@ function Filters() {
 export function LibraryList() {
   const { filters, suffix, to, setParams } = useLibraryLinks()
   const location = useLocation()
-  const query = useLibraryQuery('/documents' + suffix, documents)
+  const query = useLibraryQuery('/documents' + suffix, documents, (page) =>
+    page.items.some(needsExtraction),
+  )
   const data = query.isFetchedAfterMount ? query.data : undefined
   const filtered = [...filters.keys()].some((k) => k !== 'page')
   function changePage(page: number) {
@@ -203,11 +206,13 @@ export function LibraryList() {
                       </h3>
                       <p className="text-xs leading-relaxed text-slate-600">
                         {fileSize(doc.sizeBytes)} · Tải lên {stamp(doc.createdAt)}
-                        {doc.createdAt !== doc.updatedAt ? ' · Sửa ' + stamp(doc.updatedAt) : ''}
+                        {doc.createdAt !== doc.updatedAt
+                          ? ' · Cập nhật ' + stamp(doc.updatedAt)
+                          : ''}
                       </p>
                       <Chips items={doc.tags} />
                     </div>
-                    <div className="shrink-0">
+                    <div className="min-w-0 md:max-w-52 md:shrink-0">
                       <State doc={doc} />
                     </div>
                   </div>

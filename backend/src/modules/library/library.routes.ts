@@ -14,6 +14,7 @@ import {
   documentQuery,
   documentPatch,
   idSchema,
+  retryRequest,
   tagBody,
   tagQuery,
   grantBody,
@@ -65,6 +66,16 @@ export function createLibraryRouter(
   router.get('/documents/:id', async (req, res) =>
     send(res, await service.get(actor(res), idSchema.parse(req.params.id))),
   )
+  router.post('/documents/:id/retry', async (req, res) => {
+    if (
+      req.body === undefined &&
+      (req.get('transfer-encoding') || Number(req.get('content-length')) > 0)
+    )
+      throw new AppError(400, 'VALIDATION_ERROR', 'Expected an empty request.')
+    retryRequest.parse(req.body)
+    retryRequest.parse(req.query)
+    send(res, await service.retry(actor(res), idSchema.parse(req.params.id)), 202)
+  })
   router.patch('/documents/:id', async (req, res) =>
     send(
       res,
