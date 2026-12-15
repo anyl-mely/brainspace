@@ -10,10 +10,12 @@ import {
 } from '../auth/auth.middleware.js'
 import { roles } from './library-db.js'
 import { createLibraryService } from './library.service.js'
+import { createDocumentIndexer } from './document-indexer.js'
 import {
   documentQuery,
   documentPatch,
   idSchema,
+  indexRequest,
   retryRequest,
   tagBody,
   tagQuery,
@@ -28,9 +30,10 @@ export function createLibraryRouter(
   verify: VerifySession,
   storage: ObjectStorage,
   now = Date.now,
+  indexer = createDocumentIndexer(db),
 ) {
   const router = Router()
-  const service = createLibraryService(db, storage)
+  const service = createLibraryService(db, storage, indexer)
   const download = createDownload(db, storage, now)
   const actor = (res: Response) => res.locals.auth as AuthIdentity
   const send = (res: Response, data: unknown, status = 200) =>
@@ -66,6 +69,20 @@ export function createLibraryRouter(
   router.get('/documents/:id', async (req, res) =>
     send(res, await service.get(actor(res), idSchema.parse(req.params.id))),
   )
+  router.post('/documents/:id/index', async (req, res) => {
+    const { expectedUpdatedAt } = indexRequest.parse(req.body)
+    retryRequest.parse(req.query)
+    try {
+      send(
+        res,
+        await indexer.start(actor(res), idSchema.parse(req.params.id), expectedUpdatedAt),
+        202,
+      )
+    } catch (error) {
+      if (error instanceof AppError && error.status === 429) res.set('Retry-After', '5')
+      throw error
+    }
+  })
   router.post('/documents/:id/retry', async (req, res) => {
     if (
       req.body === undefined &&

@@ -2,6 +2,10 @@ import { z } from 'zod'
 
 export const idSchema = z.uuid().toLowerCase()
 export const retryRequest = z.strictObject({}).optional()
+export const indexRequest = z.strictObject({
+  confirmProviderTransfer: z.literal(true),
+  expectedUpdatedAt: z.iso.datetime({ precision: 3 }).transform((v) => new Date(v)),
+})
 const title = z
   .string()
   .trim()

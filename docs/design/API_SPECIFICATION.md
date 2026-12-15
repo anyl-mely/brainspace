@@ -151,7 +151,7 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 
 ### Knowledge Library Core
 
-[Router](../../backend/src/modules/library/library.routes.ts) · [Zod](../../backend/src/modules/library/library.schemas.ts) · [Service](../../backend/src/modules/library/library.service.ts) · [Client](../../frontend/src/features/library/library-data.ts). Áp dụng cho #21–22 và #24, LIB-01 đến LIB-04, LIB-06, BR-05/06/12. Bearer STUDENT hoặc INSTRUCTOR trên **mọi** request, kể cả nhận bytes. Backend lấy owner từ session, kiểm phiên lại trong giao dịch ghi. ADMIN nhận 403, thiếu phiên nhận 401. Tài nguyên khác owner, thẻ ngoài quyền hoặc tài liệu đã bị chặn trả 404. Response dùng `Cache-Control: private, no-store`.
+[Router](../../backend/src/modules/library/library.routes.ts) · [Zod](../../backend/src/modules/library/library.schemas.ts) · [Service](../../backend/src/modules/library/library.service.ts) · [Client](../../frontend/src/features/library/library-data.ts). Áp dụng cho #21–22, #24 và #25, LIB-01 đến LIB-04, LIB-06, BR-05/06/12. Bearer STUDENT hoặc INSTRUCTOR trên **mọi** request, kể cả nhận bytes. Backend lấy owner từ session, kiểm phiên lại trong giao dịch ghi. ADMIN nhận 403, thiếu phiên nhận 401. Tài nguyên khác owner, thẻ ngoài quyền hoặc tài liệu đã bị chặn trả 404. Response dùng `Cache-Control: private, no-store`.
 
 | Request dưới `/api/v1` | Input | Thành công |
 |---|---|---|
@@ -161,6 +161,7 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 | PATCH `/documents/:id` | `{title?,tagIds?}`, ít nhất một trường | 200 chi tiết Document |
 | DELETE `/documents/:id` | UUID | 204 rỗng khi đã hoàn tất dọn dẹp |
 | POST `/documents/:id/retry` | UUID, không có tham số, body rỗng hoặc JSON `{}` | 202 chi tiết Document sau khi chấp nhận xử lý lại |
+| POST `/documents/:id/index` | JSON `{"confirmProviderTransfer":true,"expectedUpdatedAt":"2026-12-15T04:00:00.000Z"}`. Dùng đúng `updatedAt` đã xem | 202 `{id,status:"PROCESSING"}` khi đã nhận việc |
 | GET `/documents/:id/download` | UUID | 200 `{grant,expiresAt}` |
 | POST `/documents/:id/content` | JSON `{grant}` | 200 binary attachment |
 | GET `/tags` | `search, page, limit, sort` | 200 trang Tag |
@@ -170,7 +171,7 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 
 - Trang gồm `{items,pagination:{page,limit,total}}`. Page 1–100.000, limit 1–100, mặc định 1/20. Sort duy nhất `createdAt:desc`, thứ tự `createdAt DESC, id DESC`. Search tối đa 150 ký tự, tìm chuỗi con literal tiêu đề hoặc tên thẻ chuẩn hóa, không phân biệt hoa thường. Lọc `type=pdf` hoặc `txt`, `tagId` UUID thuộc owner, `status` thuộc UPLOADED, PROCESSING, READY, FAILED. Loại DELETING trước đếm và phân trang.
 - Tag gồm `id,name,createdAt,updatedAt`. Tên hiển thị qua NFKC, trim, gộp khoảng trắng. Khóa duy nhất theo owner và tên viết thường. Trùng tên hoặc xung đột ghi trả 409. Tag độc lập với Topic. Tiêu đề và tên thẻ dài 1–150 ký tự sau chuẩn hóa tương ứng. `tagIds` tối đa 100 UUID khác nhau. PATCH thay cả tập, `[]` gỡ hết, bỏ trường thì giữ nguyên.
-- Document gồm `id,title,originalName,mimeType,sizeBytes,status,processingAttempts,chunkCount,failureCode,canRetry,createdAt,updatedAt,tags`. Chi tiết thêm `extractedText` nullable. Không trả owner, object key, đường dẫn, lease, vector, nội dung chunk riêng hay lỗi nội bộ. Tệp mới có `extractedText=null`, các bộ đếm bằng 0. Chỉ nhận các trường ghi trong bảng.
+- Document gồm `id,title,originalName,mimeType,sizeBytes,status,processingAttempts,chunkCount,indexing,indexingBusy,indexingAvailable,failureCode,canRetry,createdAt,updatedAt,tags`. Chi tiết thêm `extractedText` nullable. Không trả owner, object key, đường dẫn, lease, vector, nội dung chunk riêng hay lỗi nội bộ. Tệp mới có `extractedText=null`, các bộ đếm bằng 0. Chỉ nhận các trường ghi trong bảng.
 - [Upload](../../backend/src/modules/library/upload.ts) nhận đúng một file, tối đa hai field văn bản (8 KiB/field), `tagIds` là chuỗi JSON mảng. Giới hạn file 10 MiB, tổng request thêm tối đa 32 KiB, 30 giây nhận multipart, hai lượt đồng thời/process. TXT `text/plain` cần UTF-8 hợp lệ và nội dung ngoài khoảng trắng, loại ký tự điều khiển bất thường và chữ ký PDF. PDF `application/pdf` kiểm header, startxref, EOF và cây trang bằng [PDF.js](../../backend/src/modules/library/pdf-check.ts) ở tiến trình riêng, 1–100 trang, 8 giây, V8 old space 128 MiB. Kiểm tra cấu trúc không xác nhận mọi stream hay phát hiện bản scan. Worker thực hiện bước đó sau upload.
 - Lỗi input hoặc PDF hỏng/quá trang trả 400, timeout upload 408, quá cỡ 413, sai loại 415, hết lượt truyền 429 kèm `Retry-After`. Storage lỗi 503 `STORAGE_UNAVAILABLE`. Ghi file trước giao dịch metadata, dọn khi callback chưa thể commit. Nếu kết quả commit không chắc chắn thì giữ object chờ đối soát. Khi mất phản hồi upload, kiểm tra danh sách trước khi gửi lại.
 - [Grant](../../backend/src/modules/library/download.ts) HMAC gắn với owner, session, document và hạn tuyệt đối 60 giây. Client giữ trong bộ nhớ, gửi qua body POST để tránh URL, history và access log. Kiểm tra quyền, hạn, trạng thái trước và sau đọc tối đa 10 MiB, tối đa bốn lượt tải đồng thời/process. Hết hạn trả 409 `GRANT_EXPIRED`. Xin grant mới khi thử lại. Hợp lệ nhiều lần trong TTL nếu phiên và tài liệu còn hiệu lực. Khóa ngẫu nhiên theo process, restart làm mất hiệu lực, nhiều instance cần định tuyến cùng instance hoặc quản lý khóa chung. Không thu hồi được bytes đã phát. Tệp trả đúng MIME, `nosniff`, `Content-Disposition: attachment` với tên `document-<uuid>.pdf` hoặc `.txt`.
@@ -184,15 +185,26 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 |---|---|
 | UPLOADED | Đã lưu riêng tư, chờ worker. HTTP 201 chỉ xác nhận upload. |
 | PROCESSING, `chunkCount=0` | Đang trích xuất, chưa có văn bản. |
-| PROCESSING, `chunkCount>0` | Đã lưu văn bản và các đoạn, chờ lập chỉ mục. Dừng polling. |
+| PROCESSING, `chunkCount>0`, `indexing=false` | Đã lưu văn bản và các đoạn, chờ xác nhận. Dừng polling. |
+| PROCESSING, `indexing=true` | Đang lập chỉ mục. Tiếp tục đọc trạng thái. |
 | FAILED | Đọc `failureCode` và `canRetry`. Vẫn tải được bản gốc. Lỗi lập chỉ mục có thể giữ văn bản. |
-| READY | Dành cho #25 sau khi lưu đủ vector đã kiểm tra. #24 không phát trạng thái này. |
+| READY | Đã lưu đủ vector và metadata trong cùng giao dịch với READY. |
 
 `POST /api/v1/documents/:id/retry` khóa dòng theo phiên và owner. UUID hoặc trường JSON/query sai trả 400. Áp dụng 401/403/404 như Library, kể cả 404 cho DELETING. Chỉ chấp nhận FAILED khi `processingAttempts < 3` (kể cả lượt đầu). Sai trạng thái trả 409 `DOCUMENT_NOT_FAILED`, hết lượt trả 409 `PROCESSING_LIMIT_REACHED`. Hai request cùng retry một lần lỗi chỉ có một lần chuyển trạng thái. Nếu mất phản hồi, đọc lại trước khi chủ động thử tiếp.
 
 - Thiếu văn bản hoặc chunk thì xóa phần trích xuất dở trong giao dịch, trả 202 UPLOADED. Worker tăng bộ đếm khi nhận việc.
-- Đã có văn bản và chunk sau lỗi embedding thì tăng bộ đếm ngay, trả 202 PROCESSING và giữ nguyên tập chunk chờ #25. Cả hai nhánh xóa mã lỗi và lease, giữ object gốc.
-- `failureCode=null` ngoài FAILED. [Danh sách mã công khai](../../backend/src/modules/library/document-text.ts) gồm `UNSUPPORTED_SCANNED_PDF` (PDF không có văn bản, chưa hỗ trợ OCR), `INVALID_PDF` (kể cả mật khẩu), `INVALID_TEXT_ENCODING`, `INVALID_TEXT_CONTENT`, `EMPTY_DOCUMENT`, `UNSUPPORTED_MEDIA_TYPE`, `FILE_TOO_LARGE`, `TEXT_LIMIT_EXCEEDED` (100.000 đơn vị UTF-16), `CHUNK_LIMIT_EXCEEDED` (100 đoạn hoặc giới hạn byte), `STORAGE_UNAVAILABLE`, `PROCESSING_TIMEOUT`, `EMBEDDING_FAILED` (dành cho #25) và `PROCESSING_FAILED` cho lỗi khác. Lỗi từ chối tại upload vẫn dùng HTTP như trên.
+- Đã có văn bản và chunk sau lỗi embedding thì tăng bộ đếm ngay, trả 202 PROCESSING và giữ nguyên tập chunk chờ xác nhận lại. Cả hai nhánh xóa mã lỗi và lease, giữ object gốc.
+- `failureCode=null` ngoài FAILED. [Danh sách mã công khai](../../backend/src/modules/library/document-text.ts) gồm `UNSUPPORTED_SCANNED_PDF` (PDF không có văn bản, chưa hỗ trợ OCR), `INVALID_PDF` (kể cả mật khẩu), `INVALID_TEXT_ENCODING`, `INVALID_TEXT_CONTENT`, `EMPTY_DOCUMENT`, `UNSUPPORTED_MEDIA_TYPE`, `FILE_TOO_LARGE`, `TEXT_LIMIT_EXCEEDED` (100.000 đơn vị UTF-16), `CHUNK_LIMIT_EXCEEDED` (100 đoạn hoặc giới hạn byte), `STORAGE_UNAVAILABLE`, `PROCESSING_TIMEOUT`, `EMBEDDING_FAILED` (lỗi lập chỉ mục hoặc phiên/lease hết hạn) và `PROCESSING_FAILED` cho lỗi khác. Lỗi từ chối tại upload vẫn dùng HTTP như trên.
+
+### Lập chỉ mục AI
+
+[POST /api/v1/documents/:id/index](../../backend/src/modules/library/library.routes.ts) dành cho STUDENT hoặc INSTRUCTOR sở hữu tài liệu. Không nhận query. JSON bắt buộc có `confirmProviderTransfer: true` và `expectedUpdatedAt` là giá trị `updatedAt` từ GET bản đã xem, UTC ISO với ba chữ số mili giây và hậu tố Z. Backend kiểm phiên bản trong UPDATE nhận claim. Sau khi sửa tiêu đề, retry hoặc hết chỗ ở #26, phải đọc và xác nhận lại bản mới. Gia hạn lease nội bộ không thay đổi phiên bản. Không nhận input AI, key, model, owner hoặc session từ body. `indexingAvailable` cho biết cấu hình và mốc thời gian cho phép dùng tính năng trên tài liệu, không bảo đảm provider đang hoạt động hoặc còn chỗ.
+
+- 400 khi sai UUID, thiếu hoặc sai xác nhận hay timestamp hoặc có trường lạ. 401 khi thiếu hoặc hết phiên, 403 sai role, 404 khi khác owner, đã xóa hoặc DELETING.
+- 409 `INDEX_NOT_AVAILABLE` nếu bản đã thay đổi, trước mốc Development, chưa trích xuất xong, lượt không hợp lệ, đang lập chỉ mục, READY hoặc FAILED. 409 `INDEX_SOURCE_INVALID` nếu tập đoạn thiếu, sai ID hoặc không khớp văn bản. Không nhận việc khi kiểm tra thất bại. 429 `RATE_LIMITED` khi hai chỗ trên process đã bận. 503 `AI_UNAVAILABLE` khi AI tắt, cấu hình không hợp lệ hoặc đang ngừng nhận việc.
+- 202 dùng envelope `{"success":true,"data":{"id":"<uuid>","status":"PROCESSING"}}`. Sau khi nhận việc, đọc GET chi tiết hoặc danh sách. Không suy ra READY từ HTTP 202. Nếu mất phản hồi, đọc lại trước khi thao tác. Nếu #26 từ chối đặt chỗ do concurrency ngay trước batch đầu, GET trả PROCESSING với `indexingBusy=true`, `indexing=false`, `failureCode=null`, `canRetry=false`. Dừng polling, giữ số lượt, cho phép xác nhận mới trực tiếp qua `/index`. Không gọi `/retry` hoặc tự gửi lại. Các lỗi khác sau khi nhận việc được công bố qua FAILED và `failureCode`, không chuyển tiếp lỗi provider. Với `EMBEDDING_FAILED`, gọi retry khi còn lượt rồi xác nhận lại. Upload, đọc và retry không tự gửi dữ liệu cho AI.
+
+Xem [vòng đời và khóa DB](DATABASE_DESIGN.md#lập-chỉ-mục-và-truy-xuất) và [hợp đồng nội bộ](../architecture/AI_SERVICE.md#embedding-và-retrieval). Không mở endpoint retrieval, generation hoặc Tutor.
 
 ### Smart Notes Core
 
@@ -331,7 +343,7 @@ và `tagIds` tùy chọn (chuỗi JSON chứa mảng UUID).
 Trả HTTP 201 sau khi lưu private object và metadata UPLOADED.
 Quy trình xử lý tiếp theo chuyển PROCESSING rồi READY hoặc FAILED.
 READY chỉ có sau khi lưu embeddings thành công.
-Mốc M2 chỉ có avatar. [Library Core](#knowledge-library-core) đã triển khai upload và metadata. [LIB-06](#document-processing-core) đã có trích xuất và retry. Chuyển READY thật chờ #25.
+Mốc M2 chỉ có avatar. [Library Core](#knowledge-library-core) đã triển khai upload và metadata. [LIB-06](#document-processing-core) đã có trích xuất và retry. Chỉ [lập chỉ mục](#lập-chỉ-mục-ai) sau khi chủ sở hữu xác nhận.
 
 `POST /documents/:id/retry`: HTTP 202 khi chấp nhận xử lý lại
 document FAILED. Không tạo processing job trùng.

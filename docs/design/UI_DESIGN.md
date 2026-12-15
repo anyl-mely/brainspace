@@ -189,7 +189,7 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 
 ### Knowledge Library Core
 
-[Route thực tế](../../frontend/src/app/router/app-routes.tsx) · [UI](../../frontend/src/features/library) · [API](API_SPECIFICATION.md#knowledge-library-core). [LIB-06](API_SPECIFICATION.md#document-processing-core) có trích xuất và retry. Smart Notes có phạm vi riêng ở mục 06.
+[Route thực tế](../../frontend/src/app/router/app-routes.tsx) · [UI](../../frontend/src/features/library) · [API](API_SPECIFICATION.md#knowledge-library-core). [LIB-06](API_SPECIFICATION.md#document-processing-core) có trích xuất, retry và [lập chỉ mục theo yêu cầu](API_SPECIFICATION.md#lập-chỉ-mục-ai). Smart Notes có phạm vi riêng ở mục 06.
 
 | Màn hình | Hành vi nghiệm thu #21–22 |
 |---|---|
@@ -198,11 +198,15 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 | `/app/library/:documentId` | Hiện trạng thái thực, loại, tên, kích thước, thời gian và thẻ. Theo dõi trích xuất, hiển thị văn bản dạng text, báo lỗi và cho thử lại khi còn lượt. Có thể tải bản gốc, sửa metadata, xác nhận xóa. Cảnh báo khi điều hướng có thay đổi chưa lưu. Xóa không làm mất tài nguyên học tập độc lập. |
 | `/app/library/tags` | Tạo và đổi tên thẻ. Xác nhận gỡ thẻ khỏi mọi tài liệu trước khi xóa. Giải thích thẻ khác chủ đề học tập. |
 
-Danh sách và chi tiết hiển thị **Đã tải lên**, **Đang trích xuất**, **Đã trích xuất, chờ lập chỉ mục**, **Đã sẵn sàng** hoặc **Xử lý thất bại**. Hai nhãn trích xuất dùng chung PROCESSING, phân biệt bằng số chunk. Chỉ cập nhật định kỳ mỗi 3 giây khi còn mục UPLOADED hoặc đang trích xuất trên trang đang xem. Dừng ở lỗi truy vấn, khi sửa metadata và khi đã trích xuất xong. Vùng trạng thái chi tiết thông báo thay đổi cho trình đọc màn hình. Văn bản dài có thể cuộn bằng bàn phím.
+Danh sách và chi tiết hiển thị **Đã tải lên**, **Đang trích xuất**, **Đã trích xuất, chờ lập chỉ mục**, **Đang lập chỉ mục AI**, **Đã sẵn sàng** hoặc **Xử lý thất bại**. Ba bước PROCESSING phân biệt bằng `chunkCount` và `indexing`. Chỉ cập nhật định kỳ mỗi 3 giây khi còn mục UPLOADED, đang trích xuất hoặc đang lập chỉ mục trên trang đang xem. Dừng ở lỗi truy vấn, khi sửa metadata, chờ xác nhận, FAILED hoặc READY. Vùng trạng thái chi tiết thông báo thay đổi cho trình đọc màn hình. Văn bản dài có thể cuộn bằng bàn phím.
 
-Ở chi tiết FAILED, giải thích cách đổi PDF scan sang bản có chữ, chia tệp quá dài hoặc thử lại khi gặp lỗi tạm thời. Giữ thao tác tải xuống. Chỉ hiện **Thử lại** khi `canRetry=true`, khóa nút trong lúc gửi, không tự gửi lại khi mất mạng. Làm mới cache danh sách và chi tiết theo tài khoản sau yêu cầu. Cho phép xem văn bản đã lưu nếu lỗi ở bước lập chỉ mục. #24 chưa có thao tác AI.
+[Chi tiết tài liệu](../../frontend/src/features/library/DocumentView.tsx) chỉ hiện **Lập chỉ mục AI** khi đang chờ và `indexingAvailable=true`. Nếu AI tắt hoặc tài liệu nằm ngoài mốc Development, giải thích tình trạng và vẫn cho đọc, tải, sửa, xóa. Trước khi gửi, hiển thị số đoạn và mục đích tìm kiếm. Hộp thoại nêu rõ tiêu đề, toàn bộ văn bản trích xuất, Google Gemini, khả năng sử dụng dữ liệu và con người xem xét trên gói miễn phí. Chỉ dùng tài liệu mẫu được phép. Mặc định focus **Hủy**. **Đồng ý gửi** khóa thao tác khi chờ, gửi xác nhận và thời điểm cập nhật đã xem. HTTP 202 chỉ xác nhận nhận việc. UI đọc lại trạng thái từ API, giữ hướng dẫn duy trì phiên và không tự mở Tutor.
 
-[Query và mutation](../../frontend/src/features/library/library-data.ts) dùng khóa theo ID, role và tham số tài nguyên. AuthProvider xóa cache khi mất phiên hoặc đổi tài khoản. [Client](../../frontend/src/lib/api/api-client.ts) gửi FormData hoặc nhận Blob đã kiểm tra. Grant chỉ đi qua body có Bearer, URL blob được thu hồi sau tải. Liên kết ghi chú thực hiện trong trình soạn Markdown. Chưa mở thao tác AI.
+Hộp thoại giữ ID và `updatedAt` lúc mở. Nếu GET trả bản khác, đóng hộp thoại và nhắc xem lại. Sau 409, làm mới dữ liệu và chờ thao tác mới. Nhấn đúp chỉ gửi một POST. Tải lại giữa lúc lập chỉ mục tiếp tục đọc GET. Khi `indexingBusy=true`, hiển thị **AI đang bận**, dừng polling và cho chủ sở hữu xác nhận lại mà vẫn giữ lượt. Nếu nguồn sai, giải thích rằng các đoạn trích không khớp văn bản và giữ nút tải bản gốc.
+
+Ở chi tiết FAILED, giải thích cách đổi PDF scan sang bản có chữ, chia tệp quá dài hoặc thử lại khi gặp lỗi tạm thời. Giữ thao tác tải xuống. Chỉ hiện **Thử lại** khi `canRetry=true`, khóa nút trong lúc gửi, không tự gửi lại khi mất mạng. Làm mới cache danh sách và chi tiết theo tài khoản sau yêu cầu. Cho phép xem văn bản đã lưu nếu lỗi ở bước lập chỉ mục. Retry sau lỗi embedding dùng một lượt và đưa tài liệu về chờ xác nhận mới.
+
+[Query và mutation](../../frontend/src/features/library/library-data.ts) dùng khóa theo ID, role và tham số tài nguyên. AuthProvider xóa cache khi mất phiên hoặc đổi tài khoản. [Client](../../frontend/src/lib/api/api-client.ts) gửi FormData hoặc nhận Blob đã kiểm tra. Grant chỉ đi qua body có Bearer, URL blob được thu hồi sau tải. Liên kết ghi chú thực hiện trong trình soạn Markdown.
 
 ### 05 — Thư viện kiến thức
 
@@ -422,7 +426,7 @@ API tham chiếu theo [API Specification](API_SPECIFICATION.md), base `/api/v1`;
 | Auth / profile | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `/users/me`, `/users/me/change-password` |
 | Course public và học | `/courses`, `/courses/:id`, `/courses/:id/enroll`, `/enrollments/me`, `/lessons/:id`, `/lessons/:id/progress` |
 | Path | `/learning-paths`, `/learning-paths/:id`, `/learning-paths/generate`, `/learning-paths/:id/items`, `/learning-path-items/:id` |
-| Library / Notes | `/documents`, `/documents/:id`, `/documents/:id/download`, `/documents/:id/retry`, `/tags`, `/tags/:id`, `/notes`, `/notes/:id` |
+| Library / Notes | `/documents`, `/documents/:id`, `/documents/:id/download`, `/documents/:id/retry`, `/documents/:id/index`, `/tags`, `/tags/:id`, `/notes`, `/notes/:id` |
 | Tutor | `/conversations`, `/conversations/:id`, `/conversations/:id/messages` |
 | Quiz | `/quizzes`, `/quizzes/generate`, `/quizzes/:id`, `/quizzes/:id/attempts`, `/quiz-attempts/:id`, `/quiz-attempts/:id/submit`, `/quiz-attempts` |
 | Flashcards | `/flashcard-decks`, `/flashcard-decks/generate`, `/flashcard-decks/:id`, `/flashcard-decks/:id/cards`, `/flashcards/:id`, `/flashcards/due`, `/flashcards/:id/reviews` |

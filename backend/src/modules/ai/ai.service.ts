@@ -4,7 +4,7 @@ import { AppError } from '../../shared/app-error.js'
 import { limits, quotaPolicy } from './ai-config.js'
 import { AiError } from './ai-error.js'
 import type { AiProvider, Dispatch, GenerationInput, ProviderResponse } from './ai-provider.js'
-import type { AiOperation, AiUsage } from './ai-usage.service.js'
+import type { AiOperation, AiUsage, DispatchGuard } from './ai-usage.service.js'
 import { parseStructured, providerSchema } from './structured-output.js'
 
 const requestKey = z.uuidv4().toLowerCase()
@@ -115,6 +115,7 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
     key: string,
     call: ProviderCall<T>,
     validate: (value: T, outputTokens: number | undefined) => R,
+    guard?: DispatchGuard,
   ): Promise<AiResult<R>> {
     const actor = { ...identity }
     const id = await usage.reserve(actor, operation, key)
@@ -125,7 +126,8 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
       const response = await execute(
         call,
         async () => {
-          await usage.dispatch(actor, id)
+          if (guard) await usage.dispatch(actor, id, guard)
+          else await usage.dispatch(actor, id)
           dispatched = true
         },
         timeoutMs,
@@ -181,7 +183,7 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
     ) {
       return generate(identity, request, (value) => parseStructured(value, schema), schema)
     },
-    async embed(identity: AuthIdentity, request: EmbedRequest) {
+    async embed(identity: AuthIdentity, request: EmbedRequest, guard?: DispatchGuard) {
       const parsed = embedding.safeParse(request)
       if (!parsed.success) throw new AiError('INVALID_INPUT')
       const { requestKey, inputs } = parsed.data
@@ -192,6 +194,7 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
         requestKey,
         (signal, dispatch) => provider.embed(inputs, signal, dispatch),
         (value) => batch.parse(value),
+        guard,
       )
     },
   }

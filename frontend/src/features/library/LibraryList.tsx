@@ -16,7 +16,7 @@ import {
   documents,
   fileSize,
   labels,
-  needsExtraction,
+  needsPolling,
   stamp,
   statuses,
   useLibraryLinks,
@@ -116,7 +116,7 @@ export function LibraryList() {
   const { filters, suffix, to, setParams } = useLibraryLinks()
   const location = useLocation()
   const query = useLibraryQuery('/documents' + suffix, documents, (page) =>
-    page.items.some(needsExtraction),
+    page.items.some(needsPolling),
   )
   const data = query.isFetchedAfterMount ? query.data : undefined
   const filtered = [...filters.keys()].some((k) => k !== 'page')

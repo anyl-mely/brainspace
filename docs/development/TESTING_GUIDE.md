@@ -9,7 +9,7 @@
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
 - **E2E thủ công hoặc Playwright:** login → upload → Tutor → Quiz → Analytics → ôn tập Flashcards; luồng kiểm duyệt khóa học là luồng phụ.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
-- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng bảy suite Account, Course, Learning Path, Library, Document Processing, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
+- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng tám suite Account, Course, Learning Path, Library, Document Processing, Embedding, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
 | Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
@@ -18,6 +18,7 @@
 | Course / Hardening | [Course integration](../../backend/tests/course.integration.test.ts), [transaction retry](../../backend/tests/course.transaction.test.ts), [editor](../../frontend/src/features/course/CourseTeachingPages.test.tsx), [review](../../frontend/src/features/course/CourseAdminPages.test.tsx) | Test DB cô lập · link/POP/refetch/reload, browser dialog và workspace regression |
 | Learning Path Core | [Validation và tiến độ](../../backend/tests/learning-path.test.ts), [API với PostgreSQL](../../backend/tests/learning-path.integration.test.ts), [form và cache](../../frontend/src/features/learning-path/LearningPath.test.tsx) | [T04, T05, T23](#learning-path-core) · [Chrome](../../frontend/tests/learning-path.browser.mjs) với Vite và Express |
 | Knowledge Library Core | [Upload và validation](../../backend/tests/library.test.ts), [API với PostgreSQL](../../backend/tests/library.integration.test.ts), [UI và cache](../../frontend/src/features/library/Library.test.tsx) | [T09, T10, T11, T22, T23](#knowledge-library-core) · [Chrome](../../frontend/tests/library.browser.mjs) |
+| Embedding và retrieval | [Định dạng, byte và float32](../../backend/tests/embedding.test.ts), [PostgreSQL và Shared AI Service](../../backend/tests/embedding.integration.test.ts) | [T12, T13 và T22 phần retrieval](#embedding-và-retrieval) · [Chrome](../../frontend/tests/library.browser.mjs) |
 | Document Processing Core | [PDF, TXT và chunking](../../backend/tests/document-processing.test.ts), [worker và retry](../../backend/tests/document-processing.integration.test.ts) | [T09, T10, T22, T23](#document-processing-core) · [Chrome](../../frontend/tests/library.browser.mjs) |
 | Smart Notes Core | [Backend unit](../../backend/tests/notes.test.ts), [API với PostgreSQL](../../backend/tests/notes.integration.test.ts), [Frontend](../../frontend/src/features/notes/Notes.test.tsx) | [LIB-05 và BR-06](#smart-notes-core) · [Chrome](../../frontend/tests/notes.browser.mjs) |
 | Shared AI Service | [Unit và SDK với mock HTTP](../../backend/tests/ai.test.ts), [PostgreSQL](../../backend/tests/ai.integration.test.ts) | [AI-03](#shared-ai-service) · xác minh tier và smoke provider thật riêng |
@@ -300,6 +301,134 @@ Dùng Git Bash từ gốc repo. Xác minh URL và danh tính DB trước khi ch�
 | Dependency | PASS `npm audit` ở Backend và Frontend, mỗi bên báo 0 lỗ hổng. Dùng lại PDF.js. |
 | Nghiệm thu Development | Team Leader xác nhận 8/8 PASS. Lần migration được phê duyệt trước đó đã đạt 10/10, dữ liệu gốc của 31 bảng nghiệp vụ và private storage khớp SHA-256 tại thời điểm đối chiếu. Backup đọc được, chưa thử restore. Không chạy hồi quy trên Development. |
 | Ngoài lượt chạy local | NOT RUN Gemini live smoke, đo token bằng provider hoặc tokenizer, embedding thật, retrieval, trình duyệt khác và đánh giá WCAG toàn diện. Xem kết quả CI theo SHA của PR. |
+
+## Embedding và retrieval
+
+[#25](https://github.com/anyl-mely/brainspace/issues/25) · Dev A phụ trách nội bộ. Ngày 15/12/2026, working tree `feature/embedding-retrieval-core` từ `origin/main` tại `51cdb1f` sau PR #64. Windows, Node 24.23.0, npm 11.21.3, PostgreSQL 17.12, pgvector 0.8.7. Đã đối chiếu URL, `current_database()`, `current_user`, extension và cột lease trước khi chạy. Không thay đổi schema hoặc chạy migration. Chỉ ghi fixture trên Test, dọn theo ID. Giữ nguyên Development.
+
+### Danh mục thay đổi #25
+
+Sau F-01–F-03 có 33 tệp so với `51cdb1f`, gồm 27 tệp đã sửa và 6 tệp mới. Thêm validator dùng chung, giữ nguyên thuật toán sinh ID và schema.
+
+| Thư mục | Tệp và trách nhiệm |
+|---|---|
+| `backend/src/modules/library/` | Mới [index-source.ts](../../backend/src/modules/library/index-source.ts) kiểm chứng nguồn #24, [document-indexer.ts](../../backend/src/modules/library/document-indexer.ts), [embedding.ts](../../backend/src/modules/library/embedding.ts), [retrieval.service.ts](../../backend/src/modules/library/retrieval.service.ts). Cập nhật `chunk-document.ts`, `document-worker.ts`, `library-db.ts`, `library.routes.ts`, `library.schemas.ts`, `library.service.ts` cho giới hạn, phục hồi, khóa và API. |
+| `backend/` | `.env.example`, `src/server.ts`, `src/modules/ai/index.ts`, `ai.service.ts`, `ai-usage.service.ts` cho cấu hình, vòng đời worker và kiểm quyền tại dispatch. Mới `tests/embedding.test.ts` và `tests/embedding.integration.test.ts`. |
+| `frontend/` | `src/features/library/DocumentView.tsx`, `LibraryList.tsx`, `LibraryShared.tsx`, `library-data.ts`, `Library.test.tsx` cho xác nhận, trạng thái, cache và kiểm thử. Mở rộng `tests/library.browser.mjs`. |
+| CI và tài liệu | `.github/workflows/ci.yml`, README gốc, Backend, Frontend, `docs/architecture/AI_SERVICE.md`, `docs/design/{API_SPECIFICATION,DATABASE_DESIGN,UI_DESIGN}.md`, `docs/development/{MODULE_STATUS,TESTING_GUIDE}.md`. |
+
+### Chạy lại bằng Git Bash
+
+Từ gốc repo với dependencies đã cài, Chrome và Playwright Core 1.66.0 cục bộ. Đặt `PLAYWRIGHT_CORE` bằng đường dẫn tới `playwright-core/index.mjs`. Dùng DB test đã có schema #24 và #26. Chạy trong shell mới, không nạp URL Development. Giữ hai cờ AI mặc định bằng 0, không cần key.
+
+```bash
+set -euo pipefail
+git status -sb
+git rev-parse HEAD origin/main
+unset DATABASE_URL MIGRATION_DATABASE_URL BRAINSPACE_RUN_DB_TESTS
+export AI_DOCUMENT_INDEXING_ENABLED=0 AI_GEMINI_FREE_TIER_CONFIRMED=0 AI_API_KEY=''
+export BRAINSPACE_LONG_INDEX_TEST=0
+node -v
+npm -v
+(cd backend && npm run check && npm audit)
+(cd frontend && VITE_API_BASE_URL=http://localhost:3000/api/v1 npm run check && npm audit)
+(
+  export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+  cd backend
+  node --env-file=.env.test-db --input-type=module <<'NODE'
+import assert from 'node:assert/strict'
+import pg from 'pg'
+const u = new URL(process.env.DATABASE_URL)
+assert.ok(['postgres:', 'postgresql:'].includes(u.protocol))
+assert.deepEqual([u.host,u.username,u.pathname,u.search,u.hash],
+  ['127.0.0.1:5434','brainspace_app','/brainspace_test','',''])
+const client = new pg.Client({connectionString:u.href})
+await client.connect()
+try {
+  const {rows} = await client.query("SELECT current_database() AS db, current_user AS role, extversion FROM pg_extension WHERE extname='vector'")
+  assert.equal(rows[0]?.db,'brainspace_test')
+  assert.equal(rows[0]?.role,'brainspace_app')
+  assert.ok(rows[0]?.extversion)
+  console.log(rows[0])
+} finally { await client.end() }
+NODE
+  node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism tests/*.integration.test.ts
+  cd ../frontend
+  node --env-file=../backend/.env.test-db tests/library.browser.mjs "${PLAYWRIGHT_CORE:?Thiếu đường dẫn Playwright Core}"
+)
+git diff --check
+```
+
+[Runner Chrome](../../frontend/tests/library.browser.mjs) khởi động Vite trên loopback 15324 và Express cổng tự cấp, dùng storage tạm, xác thực thật và provider giả qua #26. Có thể đặt `LIBRARY_SCREENSHOTS` ngoài repo. Tự động kiểm cả hai cấu hình. Khi AI tắt, đọc và tải tệp vẫn hoạt động. Khi bật mock, hủy xác nhận không phát request AI, chấp nhận trả 202, hiện đang lập chỉ mục và chỉ hiện READY sau GET. Hai viewport còn thử provider lỗi, retry rồi xác nhận lại. Không bật mock ở server Development. Cả năm viewport đều nhấn đúp xác nhận, giữ batch đầu, tải lại giữa job, kiểm chỉ có một POST và đủ số lần gọi theo số chunk. Đợi runner kết thúc để đóng Chrome, Vite, Express, xóa storage tạm và dọn bản ghi theo ID fixture. Không chạy server Development cho các bước này.
+
+Ca dài chỉ chạy khi bật riêng `BRAINSPACE_LONG_INDEX_TEST=1`. Sau khi xác minh kết nối như trên, có thể chạy ngay sau tám suite trong cùng subshell, trước khi chuyển từ `backend` sang `frontend`.
+
+```bash
+BRAINSPACE_LONG_INDEX_TEST=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run \
+  tests/embedding.integration.test.ts -t 'renews 25 PostgreSQL'
+```
+
+### Kết quả local
+
+Kết quả trước R-01 gồm **806 test PASS** (330 Backend, 331 Frontend và 145 DB, kể cả ca dài chạy riêng). Chrome 5/5 viewport tính riêng.
+
+| Phạm vi | Kỳ vọng và kết quả |
+|---|---|
+| Backend và Frontend | PASS `npm run check` cả hai. Backend 330 PASS, 145 DB SKIPPED ở lượt mặc định. Frontend 331 PASS gồm 13 Library. Vite cảnh báo JS 683,87 kB sau minify vượt 500 kB. `npm audit` từng ứng dụng báo 0 lỗ hổng. |
+| [PostgreSQL](../../backend/tests/embedding.integration.test.ts) | PASS 144, SKIPPED 1 ca dài khi chạy 8 suite DB, gồm Account 3, Course 42, Learning Path 6, Library 7, Document Processing 12, Embedding 42, AI 24, Notes 8. [CI](../../.github/workflows/ci.yml) đã thêm suite Embedding. Ca dài chạy riêng PASS. GitHub Actions trên PR mới NOT RUN. |
+| Lập chỉ mục | PASS 401/403/404, thiếu xác nhận, bản cũ, AI tắt, mốc thời gian, 202 khi provider đang chờ, hai client tranh claim, hai chỗ và 429, 100 đoạn/25 batch, từ chối 101, UUIDv4, cập nhật lease, thu hồi phiên, thay đoạn, thiếu vector, lỗi giữa chừng, float32, đủ ba lượt, dừng worker và phục hồi lease. Mô phỏng restart bằng lease hết hạn và worker thứ hai. |
+| T12 · retrieval | PASS với [PDF tổng hợp](../../spikes/rag-provider/fixtures/documents/react-fundamentals.pdf), trích xuất thật, vector giả và cosine SQL thật. Lấy được đoạn useEffect trang 3 cùng ID và offset khớp văn bản. TXT cho page null. Kiểm tie, giới hạn 1–5, mặc định 3, JSON tối đa 12.288 byte. |
+| T13 · retrieval | PASS trên vector kiểm soát. Fixture phù hợp từ 0,75, nhiễu 0,65 và đối hướng. Ngưỡng 0,70 trả no-context cho fixture yếu. Văn bản chứa chỉ dẫn được trả nguyên dưới dạng dữ liệu. Chưa kiểm chống prompt injection ở generation. |
+| T22 · BR-06 | PASS chặn khác owner, index thiếu hoặc sai metadata, DELETING, xóa trước dispatch và trong lúc gọi provider. Chặn kết quả muộn, xóa các đoạn và giữ Note. Suite Library kiểm thêm mất liên kết, citation và tài nguyên liên quan. |
+| Chrome 158.0.8127.108 | PASS 5/5 ở 320×568, 390×844, 768×1024, 1280×720, 1440×900. Không tràn ngang, không có lỗi JavaScript quan sát được. Bao gồm CRUD, quyền riêng tư, tải lại trạng thái và polling. |
+| Giới hạn | Gemini live smoke và đánh giá semantic NOT RUN, BLOCKED chờ Team Leader duyệt tier và dữ liệu. Không bật billing. Tutor E2E, generation, chất lượng câu trả lời và citation đầu cuối NOT RUN. |
+
+### Hồi quy sau review F-01, F-02, F-03
+
+Các ca được lưu trong [integration #25](../../backend/tests/embedding.integration.test.ts) và [Library](../../frontend/src/features/library/Library.test.tsx). Lần chạy tập trung trước sửa có 15 ca Backend và 2 ca UI thất bại. Ca mất đoạn giữa đã bị chặn ở bản cũ. Kết quả sau sửa bên dưới dùng PostgreSQL thật và provider giả.
+
+| Ca | Trước sửa | Kết quả sau sửa |
+|---|---|---|
+| F-01 | B nhận 202 rồi FAILED khi A giữ đủ hai chỗ của user | A trả 429 khi đầy cục bộ. B nhận 202 ba lần, mỗi lần GET báo `indexingBusy=true`, PROCESSING, lease NULL, attempt 1, không phát sinh log hoặc dispatch cho tài liệu thứ ba. Có chỗ và xác nhận mới thì READY ở lượt 1. Hết chỗ từ batch hai, timeout và lỗi provider giữ FAILED. |
+| F-02 | PDF thiếu trang từng READY. Metadata trang 99, segment 88, offset 4000–9000 của chuỗi dài 9 và mất đoạn cuối từng trả context | Claim trả 409 `INDEX_SOURCE_INVALID`, không lưu vector. Nguồn READY không hợp lệ trả 409 `INDEX_NOT_READY` trước khi gửi câu hỏi, kể cả lỗi ngoài top-K. Kiểm ID, nội dung cùng độ dài, segment cuối, thay đổi giữa các batch và trước khi trả kết quả. Kiểm PDF trang 1 và 3, dòng trống, tiếng Việt, emoji, overlap, TXT, 100 đoạn và giới hạn JSON bằng dữ liệu sinh từ #24. |
+| F-03 | Gửi lại body thiếu phiên bản sau retry và sửa tiêu đề từng nhận 202 | Thiếu hoặc sai timestamp trả 400, bản cũ 409. GET và xác nhận đúng phiên bản mới trả 202. Nếu dữ liệu thay trong khi mở hộp thoại, phải xác nhận lại. |
+| Lease | Ca dài tách khỏi CI | Đã chạy riêng trong 193,53 giây kể cả thiết lập suite. 100 đoạn, 25 batch giữ 7,6 giây mỗi batch, 25 lease khác nhau, client thứ hai không thu hồi nhầm. Đủ 100 vector và 25 usage SUCCESS, READY ở lượt đầu. |
+| Dispatch | Khoảng trống giữa PostgreSQL và HTTP | Revoke hoặc DELETING trước dispatch cho 0 lần gửi, usage FAILED và `dispatchedAt=null`. DELETING giữa commit và transport cho phép một batch đã được duyệt tới mock, không ghi vector hoặc gửi batch tiếp. |
+
+### Nghiệm thu thủ công trước R-01
+
+Ngày 16/12/2026, Team Leader xác nhận **28/28 PASS** trên `brainspace_test` với PostgreSQL và pgvector thật. Phiên OFF tắt AI. Phiên MOCK dùng provider giả qua Shared AI Service #26.
+
+| Nhóm | Kết quả | Bằng chứng |
+|---|---|---|
+| MA-01–09 · OFF | 9/9 PASS | TXT có 1 chunk, 0 vector và không gọi `/index`. Xóa trả 204, dọn cả bản gốc và chunk. |
+| MA-10–21 · MOCK | 12/12 PASS | Hủy xác nhận không gửi dữ liệu. Nhấn đúp và F5 chỉ tạo 1 POST `/index` trả 202, 1 job, 2 batch. PDF READY với 6/6 vector ở lượt 1. Danh sách và chi tiết đồng bộ. Xóa trả 204 và dọn thành công. |
+| MA-22–28 · MOCK | 7/7 PASS | TXT ở FAILED giữ 1 chunk, 0 vector, vẫn tải và mở được bản gốc. Retry chuyển sang chờ ở lượt 2, không tự gửi. Xác nhận mới đưa tài liệu về READY với 1/1 vector, giữ nguyên kết quả và số lượt sau F5. |
+
+Tổng phiên MOCK có 3 POST `/index`, 3 job được nhận và 4 batch. Cả hai phiên đã dọn dữ liệu thử, storage và cache tạm, đồng thời đóng server.
+
+### Kiểm chứng tự động sau khi sửa R-01
+
+Trước khi sửa, hai ca nhận việc với chunk chỉ có khoảng trắng hoặc chứa 4.096 byte thô đều trả 400 `VALIDATION_ERROR` dù người dùng đã xác nhận đúng phiên bản. Sau khi [kiểm toàn bộ nguồn](../../backend/src/modules/library/index-source.ts) trước khi định dạng đầu vào, cả 10 ca tập trung đều PASS (trước sửa có 8 PASS và 2 FAIL).
+
+- [Integration](../../backend/tests/embedding.integration.test.ts) kiểm 409 `INDEX_SOURCE_INVALID` khi nhận việc. Tài liệu và chunk không đổi, lease vẫn NULL, giữ nguyên lượt, không có vector, lượt dùng AI mới hoặc lần gửi tới provider. Fixture READY riêng trả 409 `INDEX_NOT_READY` trước khi gửi câu hỏi. Nguồn hợp lệ nhưng ít liên quan trả `no-context`.
+- Body thiếu xác nhận, thiếu timestamp hoặc sai định dạng vẫn trả 400 `VALIDATION_ERROR`. Phiên bản cũ trả 409 `INDEX_NOT_AVAILABLE`. [Library](../../frontend/src/features/library/Library.test.tsx) báo văn bản và đoạn trích không khớp khi nhận `INDEX_SOURCE_INVALID` và giữ thao tác tải bản gốc.
+- #24 giới hạn 420 code point, tối đa 1.680 byte UTF-8 mỗi chunk. Đoạn lưu sẵn có 4.096 byte là nguồn hỏng. [Unit test formatter](../../backend/tests/embedding.test.ts) kiểm riêng chuỗi sau khi thêm tiền tố, chấp nhận 4.096 byte và từ chối 4.097 byte.
+
+Ngày 16/12/2026, hồi quy local sau R-01 đạt **812 test PASS**. Các ca chạy tập trung đã nằm trong tổng này.
+
+| Phạm vi | Kết quả sau R-01 |
+|---|---|
+| Backend · `npm run check` | 331 PASS, 149 ca DB bỏ qua ở bước mặc định. |
+| Frontend · `npm run check` | 332 PASS, gồm 14 ca Library. Vite cảnh báo bundle JS 683,87 kB sau minify. |
+| PostgreSQL 17.12 và pgvector 0.8.7 | 148 PASS trên 8 suite, gồm Account 3, Course 42, Learning Path 6, Library 7, Document Processing 12, Embedding 46, AI 24 và Notes 8. Chỉ ca dài bị bỏ qua. |
+| Lease · `BRAINSPACE_LONG_INDEX_TEST=1` | Chạy riêng 1 PASS trong 194,14 giây. 100 chunk, 25 batch, 25 lease khác nhau, đủ 100 vector và READY ở lượt 1. |
+
+Sau khi dọn fixture, số bản ghi trên các bảng ứng dụng trở về mốc ban đầu, ngoại trừ 11 sự kiện chuyển bài được giữ theo thiết kế của suite Course. Lượt này không chạy lại Chrome hoặc 28 ca nghiệm thu thủ công.
+
+AI tắt mặc định. Server Development không có chế độ mock. Ca dài chỉ dùng fixture Test. Gemini live chưa chạy, ngưỡng cosine 0,70 mới kiểm với mock. T12/T13/T22 chỉ được kiểm trong phạm vi retrieval. Tutor E2E chưa chạy.
+
+Xem [API](../design/API_SPECIFICATION.md#lập-chỉ-mục-ai), [transaction và recovery](../design/DATABASE_DESIGN.md#lập-chỉ-mục-và-truy-xuất), [hợp đồng #26 và bàn giao #27/#29/#30](../architecture/AI_SERVICE.md#embedding-và-retrieval) và [UI](../design/UI_DESIGN.md#knowledge-library-core).
 
 ## Shared AI Service
 

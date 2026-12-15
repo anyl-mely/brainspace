@@ -8,6 +8,8 @@ import { chunkDocument } from './chunk-document.js'
 
 export const MAX_ATTEMPTS = 3
 const LEASE_SECONDS = 60
+// Covers one #26 reservation, dispatch timeout and short DB transactions.
+export const INDEX_LEASE_SECONDS = 180
 
 type Claim = {
   id: string
@@ -53,6 +55,21 @@ export function recoverExtractions(db: Database, ownerId?: string, createdFrom?:
       ORDER BY processing_started_at NULLS FIRST, id LIMIT 20 FOR UPDATE SKIP LOCKED
     )
     UPDATE documents d SET status = 'FAILED', failure_reason = 'PROCESSING_TIMEOUT',
+      processing_started_at = NULL, updated_at = clock_timestamp()
+    FROM expired WHERE d.id = expired.id
+  `
+}
+
+// Only a user action can start an embedding job. Crashes never replay provider calls.
+export function recoverIndexing(db: Database, ownerId?: string, createdFrom?: Date) {
+  return db.$executeRaw`
+    WITH expired AS (
+      SELECT id FROM documents WHERE status = 'PROCESSING' AND extracted_text IS NOT NULL
+        AND processing_started_at <= now() - make_interval(secs => ${INDEX_LEASE_SECONDS})
+        ${partition(ownerId, createdFrom)}
+      ORDER BY processing_started_at, id LIMIT 20 FOR UPDATE SKIP LOCKED
+    )
+    UPDATE documents d SET status = 'FAILED', failure_reason = 'EMBEDDING_FAILED',
       processing_started_at = NULL, updated_at = clock_timestamp()
     FROM expired WHERE d.id = expired.id
   `
@@ -143,6 +160,7 @@ export function startDocumentWorker(
     while (!stop.signal.aborted) {
       try {
         await recoverExtractions(db, ownerId, createdFrom)
+        await recoverIndexing(db, ownerId, createdFrom)
         if (stop.signal.aborted) break
         if (await processNextDocument(db, storage, ownerId, createdFrom)) continue
       } catch {
