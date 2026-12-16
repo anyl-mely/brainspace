@@ -183,6 +183,12 @@ export function useChange() {
         (!error || (error instanceof ApiError && error.code === 'CLEANUP_PENDING'))
       if (deleted) client.removeQueries({ queryKey: [...key, command.path] })
       if (deleted && command.path.startsWith('/documents/')) {
+        await client.invalidateQueries({ queryKey: ['flashcards'] })
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('brainspace-flashcards')
+          channel.postMessage('refresh')
+          channel.close()
+        }
         client.removeQueries({ queryKey: ['tutor'], type: 'inactive' })
         await client.invalidateQueries({ queryKey: ['tutor'] })
         if (typeof BroadcastChannel !== 'undefined') {

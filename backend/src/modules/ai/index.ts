@@ -15,15 +15,24 @@ export function indexingAi(db: Database, env: NodeJS.ProcessEnv = process.env) {
 export function aiConsumers(
   db: Database,
   env: NodeJS.ProcessEnv = process.env,
-): { indexing?: AiService; tutor?: AiService } {
+): { indexing?: AiService; tutor?: AiService; flashcards?: AiService } {
   const indexing = env.AI_DOCUMENT_INDEXING_ENABLED === '1'
   const tutor = env.AI_TUTOR_ENABLED === '1'
-  if ((!indexing && !tutor) || env.NODE_ENV === 'test') return {}
+  const flashcards = env.AI_FLASHCARD_GENERATION_ENABLED === '1'
+  if ((!indexing && !tutor && !flashcards) || env.NODE_ENV === 'test') return {}
   try {
     const ai = createSharedAiService(db, env)
-    return { ...(indexing && { indexing: ai }), ...(tutor && { tutor: ai }) }
+    return {
+      ...(indexing && { indexing: ai }),
+      ...(tutor && { tutor: ai }),
+      ...(flashcards && { flashcards: ai }),
+    }
   } catch {
-    console.warn(indexing && !tutor ? 'document_indexing_unavailable' : 'ai_service_unavailable')
+    console.warn(
+      indexing && !tutor && !flashcards
+        ? 'document_indexing_unavailable'
+        : 'ai_service_unavailable',
+    )
     return {}
   }
 }

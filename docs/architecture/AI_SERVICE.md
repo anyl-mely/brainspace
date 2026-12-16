@@ -1,6 +1,6 @@
 # Shared AI Service
 
-[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. [server.ts](../../backend/src/server.ts) nối Library #25 và Tutor #27 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
+[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. [server.ts](../../backend/src/server.ts) nối Library #25, Tutor #27 và Flashcards #30 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
 
 ## Contract cho module sử dụng
 
@@ -56,13 +56,23 @@ const result = await retrieval.retrieve(identity, { documentId, question, topK: 
 
 ## Gia sư AI
 
-[Server](../../backend/src/server.ts) dùng [aiConsumers](../../backend/src/modules/ai/index.ts) để cấp một instance cho các module đã bật. `AI_TUTOR_ENABLED=0` và `AI_DOCUMENT_INDEXING_ENABLED=0` độc lập. Khi Test, thiếu cấu hình #26 hoặc thiếu xác nhận của người vận hành, server không khởi tạo provider. Các suite Test inject provider giả. Tutor kiểm tra `DEV_DOCUMENT_PROCESSING_FROM` trên ngày tạo tài liệu trước khi gửi. Xác nhận của người học cho chat tách biệt với lập chỉ mục.
+[Server](../../backend/src/server.ts) dùng [aiConsumers](../../backend/src/modules/ai/index.ts) để cấp một instance cho các module đã bật. `AI_TUTOR_ENABLED=0`, `AI_FLASHCARD_GENERATION_ENABLED=0` và `AI_DOCUMENT_INDEXING_ENABLED=0` độc lập. Khi Test, thiếu cấu hình #26 hoặc thiếu xác nhận của người vận hành, server không khởi tạo provider. Các suite Test inject provider giả. Tutor kiểm tra `DEV_DOCUMENT_PROCESSING_FROM` trên ngày tạo tài liệu trước khi gửi. Xác nhận của người học cho chat tách biệt với lập chỉ mục.
 
 [Service](../../backend/src/modules/tutor/tutor.service.ts) lấy nguồn từ hội thoại. Dùng cùng UUIDv4 cho EMBED của truy vấn và GENERATE_STRUCTURED. Unique theo user và operation giữ được cả lượt chỉ chạy embedding. Indexing vẫn tạo khóa riêng mỗi batch. Retrieval nhận kiểm tra nội bộ tùy chọn, dùng topK 3, ngưỡng 0,70 và trần JSON 12.288 byte của #25. `generateStructured(identity,request,schema,guard?)` chạy guard trong giao dịch dispatch như embed. Mọi lần gửi kiểm phiên, owner, liên kết, toàn bộ đoạn và chỉ mục, sau đó kiểm lại khi lưu. SUCCESS tại provider có thể không có cặp tin nhắn nếu quyền thay đổi hoặc DB lỗi.
 
 [Prompt và kiểm chứng](../../backend/src/modules/tutor/answer.ts) dùng chỉ dẫn cố định. Context gồm JSON câu hỏi và tối đa ba chuỗi JSON chứa riêng mã S1–S3 và nội dung đoạn. Tên tệp, metadata, lịch sử, vector và ID nội bộ không được tự động đính kèm. Mọi nội dung người học nhập hoặc chọn đều là dữ liệu không tin cậy. Áp dụng giới hạn #26 kể cả JSON schema. Zod strict kiểm đồng bộ toàn bộ kết quả trước khi ghi SUCCESS. `answered` có nội dung và ít nhất một trích dẫn, mỗi mã xuất hiện một lần, quote có chữ hoặc ký tự hiển thị, tối đa 240 ký tự và khớp nguyên văn. Backend dựng nguồn từ đoạn thật. Đối chiếu quote chỉ chứng minh đoạn có tồn tại. Chất lượng ngữ nghĩa và khả năng kháng chỉ dẫn chèn của model thật chưa được đánh giá.
 
 Khi không có context, bỏ qua generation. Model trả `insufficient` phải để trống câu trả lời và trích dẫn, vẫn tính lượt đã dispatch. Cả hai trường hợp lưu câu “Mình chưa tìm thấy đủ thông tin trong tài liệu để trả lời câu hỏi này.” cùng mảng rỗng. Lỗi hệ thống không ghi tin nhắn. [API và mã lỗi](../design/API_SPECIFICATION.md#gia-sư-ai).
+
+## Tạo thẻ ghi nhớ
+
+[FLASH-01](../design/API_SPECIFICATION.md#thẻ-ghi-nhớ) dùng cờ độc lập `AI_FLASHCARD_GENERATION_ENABLED=0`. [aiConsumers](../../backend/src/modules/ai/index.ts) cấp cùng instance cho các consumer được bật. CRUD và đọc lịch sử không cần khóa. Trong Test chỉ inject mock. Không dùng khóa thật trong CI.
+
+1. Người học chọn một tài liệu READY đã lập chỉ mục và xác nhận trước khi gửi cho Google Gemini. [Service](../../backend/src/modules/flashcard/draft.ts) kiểm tra phiên, role, owner, ngày tạo theo `DEV_DOCUMENT_PROCESSING_FROM`, phiên bản, embedding và nội dung chunk bằng guard #25. Khóa phiên rồi tài liệu trong giao dịch ngắn. Kiểm tra trước mỗi dispatch, sau mỗi phản hồi kể cả lô cuối và khi xác nhận lưu. Không giữ khóa trong lúc chờ provider.
+2. Không có ô focus trong #30. Lấy mẫu đều theo thứ tự tài liệu, tối đa bốn đoạn mỗi lô. Vị trí trong từng khoảng thay đổi theo số thứ tự lô. Tài liệu ngắn có thể lặp đoạn. Không gọi query embedding, không cam kết bao quát toàn văn. Mỗi chuỗi nguồn JSON chỉ có sourceId và nội dung. Có thể kèm một chuỗi câu hỏi đã tạo trong cùng bản nháp để giảm trùng lặp, giới hạn 4.500 byte sau escape. Coi dữ liệu này là không tin cậy.
+3. Mỗi lô tối đa năm thẻ, thực hiện tuần tự, tối đa mười lượt cho 50 thẻ. Khóa UUIDv4 từng lô lấy từ SHA-256 của namespace, khóa gốc và chỉ số lô. Lặp khóa gốc gặp cùng reservation đầu tiên dù đổi count. Quota 20 lượt generation/ngày UTC, hai slot đồng thời dùng chung, timeout 30 giây mỗi dispatch. Từng lô giữ giới hạn #26 về prompt, context, 24.576 byte input, 1.024 token và 16.384 byte output. Kiểm tra hủy và mốc 300 giây ở biên lô và trong guard. Lượt đang gửi có thể chạy hết timeout riêng. Không tự gửi lại, không hoàn lượt đã dispatch.
+4. Schema provider cho phép mảng rỗng khi thiếu căn cứ. Zod cục bộ yêu cầu đúng số thẻ, trường strict, chủ đề dạng nhãn, nguồn thuộc lô hiện tại và mặt trước duy nhất sau NFKC, gộp khoảng trắng, trim và chuyển chữ thường trên toàn bản nháp. Thiếu thẻ, trùng hay sai nguồn khiến lô FAILED trước khi ghi SUCCESS. Lô đã thành công vẫn giữ usage khi lô sau lỗi, tài liệu thay đổi hoặc người dùng hủy.
+5. Backend dựng trang và đoạn xem trước từ chunk thật. Đúng mã nguồn chỉ chứng minh có đoạn đối chiếu. Người học kiểm tra ý nghĩa và được phép sửa thẻ. Không yêu cầu model sao chép quote. Không ghi nội dung hay chữ ký vào log. Quy tắc quote nguyên văn của Tutor vẫn giữ nguyên.
 
 ## Provider và giới hạn
 

@@ -4,7 +4,7 @@
 
 ## Hợp đồng hiện hành M1–M2
 
-- JSON thành công dùng `{success:true,data}`. HTTP 204 không có body. Lỗi dùng `{success:false,error:{code,message,requestId,details?}}`. Server sinh `X-Request-Id`. Zod trả 400 `VALIDATION_ERROR` với danh sách field cho schema lỗi. JSON strict giới hạn 100 KB. JSON sai trả 400, quá giới hạn trả 413, encoding không hỗ trợ trả 415. Đường dẫn không tồn tại trả 404 và lỗi bất ngờ trả 500 generic.
+- JSON thành công dùng `{success:true,data}`. HTTP 204 không có body. Lỗi dùng `{success:false,error:{code,message,requestId,details?}}`. Server sinh `X-Request-Id`. Zod trả 400 `VALIDATION_ERROR` với danh sách field cho schema lỗi. JSON strict mặc định giới hạn 100 KiB. [POST tạo bộ thẻ](#thẻ-ghi-nhớ) có giới hạn riêng. JSON sai trả 400, quá giới hạn trả 413, encoding không hỗ trợ trả 415. Đường dẫn không tồn tại trả 404 và lỗi bất ngờ trả 500 generic.
 - **Bearer** là phiên đã được kiểm tra trong DB. Thiếu/hết hạn/bị thu hồi trả 401 `UNAUTHENTICATED`, vai trò sai trả 403 `FORBIDDEN`. Course dùng 404 với tài nguyên không nhìn thấy. ID trong path và audit filters là UUID. Avatar version cũng là UUID. Response timestamps được serialize ISO UTC.
 - **Origin** trong bảng yêu cầu header khớp chính xác allowlist. CORS kiểm tra Origin nếu có. Rate limit thuộc từng middleware trên mỗi process/IP, trả 429 `RATE_LIMITED` kèm `Retry-After`. Các handlers Account/Course, readiness và session probe dùng `Cache-Control: no-store`.
 
@@ -242,6 +242,27 @@ Mỗi request cần Bearer hợp lệ của STUDENT hoặc INSTRUCTOR. Thiếu h
 Tin nhắn gồm `id,createdAt,sender,body,status,citations`. USER có status null. Để đối soát sau mất phản hồi, ID tin USER là UUIDv8 lấy 16 byte đầu SHA-256 của `conversationId:requestKey` chữ thường, đặt bit phiên bản và RFC variant. ASSISTANT có `answered` kèm 1–3 nguồn `{documentId,chunkId,page,quote}` (PDF từ 1, TXT null), `insufficient` hoặc `unavailable` với mảng rỗng. Mở nguồn đã mất hoặc hỏi tiếp trả 409 `SOURCE_UNAVAILABLE`. Chỉ mục chưa sẵn sàng trả 409 `INDEX_NOT_READY`.
 
 Lỗi input 400, phiên 401, role 403, sai chủ hoặc tài nguyên không tồn tại 404. Khóa trùng 409 `CONFLICT` cần đọc lại lịch sử. 429 `AI_QUOTA_EXCEEDED` khi hết lượt ngày, `RATE_LIMITED` khi bận hoặc provider giới hạn. 502 `AI_INVALID_RESPONSE`, 503 `AI_UNAVAILABLE` khi tắt hoặc `SERVICE_UNAVAILABLE` khi dịch vụ lỗi, 504 `UPSTREAM_TIMEOUT`. Xem [quota và kiểm nguồn](../architecture/AI_SERVICE.md#gia-sư-ai).
+
+## Thẻ ghi nhớ
+
+[Router FLASH-01](../../backend/src/modules/flashcard/flashcard.routes.ts) · [Zod DTO](../../backend/src/modules/flashcard/flashcard.schemas.ts) · [Bản nháp](../architecture/AI_SERVICE.md#tạo-thẻ-ghi-nhớ). Các đường dẫn dưới đây thuộc `/api/v1`, trả `Cache-Control: private, no-store`. Chỉ STUDENT và INSTRUCTOR có phiên hợp lệ. Thiếu hoặc mất phiên trả 401, ADMIN trả 403, tài nguyên không tồn tại hoặc ngoài quyền trả 404. Từ chối trường và query ngoài hợp đồng. Mọi lần tạo dùng `requestKey` UUIDv4 mới cho một thao tác logic.
+
+| Phương thức và đường dẫn | Dữ liệu và kết quả thành công |
+|---|---|
+| GET `/flashcard-decks` | `search?` tìm chuỗi trong title, không phân biệt hoa thường, `page?`, `limit?`, `sort=createdAt:desc` tùy chọn, `receiptId?` lọc đúng ID bộ. Trả `{items, pagination, generationEnabled}`. |
+| POST `/flashcard-decks` | 201 trả tóm tắt bộ mới. Chế độ `manual` nhận `{mode, title, requestKey, documentId?, cards?}` với 0–50 thẻ. Chế độ `ai` nhận `{mode, title, requestKey, documentId, expectedUpdatedAt, proof, cards}` sau khi người học xác nhận 1–50 thẻ, không trùng mặt trước sau chuẩn hóa. |
+| POST `/flashcard-decks/generate` | `{documentId, expectedUpdatedAt, requestKey, count, confirmProviderTransfer:true}`, count nguyên 1–50. 200 trả `{title, documentId, expectedUpdatedAt, proof, cards}`. Mỗi thẻ có `front, back, topicLabel, source:{sourceId, page, excerpt}`. Chưa lưu bộ, thẻ hay chủ đề. |
+| GET `/flashcard-decks/:id` | Tóm tắt kèm `cards, pagination`. Hỗ trợ `page?, limit?, receiptId?` để tìm ID thẻ, thứ tự `createdAt ASC, id ASC`. |
+| PATCH `/flashcard-decks/:id` | `{title, expectedUpdatedAt}` trả 200 với tóm tắt mới. Nguồn cố định từ khi tạo. |
+| DELETE `/flashcard-decks/:id` | 204, xóa cả thẻ và review con. |
+| POST `/flashcard-decks/:id/cards` | Các trường của một thẻ và `requestKey`, trả 201 với thẻ mới. Có thể thêm sau khi bộ đã đủ 50 thẻ. |
+| PATCH `/flashcards/:id` | `expectedUpdatedAt` và ít nhất một thay đổi cho nội dung hoặc chủ đề. Trả 200 với thẻ đã sửa. |
+| DELETE `/flashcards/:id` | 204, xóa cả review của thẻ, giữ chủ đề. |
+
+- Tóm tắt gồm `id, title, createdAt, updatedAt, cardCount, document`. Document là `{id,title}` hoặc null nếu chưa liên kết, mất nguồn, đang xóa hay không còn thuộc người dùng. Danh sách sắp theo `createdAt DESC, id DESC`. Phân trang mặc định trang 1, 20 dòng, tối đa 100 dòng, trả `{page, limit, total}` theo bộ lọc.
+- Thẻ khi ghi gồm `front` 1–500, `back` 1–2.000 đơn vị UTF-16 và đúng một trong `topicId` hoặc `topicLabel` khi gán chủ đề. Tên bộ và chủ đề 1–150. Trim, cấm NUL và surrogate lẻ. Chỉ POST tạo bộ nhận tối đa 800 KiB để đủ cho 50 thẻ JSON escape toàn phần. Thẻ khi đọc gồm `id, front, back, updatedAt, topic:{id,label}`. Không nhận owner, dueAt, review, mã bộ đích hay đoạn nguồn do client tự khai.
+- Mốc phiên bản dùng ISO UTC chính xác đến mili giây. Generate và confirm dùng phiên bản tài liệu đã xem. PATCH dùng phiên bản tài nguyên cần sửa. Lỗi 409 khi phiên bản, chữ ký, chỉ mục hoặc trạng thái không còn hợp lệ. 429 theo hạn mức, 502 khi đầu ra không đạt, 503 khi dịch vụ tắt hoặc không sẵn sàng, 504 khi hết thời gian. Lỗi giữa các nhóm không trả bản nháp dở dang.
+- Khi tạo bộ hoặc thêm thẻ, server gán [ID biên nhận](DATABASE_DESIGN.md#bộ-thẻ-và-chủ-đề). Trùng khóa với tài nguyên còn tồn tại trả 409. Nếu mất phản hồi, đối chiếu bằng GET với `receiptId` trên danh sách tương ứng trước khi gửi lại thủ công với cùng khóa. Không gửi khóa tạo hoặc chữ ký qua URL. Mỗi lần chủ động tạo lại bằng AI cần xác nhận mới và có thể dùng thêm hạn mức.
 
 ## Thiết kế ban đầu và lịch sử hợp đồng
 

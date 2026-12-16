@@ -16,10 +16,11 @@ BrainSpace là một không gian học tập cá nhân dành cho sinh viên và 
 | [Knowledge Library và Smart Notes](docs/design/UI_DESIGN.md#knowledge-library-core) | Tài liệu PDF/TXT riêng tư, thẻ, ghi chú, trích xuất và thử lại |
 | [Embedding và retrieval #25](docs/architecture/AI_SERVICE.md#embedding-và-retrieval) | Lập chỉ mục sau khi chủ sở hữu xác nhận phiên bản đã xem, kiểm tra toàn bộ nguồn trước khi truy xuất pgvector nội bộ trên một tài liệu READY. AI tắt mặc định. [Nghiệm thu an toàn bằng Git Bash](docs/development/TESTING_GUIDE.md#embedding-và-retrieval) |
 | [Gia sư AI #27](docs/design/API_SPECIFICATION.md#gia-sư-ai) | Hội thoại riêng với một tài liệu READY, đối chiếu đoạn gốc và trang PDF. Tutor tắt mặc định. [Kiểm thử OFF và MOCK](docs/development/TESTING_GUIDE.md#gia-sư-ai) |
+| [Thẻ ghi nhớ #30](docs/design/API_SPECIFICATION.md#thẻ-ghi-nhớ) | Soạn và sửa bộ thẻ riêng, dùng chung chủ đề với lộ trình. Bản nháp AI từ tài liệu READY cần xác nhận trước khi gửi và khi lưu. [Kiểm thử](docs/development/TESTING_GUIDE.md#thẻ-ghi-nhớ) |
 
 ## Module chưa triển khai đầy đủ
 
-- **Placeholder:** Quiz & Flashcards và Learner Analytics. Tạo lộ trình bằng AI (PATH-02) chưa triển khai.
+- **Placeholder:** Quiz và Learner Analytics. Ôn thẻ theo lịch chờ #33. Tạo lộ trình bằng AI (PATH-02) chưa triển khai.
 - **Planned:** Knowledge Graph, Gamification & Community và Notification & Learning Reminder. Phạm vi theo baseline được ghi trong [Functional Specification](FUNCTIONAL_SPECIFICATION.md).
 - **Spike:** Quy trình RAG với Gemini, PDF/TXT và trích dẫn được thử nghiệm riêng. [RAG Provider Spike](docs/design/RAG_PROVIDER_SPIKE.md)
 

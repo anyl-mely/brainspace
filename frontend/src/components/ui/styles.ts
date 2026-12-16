@@ -16,6 +16,7 @@ export const buttonVariants = {
   secondary: 'border border-slate-300 bg-white text-slate-800 enabled:hover:bg-slate-50',
   warning: 'border border-amber-700 bg-amber-100 text-amber-900 enabled:hover:bg-amber-200',
   danger: 'bg-red-700 text-white enabled:hover:bg-red-800',
+  destructive: 'border border-red-200 bg-red-50 text-red-800 enabled:hover:bg-red-100',
   ghost: 'text-indigo-700 enabled:hover:bg-indigo-50',
 } as const
 export const primaryLinkClass = `${buttonBase} ${buttonVariants.primary} hover:bg-indigo-700`

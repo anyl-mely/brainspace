@@ -91,7 +91,11 @@ async function canonicalTopic(tx: Tx, ownerId: string, label: string) {
   return { data, created: inserted.count === 1 }
 }
 
-async function resolveTopic(tx: Tx, ownerId: string, input: ItemPatch) {
+export async function resolveTopic(
+  tx: Tx,
+  ownerId: string,
+  input: Pick<ItemPatch, 'topicLabel' | 'topicId'>,
+) {
   if (input.topicLabel) return (await canonicalTopic(tx, ownerId, input.topicLabel)).data.id
   if (input.topicId) {
     const topic = await tx.topic.findFirst({

@@ -9,6 +9,7 @@ import { createLibraryRouter } from './modules/library/library.routes.js'
 import { createDocumentIndexer } from './modules/library/document-indexer.js'
 import { aiConsumers } from './modules/ai/index.js'
 import { createTutorRouter } from './modules/tutor/tutor.routes.js'
+import { createFlashcardRouter } from './modules/flashcard/flashcard.routes.js'
 import { createNotesRouter } from './modules/notes/notes.routes.js'
 import { startCleanup } from './modules/library/document-cleanup.js'
 import { startDocumentWorker } from './modules/library/document-worker.js'
@@ -29,6 +30,13 @@ function main(): void {
     libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
     notesRouter: createNotesRouter(db, verifySession),
     tutorRouter: createTutorRouter(db, verifySession, ai.tutor, config.documentProcessingFrom),
+    flashcardRouter: createFlashcardRouter(
+      db,
+      verifySession,
+      databaseConfig.jwtSecret,
+      ai.flashcards,
+      config.documentProcessingFrom,
+    ),
     accountRouter: createAccountRouter(
       db,
       databaseConfig.jwtSecret,

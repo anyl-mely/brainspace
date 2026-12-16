@@ -197,6 +197,16 @@ Trên Development, giữ [mốc bảo vệ tài liệu cũ](../../backend/README
 2. [Shared AI Service](../architecture/AI_SERVICE.md) yêu cầu identity hợp lệ từ phiên và quyền gửi dữ liệu. #25 cung cấp ngữ cảnh xác thực này và hàm kiểm tra nguồn khi gọi `embed`. Không suy ra phiên từ ownerId. Dùng UUIDv4 riêng cho từng batch logic 1–4 chuỗi. Kiểm tra lại từng chuỗi sau khi định dạng, tối đa 4.096 byte UTF-8. Chunk thô tối đa 1.680 byte. Không suy số token từ số ký tự. Ghi token do provider đo nếu có.
 3. Trước khi chốt, khóa lại Document và đối chiếu owner, PROCESSING, lượt xử lý và toàn bộ tập ID theo thứ tự. Kiểm đủ vector 768 chiều, hữu hạn, norm khác 0, cùng model và format. Lưu trọn bộ và chuyển READY trong cùng giao dịch. Lỗi hoặc thiếu vector không được READY. Khi thất bại xác định, giữ text và chunk, ghi FAILED với `EMBEDDING_FAILED` nếu lượt còn hợp lệ. Bỏ kết quả cũ hoặc mất nguồn. [Adapter giả trong test](../../backend/tests/document-processing.integration.test.ts) chỉ mô phỏng bước này.
 
+### Bộ thẻ và chủ đề
+
+[FLASH-01](../../backend/src/modules/flashcard/flashcard.service.ts) tái sử dụng schema hiện tại. Khóa user/session, kiểm tra quyền và khi cần khóa tài liệu hoặc bộ thẻ trước khi ghi. Khi sửa thẻ, đọc deckId theo owner rồi khóa bộ và kiểm lại quan hệ. PATCH so sánh updatedAt dưới khóa. Sửa nội dung giữ ID thẻ, deckId, dueAt và review. Chỉ thay topicId khi người dùng chọn chủ đề khác. Thẻ mới nhận dueAt mặc định từ DB.
+
+[Resolver #20](../../backend/src/modules/learning-path/learning-path.service.ts) kiểm tra topicId thuộc cùng owner hoặc chuẩn hóa nhãn NFKC, trim, gộp khoảng trắng và hạ chữ để tìm khóa unique theo owner. Insert bỏ qua xung đột rồi đọc lại trong ReadCommitted. Tạo chủ đề, bộ và các thẻ trong một transaction. Lỗi ở bất kỳ thẻ nào rollback cả chủ đề mới. Xóa bộ hoặc thẻ cascade review theo FK, không xóa Topic. #33 dùng ID thẻ và dueAt đã có. #34 có thể tổng hợp theo topicId thuộc owner.
+
+Khi tạo, ID là UUIDv8 từ 16 byte đầu SHA-256 của JSON `["flashcard-create/v1", ownerId, deckIdHoặcNull, requestKey]`, đặt version và variant RFC. Khóa chính bảo vệ tạo đồng thời. Không có bảng biên nhận riêng nên khi tài nguyên đã bị xóa không còn bằng chứng chống phát lại khóa cũ. Không dùng lại khóa đã hoàn tất.
+
+Bộ thủ công có thể gắn tài liệu chưa bị xóa, cùng owner. Bản nháp AI nhận HMAC-SHA256 riêng cho miền `flashcard-source/v1` gắn owner, ID tài liệu, phiên bản và dãy ID chunk đã đối chiếu nội dung. Lúc lưu, kiểm chữ ký với snapshot hiện tại và validate lại mọi trường có thể sửa. Chữ ký xác nhận nguồn, không chứng nhận nội dung từng thẻ sau chỉnh sửa. Không lưu trích dẫn cấp thẻ. DELETING ẩn liên kết, FK SET NULL khi dọn tài liệu và giữ thẻ theo BR-06.
+
 ### Hội thoại và tin nhắn
 
 [#27](../../backend/src/modules/tutor/tutor.service.ts) dùng lại Conversation, Message và AiUsageLog, không migration. Chỉ tạo liên kết với đúng một nguồn READY cùng owner, không cho chuyển tài liệu. Kiểm phiên và khóa user/session trước document, kiểm đoạn #24 dưới khóa, rồi khóa hội thoại và đối chiếu lại FK. Trong giao dịch dispatch, #26 đã khóa user trước guard. Không giữ khóa khi gọi HTTP.

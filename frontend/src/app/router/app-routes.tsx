@@ -14,6 +14,8 @@ import { LibraryList } from '../../features/library/LibraryList'
 import { NotesList } from '../../features/notes/NotesList'
 import { TutorList } from '../../features/tutor/TutorList'
 import { TutorChat } from '../../features/tutor/TutorChat'
+import { DeckList, DeckDetail } from '../../features/flashcard/Decks'
+import { NewDeck } from '../../features/flashcard/NewDeck'
 import { NoteEditor } from '../../features/notes/NoteEditor'
 import { DocumentView, UploadPage } from '../../features/library/DocumentView'
 import { TagManager } from '../../features/library/TagManager'
@@ -109,7 +111,9 @@ export function createAppRoutes() {
           <Route path="tutor" element={<TutorList />} />
           <Route path="tutor/:conversationId" element={<TutorChat />} />
           <Route path="quizzes" element={<PagePlaceholder title="Bài kiểm tra" />} />
-          <Route path="flashcards" element={<PagePlaceholder title="Thẻ ghi nhớ" />} />
+          <Route path="flashcards" element={<DeckList />} />
+          <Route path="flashcards/new" element={<NewDeck />} />
+          <Route path="flashcards/:deckId" element={<DeckDetail />} />
           <Route path="analytics" element={<PagePlaceholder title="Phân tích học tập" />} />
           <Route path="*" element={notFoundElement} />
         </Route>

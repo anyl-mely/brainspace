@@ -24,12 +24,14 @@ import {
 import { pathError, usePathMutation, usePathQuery } from './path-hooks'
 import { Retry, Statuses } from './PathShared'
 
-function TopicPicker({
+export function TopicPicker({
   value,
   choose,
+  subject = 'nhiệm vụ',
 }: {
   value: string
   choose: (label: string, topic?: Topic) => void
+  subject?: string
 }) {
   const [page, setPage] = useState(1)
   const [search, setSearch] = useState(value)
@@ -63,7 +65,7 @@ function TopicPicker({
         />
       </label>
       <p id="topic-hint" className="text-sm font-normal text-slate-600">
-        Chọn một gợi ý hoặc nhập tên mới. Chủ đề sẽ được lưu cùng nhiệm vụ.
+        Chọn một gợi ý hoặc nhập tên mới. Chủ đề sẽ được lưu cùng {subject}.
       </p>
       {query.isError || query.isPaused ? (
         <Retry error={query.error} retry={() => void query.refetch()} />

@@ -16,6 +16,8 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 
 ## Chức năng đã triển khai
 
+- [Thẻ ghi nhớ](src/features/flashcard) tại `/app/flashcards` quản lý bộ thẻ riêng và chủ đề. Có thể soạn thủ công khi AI tắt, hoặc chọn tài liệu READY, xem nguồn, sửa bản nháp rồi lưu. [Kiểm thử #30](../docs/development/TESTING_GUIDE.md#thẻ-ghi-nhớ)
+
 - [Gia sư AI](src/features/tutor) ở `/app/tutor` và `/app/tutor/:conversationId` dùng một tài liệu READY. Người học xác nhận riêng trước khi hỏi, mở nguồn đã kiểm tra và có thể xóa lịch sử độc lập. [Kiểm thử OFF và MOCK](../docs/development/TESTING_GUIDE.md#gia-sư-ai)
 
 - [Thư viện kiến thức](src/features/library) ở `/app/library` có danh sách, tìm và lọc, tải PDF/TXT lên, sửa tiêu đề, gán thẻ, tải xuống riêng tư và xác nhận xóa. Chi tiết theo dõi trích xuất và [lập chỉ mục AI](../docs/design/API_SPECIFICATION.md#lập-chỉ-mục-ai) sau khi xác nhận đúng phiên bản đã xem. Nếu dữ liệu thay đổi, cần mở lại hộp thoại. Khi AI bận trước batch đầu, người dùng giữ lượt và có thể xác nhận lại. AI tắt mặc định, CRUD vẫn hoạt động. Mở từ Sidebar hoặc lối tắt Dashboard. [Màn hình](../docs/design/UI_DESIGN.md#knowledge-library-core) · [API và grant 60 giây](../docs/design/API_SPECIFICATION.md#knowledge-library-core)
@@ -51,7 +53,7 @@ Dùng Tailwind CSS, UI primitives và layout dùng chung. `ActionMenu` và `Conf
 
 ## Placeholder Modules
 
-`/app/notes`, `/app/tutor`, `/app/quizzes`, `/app/flashcards` và `/app/analytics` hiển thị `PagePlaceholder`. Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
+`/app/quizzes` và `/app/analytics` hiển thị `PagePlaceholder`. Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
 
 ## Development và Testing
 

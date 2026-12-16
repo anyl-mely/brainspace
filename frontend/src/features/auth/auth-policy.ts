@@ -49,6 +49,8 @@ const returnRoutes = [
   '/app/tutor/:conversationId',
   '/app/quizzes',
   '/app/flashcards',
+  '/app/flashcards/new',
+  '/app/flashcards/:deckId',
   '/app/analytics',
   '/instructor',
   '/instructor/courses',
