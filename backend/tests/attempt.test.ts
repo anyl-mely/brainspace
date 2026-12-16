@@ -1,6 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { it, expect } from 'vitest'
-import { grade, selections, snapshot, submitInput } from '../src/modules/quiz/attempt.schemas.js'
+import {
+  historyQuery,
+  grade,
+  selections,
+  snapshot,
+  submitInput,
+} from '../src/modules/quiz/attempt.schemas.js'
 const question = {
   questionKey: randomUUID(),
   prompt: 'Một',
@@ -37,4 +43,17 @@ it('keeps full precision including unanswered questions', () => {
   const graded = grade(data, selections(data, input))
   expect(graded.score).toBe((2 / 3) * 100)
   expect(graded.answers[2]).toMatchObject({ selectedIndex: null, isCorrect: false })
+})
+
+it('accepts only bounded pagination for the private history', () => {
+  expect(historyQuery.parse({})).toEqual({ page: 1, limit: 20 })
+  expect(historyQuery.parse({ page: '100000', limit: '100' })).toEqual({ page: 100000, limit: 100 })
+  for (const query of [
+    { search: 'x' },
+    { page: '-1' },
+    { page: '2.1' },
+    { limit: '101' },
+    { userId: randomUUID() },
+  ])
+    expect(historyQuery.safeParse(query).success).toBe(false)
 })

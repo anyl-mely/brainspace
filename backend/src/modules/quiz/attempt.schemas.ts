@@ -1,8 +1,10 @@
 import { z } from 'zod'
 import { AppError } from '../../shared/app-error.js'
-import { idSchema } from '../library/library.schemas.js'
+import { idSchema, tagQuery } from '../library/library.schemas.js'
 import { content, key, metadata, topicLabel, unique } from './quiz.schemas.js'
 
+export const historyQuery = tagQuery.pick({ page: true, limit: true })
+export type HistoryQuery = z.output<typeof historyQuery>
 export const startInput = z.strictObject({ requestKey: key })
 const selectedIndex = content.correctIndex.nullable()
 const distinct = (rows: { questionKey: string }[]) =>
@@ -45,6 +47,8 @@ export const result = z.strictObject({
     .min(1)
     .max(20),
 })
+export const summary = result.omit({ questions: true })
+
 export function inconsistent(): never {
   throw new AppError(409, 'INVALID_ATTEMPT', 'Invalid quiz or attempt state.')
 }

@@ -272,7 +272,16 @@ Phạm vi #29 gồm [danh sách và chi tiết](../../frontend/src/features/quiz
 - Chọn một đáp án A–D bằng chuột hoặc bàn phím, đổi hoặc xóa trước khi nộp. Chọn số câu hoặc nút trước/sau để chuyển câu. Dấu ✓ cho biết đã trả lời. Hộp xác nhận cho biết số câu bỏ trống tính sai. Hủy giữ nguyên lựa chọn.
 - Khi mất phản hồi, kiểm tra GET hoặc gửi lại cùng khóa. Trong tab, payload nộp được giữ nguyên đến khi xác nhận. GET IN_PROGRESS chưa loại trừ khả năng yêu cầu trước đang xử lý. Sau reload, người dùng có thể chủ động chọn lại trên cùng lượt nếu vẫn chưa thấy kết quả. Lần ghi thành công đầu tiên có hiệu lực. Không tự nộp.
 - [Bộ nhớ phía client](../../frontend/src/features/quiz/attempt-data.ts) tách theo người dùng, role và thao tác. sessionStorage chỉ lưu UUID để khôi phục. Khi bị chặn chỉ còn bộ nhớ của tab hiện tại. Tải lại làm mất lựa chọn chưa gửi. Cảnh báo khi rời trang còn thay đổi.
-- Sau nộp chỉ hiện số đúng/tổng, phần trăm tối đa hai chữ số thập phân, số bỏ trống và thời gian theo địa phương. Giữ đường về danh sách kể cả khi nguồn đã xóa. UI-QUIZ-04 vẫn thuộc #32.
+- Sau nộp chỉ hiện số đúng/tổng, phần trăm tối đa hai chữ số thập phân, số bỏ trống và thời gian theo địa phương. Giữ đường về danh sách kể cả khi nguồn đã xóa. Tổng kết có liên kết đến chi tiết và lịch sử.
+
+#### Quiz Results
+
+[UI-QUIZ-04](../../frontend/src/features/quiz/Results.tsx) dùng LearnerLayout cho STUDENT và INSTRUCTOR. [Hợp đồng kết quả](API_SPECIFICATION.md#quiz-results) và [kiểm thử T17](../development/TESTING_GUIDE.md#quiz-results).
+
+- Từ danh sách hoặc tổng kết, **Lịch sử làm bài** mở `/app/quiz-attempts?page=1`. Mỗi trang tối đa 20 lượt đã nộp, mới nhất trước. Mỗi thẻ có tiêu đề, độ khó, thời gian, tỷ lệ, số câu đúng và **Xem kết quả**. Phân biệt tài khoản chưa nộp, trang vượt phạm vi và lỗi tải. Back/Forward dùng số trang trên URL.
+- **Xem chi tiết kết quả** mở `/app/quiz-attempts/:attemptId/result`. Hiển thị điểm server theo vi-VN, tối đa hai chữ số thập phân, thời gian địa phương, đúng/tổng, số chọn sai và bỏ trống riêng. Mỗi câu có nhãn trạng thái, chủ đề, bốn lựa chọn, đáp án đúng, lựa chọn thực tế nếu có và lời giải. Lọc tại chỗ giữ nguyên số thứ tự. Lượt chưa nộp chỉ có đường quay lại làm bài. Khi Quiz mất, hiện nhãn đã xóa và giữ lịch sử, kết quả cùng thao tác luyện lại.
+- **Luyện lại X câu chưa đúng** xác nhận tạo lượt riêng gồm cả sai và bỏ trống. Hủy không gửi yêu cầu. Đúng hết thì ẩn thao tác. [Hook mở lượt](../../frontend/src/features/quiz/use-start.ts) khóa thao tác trước khi tính mã, chờ phản hồi và bỏ qua callback khi rời trang. Mất phản hồi thì **Kiểm tra lượt làm bài** hoặc **Gửi lại yêu cầu** dùng cùng mã. Chỉ xóa mã sau khi ID và DTO khớp. Lượt đã nộp mở lại tổng kết.
+- [Dữ liệu lượt làm](../../frontend/src/features/quiz/attempt-data.ts) tách truy vấn lịch sử, kết quả và Player theo tài khoản, vai trò, trang hoặc ID. Làm mới sau nộp. Không hiện dữ liệu cũ khi bị từ chối. sessionStorage chỉ chứa UUID lượt nguồn và UUIDv4 yêu cầu theo thao tác. Nếu trình duyệt chặn lưu, bộ nhớ tạm chỉ bảo đảm trong phiên trang hiện tại. Đóng hoặc tải lại trang có thể làm mất mã chưa xác nhận.
 
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/08-quiz.svg).
 
@@ -472,7 +481,7 @@ API tham chiếu theo [API Specification](API_SPECIFICATION.md), base `/api/v1`;
 | Path | `/learning-paths`, `/learning-paths/:id`, `/learning-paths/generate`, `/learning-paths/:id/items`, `/learning-path-items/:id` |
 | Library / Notes | `/documents`, `/documents/:id`, `/documents/:id/download`, `/documents/:id/retry`, `/documents/:id/index`, `/tags`, `/tags/:id`, `/notes`, `/notes/:id` |
 | Tutor | `/conversations`, `/conversations/:id`, `/conversations/:id/messages` |
-| Quiz | `/quizzes`, `/quizzes/generate`, `/quizzes/:id`, `/quizzes/:id/attempts`, `/quiz-attempts/:id`, `/quiz-attempts/:id/submit`, `/quiz-attempts` |
+| Quiz | `/quizzes`, `/quizzes/generate`, `/quizzes/:id`, `/quizzes/:id/attempts`, `/quiz-attempts/:id`, `/quiz-attempts/:id/submit`, `/quiz-attempts`, `/quiz-attempts/:id/retry` |
 | Flashcards | `/flashcard-decks`, `/flashcard-decks/generate`, `/flashcard-decks/:id`, `/flashcard-decks/:id/cards`, `/flashcards/:id`, `/flashcards/due`, `/flashcards/:id/reviews` |
 | Learner analytics | `/analytics/overview`, `/analytics/topics`, `/analytics/recommendations` |
 | Instructor | `/instructor/courses`, `/courses`, `/courses/:id`, `/courses/:id/chapters`, `/chapters/:id`, `/chapters/:id/lessons`, `/lessons/:id`, `/courses/:id/submit`, `/courses/:id/reopen-draft`, `/courses/:id/archive`, `/courses/:id/students/progress` |

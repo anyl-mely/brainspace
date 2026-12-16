@@ -1,3 +1,5 @@
+import { snapshot } from '../src/modules/quiz/attempt.schemas.js'
+import { quizReceipt } from '../src/modules/quiz/quiz-db.js'
 import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -242,7 +244,7 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
         await Promise.all([db?.$disconnect(), peer?.$disconnect()])
       }
     })
-    describe('T16 · immutable quiz attempts with AI disabled', () => {
+    describe('T16/T17 · immutable quiz attempts with AI disabled', () => {
       const api = '/api/v1/quiz-attempts/'
       const start = (
         quizId: string,
@@ -288,6 +290,444 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
         clean(res.body)
         expect(res.text).not.toContain(one.explanation)
       }
+      const retry = (id: string, requestKey: string = randomUUID(), user = 'owner', client = db) =>
+        post(api + id + '/retry', { requestKey }, user, app(client, 0))
+      const history = (user = 'owner', query = '', client = db) =>
+        request(app(client, 0))
+          .get(api + query)
+          .set('Authorization', 'Bearer ' + user)
+      const attemptCount = () => db.quizAttempt.count({ where: { userId: owner.id } })
+      const answersFor = (questions: { questionKey: string }[], choices: (number | null)[]) =>
+        choices.map((selectedIndex, i) => ({
+          questionKey: questions[i]!.questionKey,
+          selectedIndex,
+        }))
+      async function complete(
+        n = 4,
+        choices: (number | null)[] = [0, 0, 2, null],
+        user = 'owner',
+        documentId?: string,
+      ) {
+        const quiz = await prepare(n, user, documentId)
+        const a = (await start(quiz.id, randomUUID(), user).expect(201)).body.data
+        const { body } = await submit(a.id, answersFor(a.questions, choices), user).expect(200)
+        return { quiz, id: String(a.id), result: body.data }
+      }
+      it('QR-01 scopes history to submitted attempts of each verified owner and projects only metadata', async () => {
+        const empty = { items: [], pagination: { page: 1, limit: 20, total: 0 } }
+        await start((await prepare()).id).expect(201)
+        expect((await history().expect(200)).body.data).toEqual(empty)
+        const a = await complete()
+        expect((await history('foreign')).body.data).toEqual(empty)
+        const other = await complete(1, [], 'foreign')
+        for (const [user, source] of [
+          ['owner', a],
+          ['foreign', other],
+        ] as const) {
+          const response = await history(user)
+            .expect(200)
+            .expect('Cache-Control', 'private, no-store')
+          const meta = Object.fromEntries(
+            Object.entries(source.result).filter(([key]) => key !== 'questions'),
+          )
+          expect(response.body.data).toEqual({
+            items: [meta],
+            pagination: { page: 1, limit: 20, total: 1 },
+          })
+          expect(response.text).not.toMatch(
+            /"questions"|selectedIndex|explanation|snapshot|ownerId|userId|topic|options|correctIndex|prompt|token/i,
+          )
+          safe(await retry(source.id, randomUUID(), user).expect(201))
+          expect((await history(user)).body.data).toEqual(response.body.data)
+        }
+      })
+      it('QR-02 rejects foreign or invalid access and malformed history and retry requests without writes', async () => {
+        const { id } = await complete()
+        const url = api + id + '/retry'
+        const input = { requestKey: randomUUID() }
+        for (const [user, status] of [
+          ['invalid', 401],
+          ['admin', 403],
+          ['foreign', 404],
+        ] as const) {
+          await get(api + id, user).expect(status)
+          await retry(id, randomUUID(), user)
+            .expect(status)
+            .expect('Cache-Control', 'private, no-store')
+          if (status !== 404) await history(user).expect(status)
+        }
+        for (const q of [
+          'ownerId=' + owner.id,
+          'status=SUBMITTED',
+          'sort=asc',
+          'page=0',
+          'page=1&page=2',
+          'page=100001',
+          'limit=101',
+          'limit=-1',
+          'limit=2.5',
+          'x'.repeat(4097),
+        ])
+          await history('owner', '?' + q).expect(400)
+        await get(api + id + '?page=1').expect(400)
+        await request(app()).get(api).set('Authorization', 'Bearer owner').send(input).expect(400)
+        await get(url).expect(405)
+        await post(api, input).expect(405)
+        await post(url + '?limit=1', input).expect(400)
+        await retry('bad').expect(400)
+        await retry(randomUUID()).expect(404)
+        for (const data of [
+          {},
+          { requestKey: 'x' },
+          { requestKey: randomUUID().replace(/^(.{14})4/, '$1a') },
+          ...['answers', 'score', 'snapshotJson', 'quizId', 'ownerId', 'correctIndex'].map((k) => ({
+            ...input,
+            [k]: 1,
+          })),
+        ])
+          await post(url, data).expect(400)
+        await post(url, { extra: 'x'.repeat(103000) }).expect(413)
+        await request(app())
+          .post(url)
+          .set('Authorization', 'Bearer owner')
+          .type('text')
+          .send('x')
+          .expect(415)
+        await request(app())
+          .post(url)
+          .set('Authorization', 'Bearer owner')
+          .set('Content-Encoding', 'gzip')
+          .send(input)
+          .expect(415)
+        const where = { id: owner.sessionId }
+        const original = await db.session.findUniqueOrThrow({ where })
+        try {
+          await db.user.update({ where: { id: owner.id }, data: { role: 'ADMIN' } })
+          await retry(id).expect(403)
+          await history().expect(403)
+        } finally {
+          await db.user.update({ where: { id: owner.id }, data: { role: 'STUDENT' } })
+        }
+        try {
+          await db.session.update({ where, data: { expiresAt: new Date(0) } })
+          await retry(id).expect(401)
+          await history().expect(401)
+        } finally {
+          await db.session.update({ where, data: { expiresAt: original.expiresAt } })
+        }
+        await db.session.update({ where, data: { revokedAt: new Date() } })
+        await retry(id).expect(401)
+        await history().expect(401)
+        expect(await attemptCount()).toBe(1)
+      })
+      it('QR-03 keeps page, tie order and count in a single read view across a committed submit', async () => {
+        const a = await complete()
+        const ids = [a.id]
+        for (let i = 0; i < 2; i++) {
+          const next = (await start(a.quiz.id)).body.data.id
+          await submit(next, []).expect(200)
+          ids.push(next)
+        }
+        const pending = (await start(a.quiz.id)).body.data.id
+        const submittedAt = new Date()
+        await db.quizAttempt.updateMany({
+          where: { userId: owner.id, id: { in: ids } },
+          data: { submittedAt },
+        })
+        ids.sort().reverse()
+        expect(
+          (await history('owner', '?limit=3')).body.data.items.map((v: { id: string }) => v.id),
+        ).toEqual(ids)
+
+        const observed = vi.fn()
+        const client = db.$extends({
+          query: {
+            quizAttempt: {
+              async findMany({ args, query }) {
+                const rows = await query(args)
+                observed(args.take, args.skip)
+                await submit(pending, [], 'owner', peer).expect(200)
+                return rows
+              },
+            },
+          },
+        }) as unknown as Database
+        const page = (await history('owner', '?page=2&limit=1', client).expect(200)).body.data
+        expect(observed).toHaveBeenCalledWith(1, 1)
+        expect(page.pagination).toEqual({ page: 2, limit: 1, total: 3 })
+        expect(page.items).toMatchObject([{ id: ids[1] }])
+        expect((await history('owner', '?page=100000&limit=100')).body.data).toEqual({
+          items: [],
+          pagination: { page: 100000, limit: 100, total: 4 },
+        })
+      })
+      it.each([
+        [1, [0], 100],
+        [3, [0, 2, null], 100 / 3],
+        [4, [], 0],
+      ] as const)(
+        'QR-04 validates canonical score and result for %i questions',
+        async (n, choices, score) => {
+          const { id, result } = await complete(n, [...choices])
+          expect(result.score).toBeCloseTo(score, 12)
+          expect(result.submittedAt).toEqual((await stored(id)).submittedAt!.toISOString())
+          expect(result.questions[0]).toMatchObject({
+            explanation: one.explanation,
+            topic: { label: 'React 19' },
+            correctIndex: 0,
+          })
+          expect((await get(api + id)).body.data).toEqual(result)
+          expect((await submit(id, [])).body.data).toEqual(result)
+        },
+      )
+      it.each([
+        [4, [0, 0, 2, null], [1, 3]],
+        [1, [1], [0]],
+        [3, [1, 2, 3], [0, 1, 2]],
+        [20, [], Array.from({ length: 20 }, (_, i) => i)],
+      ] as const)(
+        'QR-05 clones only the ordered incorrect or blank subset of %i questions',
+        async (n, choices, indices) => {
+          const { id, quiz } = await complete(n, [...choices])
+          const original = await stored(id)
+          const source = snapshot(original.snapshotJson)
+          const questions = indices.map((i) => source.questions[i]!)
+          const created = await retry(id).expect(201)
+          safe(created)
+          const a = created.body.data
+          expect(a.id).not.toBe(id)
+          expect(a).toMatchObject({
+            questionCount: indices.length,
+            status: 'IN_PROGRESS',
+            quizId: quiz.id,
+          })
+          expect(a.questions.map((q: { questionKey: string }) => q.questionKey)).toEqual(
+            questions.map((q) => q.questionKey),
+          )
+          expect(await stored(a.id)).toMatchObject({
+            answers: [],
+            score: null,
+            submittedAt: null,
+            snapshotJson: { ...source, questions },
+          })
+          safe(await get(api + a.id).expect(200))
+          expect(await stored(id)).toEqual(original)
+        },
+      )
+      it('QR-06 refuses unfinished and perfect sources before and after submission', async () => {
+        const a = (await start((await prepare(1)).id)).body.data
+        expect((await retry(a.id).expect(409)).text).toContain('ATTEMPT_NOT_SUBMITTED')
+        await submit(a.id, answersFor(a.questions, [0])).expect(200)
+        expect((await retry(a.id).expect(409)).text).toContain('NO_WRONG_QUESTIONS')
+        expect(await attemptCount()).toBe(1)
+      })
+      it.each(['version', 'snapshot', 'answer', 'score', 'missing'])(
+        'QR-06 fails closed on corrupt %s in history, detail and retry',
+        async (field) => {
+          const { id } = await complete()
+          const where = { id }
+          const source = snapshot((await stored(id)).snapshotJson)
+          if (field === 'missing') await db.quizAnswer.deleteMany({ where: { attemptId: id } })
+          else if (field === 'answer')
+            await db.quizAnswer.updateMany({ where: { attemptId: id }, data: { isCorrect: true } })
+          else
+            await db.quizAttempt.update({
+              where,
+              data:
+                field === 'score'
+                  ? { score: 73 }
+                  : {
+                      snapshotJson:
+                        field === 'version'
+                          ? { ...source, version: 2 }
+                          : { ...source, questions: [] },
+                    },
+            })
+          for (const response of [await history(), await get(api + id), await retry(id)]) {
+            expect(response.status).toBe(409)
+            expect(response.text).toContain('INVALID_ATTEMPT')
+            expect(response.text).not.toContain(one.explanation)
+          }
+          expect(await attemptCount()).toBe(1)
+        },
+      )
+      it('QR-07/12 grades the child independently, chains only remaining blanks and never dispatches AI', async () => {
+        const { id } = await complete()
+        const original = await stored(id)
+        const child = (await retry(id)).body.data
+        const first = (await submit(child.id, answersFor(child.questions, [1]))).body.data
+        expect(first).toMatchObject({
+          totalQuestions: 2,
+          correctCount: 1,
+          unansweredCount: 1,
+          score: 50,
+        })
+        const grandchild = (await retry(child.id)).body.data
+        expect(grandchild.questions).toEqual([child.questions[1]])
+        expect(
+          (await submit(grandchild.id, answersFor(grandchild.questions, [3]))).body.data,
+        ).toMatchObject({ totalQuestions: 1, score: 100 })
+        expect((await history()).body.data.pagination.total).toBe(3)
+        expect(await stored(id)).toEqual(original)
+        expect(await usage()).toEqual([])
+      })
+      it('QR-08 T17 preserves frozen results and subsets through edits, topic rename, document and Quiz deletion', async () => {
+        const { documentId } = await fixture()
+        const { id, quiz, result } = await complete(4, [0, 0, 2, null], 'owner', documentId)
+        const original = await stored(id)
+        const path = base + '/' + quiz.id
+        const questions = (await get(path)).body.data.questions
+        await patch(path, {
+          title: 'Changed',
+          difficulty: 'ADVANCED',
+          expectedUpdatedAt: quiz.updatedAt,
+          questions: questions.reverse().map((q: { id: string }, i: number) => ({
+            ...one,
+            id: q.id,
+            prompt: 'New ' + i,
+            options: ['E', 'F', 'G', 'H'],
+            correctIndex: 2,
+            explanation: 'Changed',
+            topicLabel: 'New topic',
+          })),
+        }).expect(200)
+        await db.topic.update({
+          where: { id: result.questions[1].topic.id },
+          data: { label: 'Renamed' },
+        })
+        await db.document.delete({ where: { id: documentId } })
+        expect((await get(api + id)).body.data).toEqual(result)
+        const child = (await retry(id)).body.data
+        await remove(path).expect(204)
+        expect(await stored(id)).toEqual({ ...original, quizId: null })
+        expect((await get(api + id)).body.data).toEqual({ ...result, quizId: null })
+        expect((await history()).body.data.items).toMatchObject([
+          { title: result.title, score: 50, quizId: null },
+        ])
+        const again = (await retry(id)).body.data
+        const frozen = snapshot(original.snapshotJson)
+        for (const a of [child, again]) {
+          expect(await stored(a.id)).toMatchObject({
+            quizId: null,
+            snapshotJson: { ...frozen, questions: [frozen.questions[1], frozen.questions[3]] },
+          })
+          expect((await submit(a.id, answersFor(a.questions, [1, 3]))).body.data.score).toBe(100)
+        }
+        expect((await counts())[0]).toBe(0)
+        expect(await stored(id)).toEqual({ ...original, quizId: null })
+      })
+      it('QR-09 serializes same-key retry across apps, even detached and after a child submission', async () => {
+        const { id, quiz } = await complete()
+        for (const detached of [false, true]) {
+          if (detached) await remove(base + '/' + quiz.id).expect(204)
+          const key = randomUUID()
+          const expected = quizReceipt(['quiz-retry/v1', owner.id, id, key])
+          const [a, b] = await Promise.all([
+            retry(id, key.toUpperCase()).expect(201),
+            retry(id.toUpperCase(), key, 'owner', peer).expect(201),
+          ])
+          expect(a.body.data.id).toBe(expected)
+          expect(a.body).toEqual(b.body)
+          expect((await retry(id, key)).body).toEqual(a.body)
+          const result = await submit(expected, []).expect(200)
+          expect((await retry(id, key)).body).toEqual(result.body)
+          expect((await retry(expected, key)).body.data.id).not.toBe(expected)
+          expect((await retry(id)).body.data.id).not.toBe(expected)
+        }
+        expect(await attemptCount()).toBe(7)
+      })
+      it.each(['delete', 'submit'])(
+        'QR-10 rechecks the source after a peer commits %s between candidate read and lock',
+        async (operation) => {
+          const { id: quizId } = await prepare()
+          const a = (await start(quizId)).body.data
+          if (operation === 'delete') await submit(a.id, []).expect(200)
+          else await retry(a.id).expect(409)
+          const client = db.$extends({
+            query: {
+              quizAttempt: {
+                async findFirst({ args, query }) {
+                  const candidate = await query(args)
+                  if (operation === 'delete')
+                    await request(app(peer, 0))
+                      .delete(base + '/' + quizId)
+                      .set('Authorization', 'Bearer owner')
+                      .expect(204)
+                  else await submit(a.id, [], 'owner', peer).expect(200)
+                  return candidate
+                },
+              },
+            },
+          }) as unknown as Database
+          const result = await retry(a.id, randomUUID(), 'owner', client).expect(201)
+          safe(result)
+          expect(result.body.data.quizId).toBe(operation === 'delete' ? null : quizId)
+          expect(await attemptCount()).toBe(2)
+        },
+      )
+      it.each([409, 500])(
+        'QR-10 rolls back child insertion on %i and recovers with the same key',
+        async (status) => {
+          const { id } = await complete()
+          const original = await stored(id)
+          const key = randomUUID()
+          const inserted = vi.fn()
+          const client = db.$extends({
+            query: {
+              quizAttempt: {
+                async create({ args, query }) {
+                  const row = await query(args)
+                  inserted(row.id)
+                  throw Object.assign(Error('injected'), {
+                    code: status === 409 ? 'P2034' : 'unknown',
+                  })
+                },
+              },
+            },
+          }) as unknown as Database
+          await retry(id, key, 'owner', client).expect(status)
+          expect(inserted).toHaveBeenCalledOnce()
+          expect(await attemptCount()).toBe(1)
+          const child = await retry(id, key).expect(201)
+          expect(inserted).toHaveBeenCalledWith(child.body.data.id)
+          expect(await stored(id)).toEqual(original)
+        },
+      )
+      it('QR-11 rolls back a child submission, then first commit wins across two apps', async () => {
+        const { id } = await complete()
+        const original = await stored(id)
+        const child = (await retry(id)).body.data
+        const choices = answersFor(child.questions, [1, 3])
+        const client = db.$extends({
+          query: {
+            quizAttempt: {
+              async update() {
+                throw Error('injected')
+              },
+            },
+          },
+        }) as unknown as Database
+        await submit(child.id, choices, 'owner', client).expect(500)
+        expect(await stored(child.id)).toMatchObject({
+          answers: [],
+          score: null,
+          submittedAt: null,
+          status: 'IN_PROGRESS',
+        })
+        const [a, b] = await Promise.all([
+          submit(child.id, choices).expect(200),
+          submit(child.id, [], 'owner', peer).expect(200),
+        ])
+        expect(a.body).toEqual(b.body)
+        expect([0, 100]).toContain(a.body.data.score)
+        const saved = await stored(child.id)
+        expect(saved.answers).toHaveLength(2)
+        expect(saved.score).toBe(a.body.data.score)
+        expect(saved.submittedAt!.toISOString()).toBe(a.body.data.submittedAt)
+        expect((await submit(child.id, choices)).body).toEqual(a.body)
+        expect(await stored(child.id)).toEqual(saved)
+        expect(await stored(id)).toEqual(original)
+      })
       it.each([
         [1, 'owner'],
         [20, 'foreign'],

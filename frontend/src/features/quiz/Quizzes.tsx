@@ -34,6 +34,7 @@ import {
   type Detail,
   type Summary,
 } from './quiz-data'
+import { historyUrl } from './attempt-data'
 import { useStart } from './use-start'
 import { StartButton, StartNotice } from './StartQuiz'
 import { Back, Retry } from './Shared'
@@ -115,9 +116,14 @@ function List() {
     <div className="space-y-5 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageHeader title="Bài kiểm tra" description="Quản lý các bộ câu hỏi riêng tư của bạn." />
-        <Link to={root + '/new'} className={primaryLinkClass}>
-          + Tạo bài kiểm tra
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to={historyUrl} className={secondaryLinkClass}>
+            Lịch sử làm bài
+          </Link>
+          <Link to={root + '/new'} className={primaryLinkClass}>
+            + Tạo bài kiểm tra
+          </Link>
+        </div>
       </div>
       <StartNotice start={start} items={data?.items ?? []} />
       <Panel>

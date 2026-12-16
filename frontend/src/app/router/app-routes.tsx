@@ -134,6 +134,18 @@ export function createAppRoutes() {
             })}
           />
           <Route
+            path="quiz-attempts"
+            lazy={async () => ({
+              Component: (await import('../../features/quiz/Results')).HistoryPage,
+            })}
+          />
+          <Route
+            path="quiz-attempts/:attemptId/result"
+            lazy={async () => ({
+              Component: (await import('../../features/quiz/Results')).ResultPage,
+            })}
+          />
+          <Route
             path="quiz-attempts/:attemptId"
             lazy={async () => ({
               Component: (await import('../../features/quiz/Player')).AttemptPage,

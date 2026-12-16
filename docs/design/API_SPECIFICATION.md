@@ -302,7 +302,7 @@ Lỗi gồm 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FO
 
 [#31](https://github.com/anyl-mely/brainspace/issues/31) · QUIZ-03 · BR-07 · [Router](../../backend/src/modules/quiz/quiz.routes.ts) · [Schemas](../../backend/src/modules/quiz/attempt.schemas.ts) · [Service](../../backend/src/modules/quiz/attempt.service.ts)
 
-Các đường dẫn dưới đây có tiền tố `/api/v1`. Dùng Bearer với phiên còn hiệu lực, tài khoản ACTIVE đã xác minh, role STUDENT hoặc INSTRUCTOR. Chỉ chủ sở hữu được tạo lượt trên Quiz của mình và đọc hoặc nộp lượt của mình. Mọi phản hồi đều có `Cache-Control: private, no-store`. Thành công dùng envelope `{success:true,data}`. Không nhận query, GET có body hay trường ngoài hợp đồng. POST dùng JSON UTF-8, tối đa 100 KiB.
+Các đường dẫn dưới đây có tiền tố `/api/v1`. Dùng Bearer với phiên còn hiệu lực, tài khoản ACTIVE đã xác minh, role STUDENT hoặc INSTRUCTOR. Chỉ chủ sở hữu được tạo lượt trên Quiz của mình và đọc hoặc nộp lượt của mình. Mọi phản hồi đều có `Cache-Control: private, no-store`. Thành công dùng envelope `{success:true,data}`. Ba route #31 không nhận query, GET có body hay trường ngoài hợp đồng. POST dùng JSON UTF-8, tối đa 100 KiB.
 
 | Phương thức và đường dẫn | Body | Phản hồi |
 |---|---|---|
@@ -318,7 +318,23 @@ Mã lượt được tạo từ 16 byte đầu SHA-256 của UTF-8 `JSON.stringi
 - `answers` có 0–20 phần tử, mỗi khóa duy nhất và thuộc snapshot. Chỉ nhận số nguyên 0–3 hoặc null. Thiếu câu và chọn null đều tính sai. Không nhận điểm hoặc cờ đúng sai. Sau khi nộp thành công, payload hợp lệ khác vẫn trả kết quả đầu tiên, không ghi lại. [Cách khóa và tính điểm](DATABASE_DESIGN.md#quiz-attempts).
 - 400 khi ID, JSON, khóa hoặc lựa chọn sai. 401 khi phiên không hợp lệ, 403 khi role bị từ chối, 404 khi thiếu hoặc khác chủ, 405 khi sai phương thức. 409 cho xung đột hoặc `INVALID_ATTEMPT` khi dữ liệu đã lưu không nhất quán. 413 khi quá lớn, 415 khi sai kiểu nội dung hoặc encoding. Client xử lý 429, lỗi mạng và 5xx bằng đối soát có chủ đích. Không dùng AI hay quota để chấm.
 
-Ba route trên đã được mount. Danh sách lịch sử và luyện lại câu sai trong phần thiết kế ban đầu thuộc #32.
+## Quiz Results
+
+[#32](https://github.com/anyl-mely/brainspace/issues/32) · QUIZ-04 · BR-07 · BR-13 · [Giao dịch và snapshot](DATABASE_DESIGN.md#quiz-results) · [Giao diện](UI_DESIGN.md#quiz-results) · [Kiểm thử T17](../development/TESTING_GUIDE.md#quiz-results).
+
+Dùng cùng tiền tố `/api/v1`, xác thực Bearer, quyền STUDENT/INSTRUCTOR, envelope và `Cache-Control: private, no-store` kể cả lỗi như [Quiz Attempts](#quiz-attempts). Backend lấy chủ lượt từ phiên và kiểm lại trong giao dịch. ADMIN nhận 403. ID không tồn tại hoặc thuộc người khác trả 404.
+
+| Phương thức và đường dẫn | Đầu vào | Dữ liệu thành công |
+|---|---|---|
+| `GET /quiz-attempts` | Chỉ query `page` 1–100000 và `limit` 1–100, mặc định 1 và 20 | 200, `{items,pagination:{page,limit,total}}` |
+| `GET /quiz-attempts/:id` | UUID của lượt | 200, DTO #31. Chỉ SUBMITTED mới trả chi tiết kết quả |
+| `POST /quiz-attempts/:id/retry` | UUID của lượt gốc và JSON duy nhất `{requestKey}` UUIDv4 | 201, Player IN_PROGRESS khi tạo mới hoặc biên nhận hiện tại khi gửi lại |
+| `POST /quiz-attempts/:id/submit` | `answers` như #31 trên ID mới | 200, kết quả lần nộp thành công đầu tiên của lượt mới |
+
+- Lịch sử chỉ có lượt SUBMITTED của chính người gọi, sắp theo `submittedAt DESC, id DESC`. Mỗi phần tử chỉ có `id, status, quizId, title, difficulty, createdAt, submittedAt, totalQuestions, correctCount, unansweredCount, score`. Trang vượt phạm vi trả mảng rỗng và tổng thực. Không nhận bộ lọc chủ sở hữu, trạng thái hoặc thứ tự tùy ý. Một dòng lỗi trong trang làm cả yêu cầu trả 409 `INVALID_ATTEMPT`.
+- Chi tiết dùng snapshot và các câu trả lời đã lưu. Điểm, thời gian, nội dung, thứ tự, chủ đề và lời giải không đổi sau khi sửa hoặc xóa Quiz. Khi `quizId=null`, vẫn xem được kết quả và luyện lại. Câu sai đã chọn có `selectedIndex != null` và `isCorrect=false`. Câu bỏ trống có `selectedIndex=null`, cũng tính sai theo BR-07.
+- Server tự chọn tất cả câu có `isCorrect=false`. Body luyện lại phải là JSON UTF-8 không nén, tối đa 100 KiB. Từ chối trường lạ hoặc query (400), quá lớn (413), kiểu dữ liệu hoặc mã hóa không hỗ trợ (415). Từ chối nguồn chưa nộp bằng 409 `ATTEMPT_NOT_SUBMITTED`, nguồn đúng hết bằng 409 `NO_WRONG_QUESTIONS`. Không tạo lượt rỗng.
+- Dùng cùng thuật toán SHA-256 → UUIDv8 như #31 với đầu vào UTF-8 `JSON.stringify(["quiz-retry/v1", ownerId, sourceAttemptId, requestKey])`, UUID viết thường. Cùng chủ, lượt nguồn và khóa luôn trả cùng lượt, kể cả khi đã SUBMITTED. Một khóa mới tương ứng với một lần luyện mới do người dùng xác nhận. Sau khi mất phản hồi, kiểm tra bằng GET theo ID đã suy ra hoặc gửi lại POST cùng khóa. Lỗi 400, 404, 409, 429 hay 5xx ở yêu cầu sau không chứng minh yêu cầu trước chưa ghi thành công. Khi gặp 401 cần xác thực lại. Không tự động gửi POST.
 
 ## Thiết kế ban đầu và lịch sử hợp đồng
 

@@ -4,12 +4,21 @@ import { Link, useParams } from 'react-router'
 import { z } from 'zod'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
 import { Alert, Button, LoadingState, PageHeader, Panel } from '../../components/ui/primitives'
-import { cx, focusRing, learningProgressClass, primaryLinkClass } from '../../components/ui/styles'
+import {
+  cx,
+  focusRing,
+  learningProgressClass,
+  primaryLinkClass,
+  secondaryLinkClass,
+} from '../../components/ui/styles'
 import { useAccount } from '../auth/account.context'
 import { levelLabel } from '../course/course-data'
 import { CourseNavigationDialog } from '../course/CourseNavigationDialog'
 import { useCourseNavigation } from '../course/course-navigation'
 import {
+  historyUrl,
+  historyKey,
+  resultKey,
   attemptError,
   attemptKey,
   attemptSchema,
@@ -110,7 +119,21 @@ function Summary({ data }: { data: Result }) {
               })}
             </time>
           </p>
-          <Link className={primaryLinkClass} to={root}>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Link className={primaryLinkClass} to={historyUrl + '/' + data.id + '/result'}>
+              Xem chi tiết kết quả
+            </Link>
+            <Link className={secondaryLinkClass} to={historyUrl}>
+              Lịch sử làm bài
+            </Link>
+          </div>
+          <Link
+            className={cx(
+              focusRing,
+              'inline-flex min-h-11 items-center text-sm font-semibold text-indigo-700 hover:underline',
+            )}
+            to={root}
+          >
             Về danh sách bài kiểm tra
           </Link>
         </div>
@@ -132,7 +155,8 @@ function Play({ data }: { data: Player }) {
   const pending = !!frozen || (!!markers.values[id] && !resume)
   const account = useAccount()
   const client = useQueryClient()
-  const key = attemptKey(useScope(), id)
+  const scope = useScope()
+  const key = attemptKey(scope, id)
   const action = useAttemptAction<Player | Result>()
   const answered = answers.filter((v) => v !== null).length
   const { blocker } = useCourseNavigation(!!answered || pending, action.busy)
@@ -167,6 +191,8 @@ function Play({ data }: { data: Player }) {
         if (receipt.status === 'SUBMITTED') {
           markers.remember(id)
           client.setQueryData(key, receipt)
+          void client.invalidateQueries({ queryKey: historyKey(scope) })
+          void client.invalidateQueries({ queryKey: resultKey(scope, id) })
         }
       },
     )

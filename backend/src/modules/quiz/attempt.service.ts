@@ -1,7 +1,8 @@
 import type { Database } from '../../database/client.js'
 import type { Prisma } from '../../generated/prisma/client.js'
 import type { AuthIdentity } from '../auth/auth.middleware.js'
-import { missing, type Tx } from '../library/library-db.js'
+import { AppError } from '../../shared/app-error.js'
+import { missing, pageArgs, type Tx } from '../library/library-db.js'
 import { quizScope, lockQuiz, quizReceipt } from './quiz-db.js'
 import {
   checked,
@@ -11,6 +12,8 @@ import {
   result,
   selections,
   snapshot,
+  summary,
+  type HistoryQuery,
   type Snapshot,
   type Submission,
 } from './attempt.schemas.js'
@@ -116,9 +119,86 @@ async function existing(tx: Tx, userId: string, id: string, sourceId?: string) {
   if (sourceId && row.quizId && sourceId !== row.quizId) return inconsistent()
   return receipt(row, snapshot(row.snapshotJson))
 }
+async function lockAttempt(tx: Tx, userId: string, id: string) {
+  const rows = await tx.$queryRaw<
+    { id: string }[]
+  >`SELECT id FROM quiz_attempts WHERE user_id=${userId}::uuid AND id=${id}::uuid FOR UPDATE`
+  if (!rows.length) throw missing()
+  return tx.quizAttempt.findUniqueOrThrow({ where: { id, userId }, select })
+}
+
+function historyItem(row: Row) {
+  const current = receipt(row, snapshot(row.snapshotJson))
+  if (current.status !== 'SUBMITTED') return inconsistent()
+  const meta = {
+    id: current.id,
+    status: current.status,
+    quizId: current.quizId,
+    title: current.title,
+    difficulty: current.difficulty,
+    createdAt: current.createdAt,
+    submittedAt: current.submittedAt,
+    score: current.score,
+    correctCount: current.correctCount,
+    totalQuestions: current.totalQuestions,
+    unansweredCount: current.unansweredCount,
+  }
+  return checked(summary, meta)
+}
+
 export function attemptService(db: Database) {
   const scoped = quizScope(db)
   return {
+    history(actor: AuthIdentity, query: HistoryQuery) {
+      return scoped(
+        actor,
+        async (tx, userId) => {
+          const { page, limit } = query
+          const where = { userId, status: 'SUBMITTED' as const }
+          const rows = await tx.quizAttempt.findMany({
+            where,
+            ...pageArgs(query),
+            orderBy: [{ submittedAt: 'desc' }, { id: 'desc' }],
+            select,
+          })
+          const total = await tx.quizAttempt.count({ where })
+          return { items: rows.map(historyItem), pagination: { page, limit, total } }
+        },
+        'RepeatableRead',
+      )
+    },
+    retry(actor: AuthIdentity, sourceId: string, requestKey: string) {
+      return scoped(actor, async (tx, userId) => {
+        // DELETE locks the Quiz before SET NULL on attempts. Respect that order
+        // and re-read the source after waiting, including a concurrent submit.
+        const candidate = await tx.quizAttempt.findFirst({
+          where: { id: sourceId, userId },
+          select: { quizId: true },
+        })
+        if (!candidate) throw missing()
+        const parent = candidate.quizId && (await lockQuiz(tx, userId, candidate.quizId))
+        const source = await lockAttempt(tx, userId, sourceId)
+        const { quizId } = source
+        if (quizId && (!parent || quizId !== candidate.quizId)) return inconsistent()
+        const data = snapshot(source.snapshotJson)
+        const prior = receipt(source, data)
+        if (prior.status !== 'SUBMITTED')
+          throw new AppError(409, 'ATTEMPT_NOT_SUBMITTED', 'Submit the attempt first.')
+        // receipt pairs each persisted answer with its question in snapshot order.
+        const questions = data.questions.filter((_, i) => !prior.questions[i]!.isCorrect)
+        if (!questions.length)
+          throw new AppError(409, 'NO_WRONG_QUESTIONS', 'All questions were answered correctly.')
+        const id = quizReceipt(['quiz-retry/v1', userId, sourceId, requestKey])
+        const replay = await existing(tx, userId, id, quizId ?? undefined)
+        if (replay) return replay
+        const subset = snapshot({ ...data, questions })
+        const row = await tx.quizAttempt.create({
+          data: { id, userId, quizId, snapshotJson: subset },
+          select,
+        })
+        return receipt(row, subset)
+      })
+    },
     start(actor: AuthIdentity, quizId: string, requestKey: string) {
       return scoped(actor, async (tx, userId) => {
         const id = quizReceipt(['quiz-attempt/v1', userId, quizId, requestKey])
@@ -146,11 +226,7 @@ export function attemptService(db: Database) {
     },
     submit(actor: AuthIdentity, id: string, input: Submission) {
       return scoped(actor, async (tx, userId) => {
-        const rows = await tx.$queryRaw<
-          { id: string }[]
-        >`SELECT id FROM quiz_attempts WHERE user_id=${userId}::uuid AND id=${id}::uuid FOR UPDATE`
-        if (!rows.length) throw missing()
-        const row = await tx.quizAttempt.findUniqueOrThrow({ where: { id, userId }, select })
+        const row = await lockAttempt(tx, userId, id)
         const data = snapshot(row.snapshotJson)
         const chosen = selections(data, input)
         const current = receipt(row, data)

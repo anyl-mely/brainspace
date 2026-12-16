@@ -103,6 +103,15 @@ erDiagram
 - IN_PROGRESS chưa có QuizAnswer, score và submittedAt là null. GET khóa chia sẻ dòng lượt trong khi đọc cả quan hệ. Submit dùng `FOR UPDATE` theo id và userId. Lần ghi thành công đầu tiên tạo đúng một QuizAnswer cho mỗi câu, với unique theo attemptId và snapshotQuestionKey. Câu bỏ trống có selectedIndex null và isCorrect false. Cùng transaction chuyển thành SUBMITTED, ghi thời gian server và Float `correctCount / totalQuestions * 100` trong [0, 100], không làm tròn trước khi lưu. Lỗi bất kỳ rollback cả hai bước.
 - Lần gửi sau vẫn kiểm tra membership rồi trả đúng dữ liệu đã lưu. Không thay đổi thời gian, điểm hoặc lựa chọn. Bản ghi khác phiên bản, thiếu câu, sai ánh xạ hoặc sai điểm bị từ chối 409. Fixture lịch sử của #29 chỉ chứng minh FK, không được diễn giải thành một lượt hợp lệ.
 
+## Quiz Results
+
+[QUIZ-04](API_SPECIFICATION.md#quiz-results) dùng lại [QuizAttempt và QuizAnswer](../../backend/prisma/schema.prisma) và [giao dịch của #31](../../backend/src/modules/quiz/attempt.service.ts). Không đổi schema hoặc cần backfill.
+
+- Lịch sử lọc `userId` và `status=SUBMITTED` trong DB, tận dụng index trên người dùng và thời gian nộp. Dùng `RepeatableRead` cho truy vấn trang và tổng số lượt, sắp thêm theo id khi trùng giờ. Chỉ đọc snapshot và câu trả lời của trang hiện tại để kiểm tra tính nhất quán. Giới hạn đọc 21 đáp án mỗi lượt để phát hiện vượt trần 20. Không sửa dữ liệu trong lúc đọc.
+- Khi luyện lại, khóa User và Session theo quy ước chung. Đọc `quizId` dự kiến của lượt thuộc người gọi. Nếu còn liên kết, khóa Quiz trước khi khóa lượt nguồn `FOR UPDATE` để cùng thứ tự với DELETE và FK `ON DELETE SET NULL`. Đọc lại lượt sau khi chờ. Liên kết đã về null vẫn hợp lệ. Liên kết còn nguyên phải cùng chủ và đã khóa. Kiểm tra trạng thái và tính nhất quán của biên nhận rồi mới tìm lượt cùng khóa hoặc ghi một lượt mới. Hai kết nối cùng luyện trên một nguồn được tuần tự hóa ngay cả khi Quiz đã mất.
+- Lượt mới chứa snapshot v1 gồm đúng các câu sai và bỏ trống theo thứ tự cũ. Giữ nguyên title, difficulty, questionKey, prompt, bốn lựa chọn, đáp án, lời giải, Topic id và nhãn. Không tra nội dung Quiz, Document hoặc Topic hiện tại. Không sao chép lựa chọn, điểm hay thời điểm nộp. Chấm trên tổng số câu của lượt mới. Mọi lần nộp giữ nguyên khóa, tính nguyên tử và quy tắc lần ghi đầu của #31.
+- Mỗi lượt đã nộp là một bản ghi thực hành riêng. ID nguồn chỉ tham gia tạo mã lượt, không có cột quan hệ cha con hoặc loại lượt. Giữ nguyên `selectedIndex=null` và `isCorrect=false` cho câu bỏ trống. Không tổng hợp độ chính xác theo chủ đề hoặc suy đoán quan hệ từ tiêu đề.
+
 ## Quiz Core
 
 [#29](API_SPECIFICATION.md#quiz-core) dùng [schema hiện có](../../backend/prisma/schema.prisma) và [ràng buộc ban đầu](../../backend/prisma/migrations/20261207_init/migration.sql), không thêm migration. Quiz giữ nguồn tùy chọn và độ khó. Question giữ `optionsJson`, chỉ số đáp án, lời giải, chủ đề và thứ tự. CHECK của DB kiểm mảng dài bốn, khoảng chỉ số và thứ tự không âm. [Schema đầu vào](../../backend/src/modules/quiz/quiz.schemas.ts) bổ sung số câu, loại phần tử, giới hạn, tính duy nhất và quy tắc chủ đề.
