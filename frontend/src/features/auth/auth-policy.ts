@@ -96,6 +96,7 @@ const returnParams = new Set([
   'courseId',
   'fromDay',
   'throughDay',
+  'days',
 ])
 
 export function authReturnState(state: unknown) {
@@ -125,6 +126,7 @@ export function authReturnState(state: unknown) {
       /[\p{Cc}]/u.test(value)
     )
       return
+    if (key === 'days' && (path !== '/app/analytics' || !['7', '30'].includes(value))) return
     if (key === 'workspace' && value !== 'learning') return
   }
   return { returnTo: path + url.search + url.hash }

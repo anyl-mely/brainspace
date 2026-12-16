@@ -50,9 +50,7 @@ const learnerSections: readonly SectionDefinition[] = [
   {
     id: 'analytics',
     title: 'Phân tích',
-    items: [
-      { label: 'Phân tích học tập', path: '/app/analytics', unavailable: true, icon: 'chart' },
-    ],
+    items: [{ label: 'Phân tích học tập', path: '/app/analytics', icon: 'chart' }],
   },
 ]
 const instructorSections: readonly SectionDefinition[] = [

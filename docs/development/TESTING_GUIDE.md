@@ -785,4 +785,34 @@ Dùng môi trường, guard và lệnh hồi quy ở [T16](#quiz-attempts). Ch�
 
 Chế độ `--manual --results` dùng cổng 15471, tự động dùng 15472. API loopback lấy cổng trống. R01–R06 dùng tài khoản Test riêng, chọn A, A, C và bỏ trống câu cuối để được 50%. Mở lịch sử, quay lại chi tiết, sửa rồi xóa nguồn, luyện câu 2 và 4 với B, D để đạt 100%. Đóng Chrome để dọn fixture. Ở 390 px runner bỏ phản hồi sau commit và đối soát GET. Ở 1280 px gửi lại cùng mã và kiểm tra chủ khác, phiên bị thu hồi.
 
-Bằng chứng tự động tại nhánh #32 gồm 20 lượt độc lập của 81 test Quiz và Flashcard, ba lượt đầy đủ 433 test Frontend, smoke 1280×720 và matrix năm viewport. Từng lượt đều đạt. Bộ DB opt-in được chạy riêng với ca dài. Nghiệm thu thủ công của Leader và CI từ xa của #32 còn chờ.
+Bằng chứng tự động tại nhánh #32 gồm 20 lượt độc lập của 81 test Quiz và Flashcard, ba lượt đầy đủ 433 test Frontend, smoke 1280×720 và matrix năm viewport. Từng lượt đều đạt. Bộ DB opt-in được chạy riêng với ca dài. Sau nghiệm thu, #32 đã merge qua [PR #74](https://github.com/anyl-mely/brainspace/pull/74) tại `5766874`.
+
+## Learning Analytics
+
+T20 · [#34](https://github.com/anyl-mely/brainspace/issues/34) · [API](../design/API_SPECIFICATION.md#learning-analytics) · [Nguồn dữ liệu](../design/DATABASE_DESIGN.md#learning-analytics) · [UI](../design/UI_DESIGN.md#learning-analytics). Phạm vi thực thi của T20 ở đây là ANA-01/04. Các ví dụ về ngưỡng và phân nhóm Topic trong bảng baseline thuộc #35. Đề xuất ôn tập thuộc #36.
+
+| Nhóm | Phạm vi kiểm thử |
+|---|---|
+| BE-01–06 | [Unit](../../backend/tests/analytics.test.ts) và [PostgreSQL](../../backend/tests/analytics.integration.test.ts) kiểm empty, zero, null, các mẫu số, archive, timestamp trùng, lesson sai khóa, Topic khác chủ, xóa Quiz và lượt luyện thực, snapshot hỏng, thẻ trước, bằng và sau hạn. |
+| BE-07–12 | Hai biên thời gian và sai lệch 1 ms, thời điểm tương lai, top 20, thứ tự khi trùng giờ, xóa và hoàn tác, giả mạo chủ sở hữu, phiên thiếu hoặc thu hồi, quyền lưu trong DB. Cho kết nối thứ hai ghi sau truy vấn tiến độ rồi kiểm feed vẫn phản ánh cùng snapshot. Dùng fixture 500 lộ trình và 121 lượt nộp để đo ba truy vấn. |
+| FE-01–06 | [Vitest](../../frontend/src/features/analytics/Analytics.test.tsx) kiểm menu, deep link, thứ tự phản hồi bị đảo, chuyển tài khoản, dữ liệu không hợp lệ, lỗi HTTP, thời gian, link và bàn phím. [Chrome](../../frontend/tests/analytics.browser.mjs) kiểm với Express và DB Test thật. |
+| BE-13 và FE-07 | Hồi quy LearnerHome, Course, Auth, Path, Quiz, Flashcard, Tutor. Giữ kiểm tra F-01 và đối soát sau khi mất phản hồi. |
+
+Dùng Node 24.23.0, npm 11.21.3, Chrome và PLAYWRIGHT_CORE như [T16](#quiz-attempts). Cần backend đã build với #34 và DB Test có pgvector tại `127.0.0.1:5434/brainspace_test`, role `brainspace_app`. Chạy từ gốc repo bằng Git Bash.
+
+```bash
+unset DATABASE_URL MIGRATION_DATABASE_URL JWT_SECRET
+export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+export AI_API_KEY='' GEMINI_API_KEY='' GOOGLE_API_KEY='' AI_GEMINI_FREE_TIER_CONFIRMED=0
+export AI_DOCUMENT_INDEXING_ENABLED=0 AI_TUTOR_ENABLED=0 AI_FLASHCARD_GENERATION_ENABLED=0 AI_QUIZ_GENERATION_ENABLED=0
+(cd backend && node --env-file=.env.test-db node_modules/vitest/vitest.mjs run tests/analytics.integration.test.ts tests/analytics.test.ts)
+(cd frontend && node --env-file=../backend/.env.test-db tests/analytics.browser.mjs "$PLAYWRIGHT_CORE" --matrix)
+```
+
+[CI](../../.github/workflows/ci.yml) gọi riêng suite DB Analytics. Chế độ Chrome `--smoke` dùng 1280×720, `--matrix` thêm 320×568, 390×844, 768×1024 và 1440×900. Dùng cổng 15482, API loopback động. `--manual` dùng 15481. Đặt ANALYTICS_SCREENSHOTS tới thư mục ngoài Git khi muốn lưu ảnh. Chỉ dùng dữ liệu tổng hợp của lần chạy, đóng cửa sổ A để dọn fixture.
+
+- A01 và A05 kiểm tài khoản B mới, không lẫn dữ liệu của A, đăng xuất, 401, 403 và phục hồi sau lỗi.
+- A02 và A03 kiểm A có 2/10 mục, 5/10 bài khả dụng, đúng 4/5 câu đã trả lời và 3/5 thẻ đến hạn. Không suy diễn thời lượng.
+- A04 và A06 kiểm 6 hoạt động trong 7 ngày, 12 trong 30 ngày với cùng đồng hồ Test, link kết quả sau khi nguồn đã xóa, bàn phím và hiển thị không tràn.
+
+Bằng chứng local trên base `5766874` gồm 3 unit, 25 ca tích hợp và 15 test giao diện Analytics mới. Bộ lặp 127 test gồm Analytics, LearnerHome, WorkspaceNavigation, Quiz và Flashcard đạt 20/20 tiến trình độc lập. Bộ đầy đủ Frontend đạt 3/3 lượt, 448 test mỗi lượt với worker mặc định. Chrome smoke và matrix 5/5 đạt. Nghiệm thu thủ công, review độc lập và GitHub Actions #34 còn chờ.

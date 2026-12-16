@@ -155,7 +155,12 @@ export function createAppRoutes() {
           <Route path="flashcards/new" element={<NewDeck />} />
           <Route path="flashcards/review" element={<Review />} />
           <Route path="flashcards/:deckId" element={<DeckDetail />} />
-          <Route path="analytics" element={<PagePlaceholder title="Phân tích học tập" />} />
+          <Route
+            path="analytics"
+            lazy={async () => ({
+              Component: (await import('../../features/analytics/Analytics')).Analytics,
+            })}
+          />
           <Route path="*" element={notFoundElement} />
         </Route>
       </Route>

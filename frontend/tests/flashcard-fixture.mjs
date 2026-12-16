@@ -1,3 +1,4 @@
+import { createAnalyticsRouter } from '../../backend/dist/modules/analytics/analytics.routes.js'
 import {
   createQuizRouter,
   createAttemptRouter,
@@ -84,7 +85,7 @@ export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, qui
   }
   // #30 exercises mock document indexing even when generation is disabled.
   const ai =
-    mode === 'REVIEW' || mode === 'ATTEMPT'
+    mode === 'REVIEW' || mode === 'ATTEMPT' || mode === 'ANALYTICS'
       ? undefined
       : createAiService(provider, createAiUsage(db), 30000)
   const indexer = createDocumentIndexer(db, ai)
@@ -97,7 +98,8 @@ export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, qui
     courseRouter: createCourseRouter(db, verifySession),
     libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
     learningPathRouter: createLearningPathRouter(db, verifySession),
-    ...((quizMock || mode === 'ATTEMPT') && {
+    ...(mode === 'ANALYTICS' && { analyticsRouter: createAnalyticsRouter(db, verifySession, now) }),
+    ...((quizMock || mode === 'ATTEMPT' || mode === 'ANALYTICS') && {
       attemptRouter: createAttemptRouter(db, verifySession),
       quizRouter: createQuizRouter(db, verifySession, secret, mode === 'MOCK' ? ai : undefined),
     }),

@@ -298,6 +298,28 @@ Tóm tắt gồm `id, title, difficulty, questionCount, createdAt, updatedAt, do
 
 Lỗi gồm 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT/SOURCE_CHANGED/INDEX_NOT_READY/INVALID_STATE, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 429 AI_QUOTA_EXCEEDED/RATE_LIMITED, 502 AI_INVALID_RESPONSE, 503 AI_UNAVAILABLE/SERVICE_UNAVAILABLE và 504 UPSTREAM_TIMEOUT. [Ánh xạ Shared AI](../../backend/src/modules/ai/ai-error.ts) không trả lỗi thô của nhà cung cấp.
 
+## Learning Analytics
+
+[#34](https://github.com/anyl-mely/brainspace/issues/34) · ANA-01/04 · [Router](../../backend/src/modules/analytics/analytics.routes.ts) · [DTO](../../backend/src/modules/analytics/analytics.schemas.ts) · [Công thức và nguồn](DATABASE_DESIGN.md#learning-analytics) · [T20](../development/TESTING_GUIDE.md#learning-analytics).
+
+`GET /api/v1/analytics/overview?days=7` trả 200 với `{success:true,data}`. Chỉ chấp nhận một tham số `days` có giá trị chính xác `7` hoặc `30`. Bỏ qua tham số này khi muốn dùng mặc định 7. Không nhận GET body hoặc bộ lọc người dùng. Bearer phải thuộc phiên hợp lệ của STUDENT hoặc INSTRUCTOR đang ACTIVE và đã xác minh email. Server lấy người dùng từ phiên và kiểm tra lại trong transaction. Header tùy chỉnh không quyết định chủ sở hữu. Phản hồi riêng tư và lỗi đều có `Cache-Control: private, no-store`. Endpoint quản trị `/admin/analytics` có hợp đồng riêng.
+
+| Trường trong data | Kiểu và ý nghĩa |
+|---|---|
+| `asOf, days, activityFrom` | Mốc server và cận dưới dạng ISO UTC mili giây, số ngày là 7 hoặc 30. Chỉ lọc hoạt động trong đoạn đóng từ asOf trừ days × 24 giờ đến asOf. |
+| `learningPaths` | totalPaths, completedPaths, totalItems, completedItems, progressPercent. Tổng theo mục trên toàn bộ lộ trình. |
+| `courses` | totalEnrollments, accessibleEnrollments, unavailableEnrollments, totalLessons, completedLessons, progressPercent. Chỉ tính bài của khóa được phép học. |
+| `quizzes` | submittedAttempts, totalQuestions, answeredQuestions, correctAnswers, unansweredQuestions, accuracyPercent. Tất cả lượt đã nộp kể cả luyện lại. Chưa có câu đã trả lời thì accuracyPercent là null. |
+| `flashcards` | totalCards, dueCards. Hạn ôn nhỏ hơn hoặc bằng asOf. |
+| `studyTime` | `{status:"UNAVAILABLE",activeSeconds:null}`. Chưa có nguồn đo thời lượng. |
+| `activity` | `{items,hasMore}`. Tối đa 20 mục, sắp theo occurredAt giảm dần, type tăng dần theo thứ tự ASCII rồi id giảm dần. hasMore khi có mục thứ 21. |
+
+Các bộ đếm là số nguyên không âm. Phần trăm nằm trong [0, 100]. Tiến độ khi mẫu số bằng 0 là 0. Các chỉ số ngoài activity không phụ thuộc days. Hai yêu cầu ở hai thời điểm khác nhau có thể phản ánh dữ liệu mới.
+
+Mỗi hoạt động có `type, id, occurredAt, title`. id là UUID bản ghi sự kiện. PATH_CREATED và QUIZ_SUBMITTED dùng trực tiếp id của lộ trình và lượt làm bài. COURSE_ENROLLED thêm courseId, LESSON_COMPLETED thêm courseId và lessonId, FLASHCARD_REVIEWED thêm deckId. Không có URL tự do, nội dung thẻ, đáp án, lời giải, snapshot thô hoặc thông tin tài khoản. Mở chi tiết vẫn phải kiểm quyền tại API đích.
+
+400 cho query không hợp lệ, trùng, trường lạ hoặc GET có body. 401 cho phiên thiếu, hết hạn hoặc thu hồi. 403 khi bị từ chối quyền, gồm ADMIN. 405 khi sai phương thức, OPTIONS theo CORS chung. 409 `INVALID_ATTEMPT` khi dữ liệu lượt nộp không thể xác minh, `INVALID_ANALYTICS` khi kết quả tổng hợp không hợp lệ hoặc `CONFLICT` khi transaction xung đột. Dùng error envelope hiện có. Không thay lỗi bằng dữ liệu rỗng. Các mục phân tích theo chủ đề và gợi ý trong baseline chưa được mount trong #34.
+
 ## Quiz Attempts
 
 [#31](https://github.com/anyl-mely/brainspace/issues/31) · QUIZ-03 · BR-07 · [Router](../../backend/src/modules/quiz/quiz.routes.ts) · [Schemas](../../backend/src/modules/quiz/attempt.schemas.ts) · [Service](../../backend/src/modules/quiz/attempt.service.ts)

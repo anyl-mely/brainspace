@@ -22,6 +22,8 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 
 [Lịch sử và luyện lại](../docs/design/API_SPECIFICATION.md#quiz-results) dùng cùng module Quiz. GET lịch sử chỉ trả tóm tắt theo chủ lượt. POST luyện lại tạo lượt riêng từ snapshot đã nộp và dùng lại quy trình chấm trên server. [Kiểm thử T17](../docs/development/TESTING_GUIDE.md#quiz-results).
 
+[Learning Analytics](src/modules/analytics) tổng hợp dữ liệu riêng qua [GET /analytics/overview](../docs/design/API_SPECIFICATION.md#learning-analytics) trong một transaction. Dùng lại hạ tầng PostgreSQL và session hiện có. [Kiểm thử T20](../docs/development/TESTING_GUIDE.md#learning-analytics).
+
 ## Shared AI Service
 
 Chỉ khởi tạo [createSharedAiService](src/modules/ai/index.ts) khi có module sử dụng AI. Truyền service qua dependency injection và lấy `AuthIdentity` từ phiên đã xác minh. [Server](src/server.ts) cấp chung một instance theo từng cờ độc lập cho [Quiz](../docs/architecture/AI_SERVICE.md#quiz-core), [Tutor](../docs/architecture/AI_SERVICE.md#gia-sư-ai), [Flashcards](../docs/architecture/AI_SERVICE.md#tạo-thẻ-ghi-nhớ) và [indexer](src/modules/library/document-indexer.ts) nếu cấu hình cho phép. CRUD khởi động độc lập với cấu hình AI.

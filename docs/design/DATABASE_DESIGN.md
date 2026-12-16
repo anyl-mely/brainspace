@@ -94,6 +94,22 @@ erDiagram
 
 `topics` được tổ chức riêng theo từng người dùng để đơn giản hóa việc kiểm tra quyền sở hữu; phần phân tích học tập chỉ tổng hợp các topic ID của người dùng hiện tại. Nếu bổ sung hệ thống phân loại chủ đề dùng chung sau này, phải thực hiện migration rõ ràng. Tài liệu có thể liên kết gián tiếp với chủ đề thông qua câu hỏi, thẻ và các mục trong lộ trình; truy vấn đề xuất đối chiếu các tài nguyên đã tạo qua những topic ID này. Có thể bổ sung quan hệ ánh xạ trực tiếp giữa tài liệu và chủ đề nếu cần. Ban đầu, danh mục khóa học có thể dùng enum được kiểm tra hợp lệ thay vì một bảng riêng.
 
+## Learning Analytics
+
+[API #34](API_SPECIFICATION.md#learning-analytics) dùng [service chỉ đọc](../../backend/src/modules/analytics/analytics.service.ts) với Prisma SQL tham số hóa. Không thay schema, quyền DB hoặc lịch sử migration. Một transaction RepeatableRead kiểm phiên và vai trò, giữ khóa chia sẻ của User và Session, lấy một mốc asOf trên server và kiểm lại trước khi trả kết quả. Các truy vấn nghiệp vụ chỉ đưa hai dòng tổng hợp và tối đa 21 dòng hoạt động về API. Không gọi provider, không thêm dịch vụ nền.
+
+| Nguồn | Quy tắc tổng hợp và thời gian |
+|---|---|
+| LearningPath, LearningPathItem | Lọc owner cả lộ trình và Topic của mục. Cộng số mục COMPLETED chia tổng mục × 100, mẫu 0 trả 0. Lộ trình trống không tính hoàn tất. Một lộ trình 1/1 và một lộ trình 1/9 cho 20%. Dùng createdAt cho hoạt động tạo, không dùng updatedAt để suy thời điểm hoàn thành. |
+| Enrollment, Course, Chapter, Lesson, LessonProgress | Lấy tất cả ghi danh của learner, cả khi người đó là giảng viên. Cùng chính sách [canLearnCourse](../../backend/src/modules/course/course.service.ts). PUBLISHED hợp lệ. ARCHIVED hợp lệ nếu chưa có log theo quy tắc cũ, hoặc sự kiện gần nhất có afterStatus PUBLISHED, hoặc chuyển PUBLISHED → ARCHIVED. Hai sự kiện mới nhất trùng giờ thì từ chối khóa lưu trữ. Chỉ nối progress đúng cả enrollment và bài thuộc chương của khóa đó. Dùng [percentage](../../backend/src/modules/course/course-content.service.ts) trên tổng bài. Chưa hoàn thành bài nào trả 0, hoàn thành tất cả khi tổng dương trả 100, còn lại làm tròn số nguyên và chặn 1–99. Hoạt động dùng enrolledAt và completedAt. |
+| QuizAttempt, QuizAnswer | [Truy vấn tổng hợp](../../backend/src/modules/analytics/quiz-totals.ts) lọc userId và SUBMITTED trên toàn bộ lịch sử. Kiểm snapshot v1, khóa câu, đáp án lưu, số lượng, thời gian và điểm theo [#31](#quiz-attempts). Lỗi ở bất kỳ lượt nộp nào, kể cả ngoài cửa sổ, làm yêu cầu thất bại an toàn. Không sửa dữ liệu. Dùng submittedAt và tiêu đề snapshot. Xóa Quiz gốc vẫn giữ lượt nộp. |
+| Flashcard, FlashcardDeck, Topic, FlashcardReview | Cả deck và Topic thuộc caller theo [#33](../../backend/src/modules/flashcard/flashcard.service.ts). Đến hạn khi dueAt ≤ asOf. Mỗi review còn tồn tại có một hoạt động tại reviewedAt với tên bộ thẻ. Không thay đổi lịch ôn. |
+| LearningSession | Có schema nhưng chưa có luồng ứng dụng đo activeSeconds. Không suy thời lượng từ mục tiêu, estimatedMinutes, thời điểm đăng nhập, thời điểm nộp hoặc mở trang. |
+
+Theo BR-09, độ chính xác toàn lịch sử là số câu đã trả lời đúng chia số câu có selectedIndex khác null × 100. Không có lựa chọn thì trả null. Đã chọn nhưng không đúng câu nào thì trả 0. Ví dụ [lượt gốc và lượt luyện](#quiz-results) 2/4 và 2/2 có một câu trống cho độ chính xác 4/5 = 80%. Quy tắc chấm BR-07 vẫn tính câu trống vào mẫu số của từng lượt. Không nhóm theo Topic.
+
+Feed dùng UNION ALL năm nguồn, lọc theo quyền và thời gian trước khi cắt trang. Bỏ hoàn thành bài học, mất quyền học hay xóa thẻ có thể làm hoạt động biến mất. Đây là bản xem dữ liệu còn tồn tại. Dùng index enrollment theo user/course, log vòng đời theo course/time, lộ trình theo owner/time, lượt nộp theo user/time và các khóa quan hệ hiện có. Kiểm tra toàn lịch sử Quiz có chi phí tăng theo số câu. [T20](../development/TESTING_GUIDE.md#learning-analytics) chạy EXPLAIN ANALYZE trên fixture Test, không đặt ngưỡng hiệu năng dựa vào máy cá nhân.
+
 ## Quiz Attempts
 
 [Service #31](../../backend/src/modules/quiz/attempt.service.ts) dùng lại QuizAttempt, QuizAnswer và [các ràng buộc](../../backend/prisma/migrations/20261207_init/migration.sql). Không cần migration, backfill, Redis hay worker.
