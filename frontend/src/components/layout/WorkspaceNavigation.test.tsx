@@ -202,14 +202,17 @@ describe('Workspace navigation composition', () => {
     renderWorkspace('/profile', 'STUDENT')
     const nav = openNavigation('Không gian học tập')
     expect(nav.getByRole('link', { name: 'Gia sư AI' })).toBeTruthy()
-    expect(nav.getAllByText('Chưa mở')).toHaveLength(3)
+    expect(nav.getAllByText('Chưa mở')).toHaveLength(2)
+    expect(nav.getByRole('link', { name: 'Thẻ ghi nhớ' }).hasAttribute('aria-description')).toBe(
+      false,
+    )
     const notes = nav.getByRole('link', { name: 'Ghi chú' })
     expect(notes.hasAttribute('aria-description')).toBe(false)
     expect(notes.getAttribute('href')).toBe('/app/notes')
     const library = nav.getByRole('link', { name: 'Thư viện kiến thức' })
     expect(library.hasAttribute('aria-description')).toBe(false)
     expect(library.getAttribute('href')).toBe('/app/library')
-    for (const name of ['Bài kiểm tra', 'Thẻ ghi nhớ', 'Phân tích học tập']) {
+    for (const name of ['Bài kiểm tra', 'Phân tích học tập']) {
       expect(nav.getByRole('link', { name }).getAttribute('aria-description')).toBe(
         'Tính năng chưa khả dụng',
       )

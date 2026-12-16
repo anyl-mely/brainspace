@@ -44,7 +44,7 @@ const learnerSections: readonly SectionDefinition[] = [
     title: 'Luyện tập',
     items: [
       { label: 'Bài kiểm tra', path: '/app/quizzes', unavailable: true, icon: 'quiz' },
-      { label: 'Thẻ ghi nhớ', path: '/app/flashcards', unavailable: true, icon: 'cards' },
+      { label: 'Thẻ ghi nhớ', path: '/app/flashcards', icon: 'cards' },
     ],
   },
   {

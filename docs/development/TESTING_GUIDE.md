@@ -55,7 +55,7 @@ GitHub Actions báo SUCCESS cho ba job frontend, backend và rag-spike ở cả 
 | T15 | QUIZ-01/02 | AI trả lựa chọn hoặc chỉ số đáp án không hợp lệ | Từ chối bản nháp; không lưu các bản ghi dở dang |
 | T16 | QUIZ-03/04 | Bắt đầu làm bài, kiểm tra dữ liệu qua mạng, nộp hai lần | DTO làm bài không lộ đáp án đúng; chỉ lưu một kết quả chấm điểm |
 | T17 | QUIZ-04 | Sửa/xóa Quiz sau khi đã nộp bài | Giữ nguyên snapshot và kết quả trước đó |
-| T18 | FLASH-01/02 | CRUD, đánh giá GOOD, gửi trùng request key | Lần ôn tiếp theo sau 3 ngày; chỉ ghi một lần review |
+| T18 | FLASH-01/02 | [CRUD và tạo thẻ](#thẻ-ghi-nhớ), đánh giá GOOD, gửi trùng request key | FLASH-01 lưu nguyên tử và giữ thẻ khi mất nguồn. Phần #33 cần lịch sau 3 ngày và chỉ ghi một lần review. |
 | T19 | FLASH-03 | Thẻ đã đến hạn và chưa đến hạn của hai user | Chỉ trả thẻ đến hạn của user hiện tại |
 | T20 | ANA-01/02 | Lịch sử rỗng, 2 mẫu, 5 mẫu | Trả null/trạng thái chưa đủ dữ liệu phù hợp; tính đúng số lượng và ngưỡng |
 | T21 | ANA-03 | Topic có độ chính xác thấp và có thẻ đến hạn | Đề xuất hoạt động ôn tập có liên kết thật; không tạo dữ liệu bịa |
@@ -568,6 +568,60 @@ Kiểm thử tự động dùng HTTP giả với [SDK đã ghim](../../backend/t
 `npm run check` Frontend đạt 350 PASS, Vite cảnh báo chunk trên 500 kB. [Chrome 159](../../frontend/tests/tutor.browser.mjs) với provider giả đạt 5/5 kích thước. Smoke OFF và MOCK đều PASS. GitHub Actions NOT RUN.
 
 **Kiểm tra lại sau lượt 13:39.** Node 24.23.0, Vitest `run --maxWorkers=3` đạt 368 PASS và 178 SKIPPED ở Backend, 350 PASS ở Frontend. Chạy riêng `tests/ai.integration.test.ts` và `tests/tutor.integration.test.ts` với `--no-file-parallelism` trên PostgreSQL Test có pgvector 0.8.7 đạt 53 PASS. Ca PDF dùng HTTP giả xác nhận quote sai trả 502, ghi `QUOTE`, usage FAILED, không lưu tin nhắn. Quote đúng trả 201 và trích dẫn trang 3. Chạy lại `OFF --smoke` và `MOCK --smoke` đều PASS ở 1280×720. Không chạy lại ma trận 5 kích thước hoặc gửi thêm yêu cầu Gemini.
+
+## Thẻ ghi nhớ
+
+[#30](https://github.com/anyl-mely/brainspace/issues/30) · AI-07 · [API](../design/API_SPECIFICATION.md#thẻ-ghi-nhớ) · [Bản nháp và giới hạn](../architecture/AI_SERVICE.md#tạo-thẻ-ghi-nhớ). Ngày 16/12/2026, Windows, nhánh `feature/flashcard-core` trên `4459886`, Node 24.23.0, npm 11.21.3, PostgreSQL Test với pgvector 0.8.7. Không migration, seed hoặc reset. Chỉ ghi và dọn fixture Test riêng theo ID.
+
+| Tiêu chí | Kết quả thực tế |
+|---|---|
+| AC1 · CRUD, BR-10, BR-12 | PASS. [Unit](../../backend/tests/flashcard.test.ts) và [PostgreSQL](../../backend/tests/flashcard.integration.test.ts) kiểm bộ trống, thêm thẻ thứ 51, tìm kiếm, phân trang, quyền hai owner, ADMIN, thu hồi phiên, trùng khóa trên hai instance, dùng chung Topic với #20 và rollback chủ đề khi thẻ cuối sai quyền. Sửa giữ dueAt và review, xóa theo FK. |
+| AC2 · BR-08 | PASS với mock. 1 và 50 thẻ qua 1 và 10 lượt. Chưa có bộ, thẻ hay chủ đề trước confirm. Thiếu consent, sai snapshot, trùng mặt trước giữa hai nhóm, sai nguồn, thiếu thẻ, quota, timeout, hủy và lỗi giữa chừng không trả thành công một phần. Không tự gửi lại. |
+| AC3 · UI, BR-06 | PASS. [Frontend](../../frontend/src/features/flashcard/Flashcard.test.tsx) kiểm hủy trước gửi, sửa nháp, mất phản hồi, khóa thao tác, giữ nháp khi lưu lỗi, ẩn nguồn cũ. [Chrome](../../frontend/tests/flashcard.browser.mjs) kiểm tạo, sửa, xóa, tải lại, xóa tài liệu từ tab khác vẫn giữ thẻ và đổi tài khoản ở 390 px. |
+| T18 | FLASH-01 PASS. Đánh giá GOOD, replay review và lịch ôn FLASH-02/03 PENDING #33. Dữ liệu phân tích theo Topic PENDING #34. |
+
+**Chạy lại** từ gốc repo trong Git Bash với dependencies đã cài và `PLAYWRIGHT_CORE` trỏ đến `index.mjs` của Playwright Core. Làm theo [bước kiểm tra DB Test](#chạy-lại-bằng-git-bash) trước khi bật opt-in. [CI](../../.github/workflows/ci.yml) chạy suite Flashcards riêng. Hai Prisma client trong suite và browser runner đều xác minh URL, database, role và extension trước khi ghi.
+
+```bash
+set -eu
+unset DATABASE_URL MIGRATION_DATABASE_URL BRAINSPACE_RUN_DB_TESTS
+export AI_TUTOR_ENABLED=0 AI_DOCUMENT_INDEXING_ENABLED=0 AI_FLASHCARD_GENERATION_ENABLED=0
+export AI_GEMINI_FREE_TIER_CONFIRMED=0 AI_API_KEY='' GEMINI_API_KEY='' GOOGLE_API_KEY=''
+(cd backend && npm run check && npm audit)
+(cd frontend && VITE_API_BASE_URL=http://localhost:3000/api/v1 npm run check && npm audit)
+export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+(cd backend && node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism .integration.test.ts)
+(cd backend && BRAINSPACE_LONG_INDEX_TEST=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run tests/embedding.integration.test.ts -t 'renews 25 PostgreSQL leases')
+cd frontend
+for mode in OFF MOCK; do
+  node --env-file=../backend/.env.test-db tests/flashcard.browser.mjs "${PLAYWRIGHT_CORE:?Thiếu Playwright Core}" "$mode" --smoke
+done
+node --env-file=../backend/.env.test-db tests/flashcard.browser.mjs "$PLAYWRIGHT_CORE" MOCK --matrix
+```
+
+Bỏ `--smoke` để mở phiên nghiệm thu tương tác OFF hoặc MOCK tại `127.0.0.1:15430`. Các lượt tự động `--smoke` và `--matrix` dùng cổng riêng `15431` và cần chạy lần lượt. API dùng cổng loopback tự cấp. Runner tạo tài khoản tạm, tải PDF React tổng hợp và lập chỉ mục bằng provider giả qua Shared AI. OFF tắt generation. MOCK trả thẻ mẫu để kiểm tra thao tác. Đóng cửa sổ Chrome hoặc nhấn Ctrl+C trong lúc chờ để dọn fixture.
+
+- Backend `npm run check` PASS 383, SKIPPED 207 theo opt-in. Chạy 10 suite PostgreSQL trên `brainspace_app@127.0.0.1:5434/brainspace_test` đạt 206 PASS, 1 SKIPPED. Ca dài gia hạn 25 lease chạy riêng PASS trong 193,30 giây. Frontend `npm run check` PASS 358, build cảnh báo chunk trên 500 kB. Tổng 948 test Vitest riêng biệt, gồm 15 unit Backend, 29 integration và 8 Frontend dành cho #30. Hai lệnh `npm audit` không báo lỗ hổng.
+- Chrome 159.0.8154.59 PASS 5/5 ở 320×568, 390×844, 768×1024, 1280×720 và 1440×900. OFF và MOCK smoke PASS ở 1280×720. Gemini live và GitHub Actions NOT RUN. Chưa đánh giá độ chính xác ngữ nghĩa của model thật. Nghiệm thu thủ công và review độc lập PENDING.
+
+**Hồi quy F-01 sau review #30 (16/12/2026)**
+
+- Trước sửa, 6 ca mới trong [Flashcard.test.tsx](../../frontend/src/features/flashcard/Flashcard.test.tsx) tái hiện mất khóa sau GET rỗng và POST bị từ chối. Sau sửa, cả 15 ca Flashcard PASS, gồm 429 cho cả tạo bộ và thêm thẻ, 400, 404, hai lỗi 409 liên quan đến nguồn và lỗi GET 503. Kiểm tra thêm trường hợp tải lại, bị từ chối liên tiếp và gửi lại thành công với cùng khóa.
+- [Chrome MOCK](../../frontend/tests/flashcard.browser.mjs) PASS 5/5 kích thước. Ở 390×844, runner giữ POST đầu, mô phỏng mất phản hồi và trả 429 cho lần gửi lại sau GET rỗng. Sau khi tải lại trang, runner chuyển POST đầu tới API Test rồi đối chiếu bằng GET. Hai lần gửi từ UI dùng cùng khóa. PostgreSQL Test tăng đúng một bộ và một thẻ trong hai kịch bản tương ứng.
+- `npm run check` PASS ở Frontend (365 test, cảnh báo chunk trên 500 kB) và Backend (383 PASS, 207 SKIPPED theo opt-in). Chạy riêng [suite PostgreSQL Flashcard](../../backend/tests/flashcard.integration.test.ts) đạt 29/29. Smoke OFF và MOCK PASS. Không gọi Gemini thật.
+
+### Giao diện chi tiết bộ thẻ sau F-01
+
+Ngày 16/12/2026, cùng môi trường Windows và PostgreSQL Test nêu trên. Frontend `npm run check` PASS 368/368, gồm 18 ca [Flashcard](../../frontend/src/features/flashcard/Flashcard.test.tsx). Build còn cảnh báo chunk trên 500 kB. Chạy riêng hai suite Flashcard Backend đạt 44/44 (15 unit, 29 integration). [Chrome](../../frontend/tests/flashcard.browser.mjs) OFF và MOCK `--smoke` PASS. MOCK `--matrix` PASS 5/5.
+
+| Phạm vi | Bằng chứng kiểm thử |
+|---|---|
+| Cả 5 kích thước | Mặc định chỉ có câu hỏi, đáp án vắng khỏi DOM và ảnh chụp cây trợ năng. Lật hai chiều, độc lập từng thẻ, Enter, Space, focus, tải lại, mở đúng tài liệu, mất nguồn từ tab khác. Kiểm tra CRUD, hai trường trong bản nháp và trình sửa, hủy và xác nhận xóa. |
+| 320×568 và 390×844 | Chạm vào nội dung để lật thẻ. Tại 320 px, bật giảm chuyển động và kiểm tra nội dung Unicode, emoji ở giới hạn 500/2.000 đơn vị UTF-16, chủ đề dài 150, không tràn ngang. Tại 390 px, chạy lại F-01 cho cả bộ và thẻ, sau đó đổi tài khoản và kiểm tra quyền. |
+| 768×1024 | Tạo bộ thủ công 21 thẻ, lật thẻ đầu, chuyển trang, lật thẻ 21 rồi quay lại. Trang đầu hiện lại câu hỏi. |
+| 1280×720 và 1440×900 | Kiểm tra bằng chuột và bàn phím, bố cục hai cột, nhóm thao tác và liên kết nguồn. |
+
+Đặt `FLASHCARD_SCREENSHOTS` thành thư mục có sẵn khi chạy `--matrix` để lưu ảnh toàn trang và ảnh theo kích thước cửa sổ. Ảnh sử dụng nội dung React tổng hợp đã chỉnh trong trình xem trước. Kiểm thử trợ năng tự động chưa bao gồm trải nghiệm thực tế với trình đọc màn hình.
 
 ## Smart Notes Core
 

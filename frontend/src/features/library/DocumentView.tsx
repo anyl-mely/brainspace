@@ -440,6 +440,15 @@ function Actions({ doc, edit }: { doc: DocumentDetail; edit: () => void }) {
         Chỉnh sửa
       </Button>
       {doc.status === 'READY' && (
+        <Link
+          className={secondaryLinkClass}
+          to="/app/flashcards/new"
+          state={{ documentId: doc.id }}
+        >
+          Tạo thẻ ghi nhớ
+        </Link>
+      )}
+      {doc.status === 'READY' && (
         <Link className={secondaryLinkClass} to="/app/tutor" state={{ documentId: doc.id }}>
           Hỏi Gia sư AI
         </Link>

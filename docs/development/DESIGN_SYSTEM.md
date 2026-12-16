@@ -67,6 +67,11 @@ Chạy frontend npm run format, npm run check. Kiểm tra lại đăng nhập, O
 - Điều hướng Admin dạng link dùng cùng chiều cao và focus ring với Button. Viền trường nhập Admin dùng token đậm hơn. Các màn hình khác kế thừa token mặc định.
 - Bảng Admin giữ cấu trúc bảng và cuộn ngang trong vùng có nhãn và focus riêng. ActionMenu tiếp tục dùng portal. Tab Nhật ký dùng mũi tên hoặc Home/End để chuyển focus, Enter hoặc Space để mở panel.
 
+## Mặt thẻ và thao tác với bộ thẻ
+
+- [FlashcardFace](../../frontend/src/features/flashcard/FlashcardFace.tsx) dùng một nút HTML cho toàn bộ mặt thẻ. Nút có tên gồm số thẻ, mặt đang hiện và hành động tiếp theo. Nội dung đang hiện là mô tả của nút và được thông báo qua `aria-live="polite"`. Chỉ mặt đang hiện có trong DOM. Nhãn **Mặt trước** và **Mặt sau** đi kèm màu indigo và teal. Hiệu ứng chuyển mặt chỉ áp dụng khi `prefers-reduced-motion` cho phép.
+- [Chi tiết bộ thẻ](../../frontend/src/features/flashcard/Decks.tsx) dùng một cột trên màn hình hẹp và hai cột từ 768 px. Nội dung giữ xuống dòng và tự ngắt chuỗi dài. Nút sửa và xóa đặt riêng ngoài vùng lật. [Biến thể nút](../../frontend/src/components/ui/styles.ts) `destructive` có chữ đỏ đậm, nền và viền đỏ nhạt cho thao tác mở hộp thoại xóa. Nút xác nhận vẫn dùng `danger`.
+
 ## Điều hướng và nội dung trang học
 
 - [Menu Learner](../../frontend/src/layouts/WorkspaceLayouts.tsx) giữ link của các màn hình chờ và thêm nhãn **Chưa mở** kèm mô tả cho công cụ hỗ trợ. Mục đang chọn vẫn dùng `aria-current`.

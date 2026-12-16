@@ -268,6 +268,19 @@ Câu trả lời hiển thị dạng văn bản. Nút mở đoạn gốc gọi [
 
 ### 09 — Flashcards và ôn tập cách quãng
 
+**Trạng thái FLASH-01.** [Danh sách và chi tiết](../../frontend/src/features/flashcard/Decks.tsx) và [trang tạo bộ](../../frontend/src/features/flashcard/NewDeck.tsx) chạy cho STUDENT/INSTRUCTOR. Danh sách tìm theo tên và phân trang. Chi tiết phân trang riêng. Sửa hoặc xóa cần quyền trên tài nguyên. Xóa thẻ và bộ đều cần xác nhận trong hộp thoại.
+
+- Tiêu đề bộ đi kèm số thẻ. **Thêm thẻ** là thao tác chính. **Đổi tên** và **Sửa thẻ** dùng nút phụ. Các nút xóa có biểu tượng thùng rác và nền đỏ nhạt. Hàng **Tài liệu nguồn** mở chi tiết tài liệu trong Thư viện. Khi không có nguồn hoặc tài liệu đã bị xóa, hàng này hiện **Không có nguồn liên kết** và không còn liên kết.
+- [Mặt thẻ](../../frontend/src/features/flashcard/FlashcardFace.tsx) mặc định hiển thị câu hỏi. Nhấn vào thẻ hoặc **Lật thẻ**, hoặc đưa focus đến thẻ rồi nhấn Enter hay Space để chuyển giữa câu hỏi và đáp án. Mỗi thẻ tự quản lý mặt đang hiện trong bộ nhớ. Khi tải lại, đổi bộ, đổi tài khoản hoặc chuyển trang, các thẻ mới mở ở mặt trước. Lật thẻ không ghi dữ liệu. Khi soạn, sửa hoặc xem trước bản nháp, cả hai trường vẫn hiển thị.
+
+- Tạo thủ công cho phép bộ trống, liên kết tài liệu tùy chọn và thêm thẻ sau. Mỗi thẻ dùng chủ đề có sẵn hoặc nhãn mới theo Learning Path. Chỉ chế độ AI phụ thuộc cờ của server.
+- Có thể mở từ tài liệu READY hoặc tìm theo tên trong danh sách nguồn. Chọn 1–50 thẻ, xem phạm vi dữ liệu, số lượt tối đa và xác nhận gửi cho Google Gemini. Hủy trước khi gửi không dùng lượt. Dừng khi đang tạo không hoàn lượt đã gửi. Không tự chạy khi mở trang hoặc tải lại.
+- Bản nháp nằm trong bộ nhớ. Chọn số thẻ để xem hai mặt, chủ đề, đoạn gốc và trang PDF nếu có. Có thể chỉnh, thêm hoặc bỏ thẻ trước khi xác nhận lưu. Theo dõi nguồn khi quay lại tab, sau thông báo xóa và định kỳ 15 giây. Ẩn đoạn và khóa lưu khi mất nguồn hoặc phiên bản thay đổi.
+- [Lớp dữ liệu](../../frontend/src/features/flashcard/flashcard-data.ts) tách cache theo tài khoản và vai trò. Rời trang khi còn sửa cần xác nhận. Khi tạo bộ hoặc thêm thẻ, `sessionStorage` chỉ giữ `requestKey` theo tài khoản, vai trò và bộ đích nếu có. Nếu trình duyệt chặn lưu trữ, mã chỉ còn trong bộ nhớ đến khi rời trang.
+- Khi mất phản hồi, chọn **Kiểm tra kết quả** để đối chiếu ID bằng GET. Nếu chưa thấy bản ghi, lần lưu trước có thể vẫn đang xử lý. Người dùng có thể kiểm tra lại hoặc chủ động gửi lại với cùng khóa. Tải lại trang, GET rỗng, lỗi GET hoặc lỗi của lần gửi sau (kể cả 429) đều giữ khóa đang đối soát. Chỉ kết thúc đối soát khi POST trả về đúng ID hoặc GET tìm thấy ID đó.
+
+Phiên ôn, thẻ đến hạn và rating trong wireframe dưới đây thuộc #33.
+
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/09-flashcards.svg).
 
 | Screen ID / Màn hình | Route Frontend đề xuất | Actor | Truy vết yêu cầu | Quy tắc / điều kiện bàn giao |
