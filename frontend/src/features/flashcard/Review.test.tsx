@@ -48,10 +48,12 @@ function setup(count = 1) {
     updatedAt: stamp,
     dueAt: stamp,
   }))
+  const refresh = vi.fn(() => ok({ user: account, accessToken: 'fixture' }))
   const calls: Input[] = []
   const reads: string[] = []
   const state = {
     account,
+    refresh,
     calls,
     reads,
     cards,
@@ -64,8 +66,7 @@ function setup(count = 1) {
     'fetch',
     vi.fn(async (input: string, init: RequestInit) => {
       const url = new URL(input)
-      if (url.pathname.endsWith('/auth/refresh'))
-        return ok({ user: account, accessToken: 'fixture' })
+      if (url.pathname.endsWith('/auth/refresh')) return refresh()
       if (url.pathname.endsWith('/users/me')) return ok(account)
       if (url.pathname.endsWith('/flashcards/due')) {
         reads.push(url.search)
@@ -111,6 +112,21 @@ function mount() {
     </AppProviders>,
   )
   return { ...ui, router }
+}
+// A restored turn can render before useMutation subscribes. Flush the auth
+// update and its effects before submitting an immediately resolved replay.
+async function remount() {
+  await act(async () => {
+    mount()
+  })
+}
+function deferReview(state: ReturnType<typeof setup>) {
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve
+  })
+  state.respond = () => pending
+  return (response: Response) => act(async () => finish(response))
 }
 afterEach(() => {
   cleanup()
@@ -167,14 +183,14 @@ it('keeps a stable queue and resumes from the first page with the true remaining
   expect(state.reads).toEqual(['', '?limit=1', ''])
 }, 15000)
 it.each([
-  [400, 'VALIDATION_ERROR'],
-  [404, 'NOT_FOUND'],
-  [409, 'CONFLICT'],
-  [429, 'RATE_LIMITED'],
-  [401, 'UNAUTHENTICATED'],
+  [400, 'VALIDATION_ERROR', /Dữ liệu đánh giá không hợp lệ/],
+  [404, 'NOT_FOUND', /Thẻ hoặc bộ thẻ không còn khả dụng/],
+  [409, 'CONFLICT', /Có thay đổi đồng thời/],
+  [429, 'RATE_LIMITED', /Có quá nhiều yêu cầu/],
+  [401, 'UNAUTHENTICATED', /Phiên đã hết hạn/],
 ] as const)(
   'retains a lost repeat across %i, empty due and remount, without storing content',
-  async (status, code) => {
+  async (status, code, message) => {
     const state = setup()
     const view = mount()
     await screen.findByText('Câu 0')
@@ -187,23 +203,44 @@ it.each([
     flip()
     click(/Good/)
     await screen.findByText(/Chưa xác nhận được/)
-    state.respond = () => fail(status, code)
+    const repeat = state.calls[1]
+    expect(repeat).toMatchObject({ rating: 'GOOD', repeatOfReviewId: id(101) })
+    expect(repeat.requestKey).not.toBe(state.calls[0].requestKey)
+    const finish = deferReview(state)
     click(/Gửi lại đánh giá/)
+    await screen.findByText(/Đang xác nhận đánh giá/)
     await waitFor(() => expect(state.calls).toHaveLength(3))
-    await screen.findByRole('alert')
+    expect(state.calls[2]).toEqual(repeat)
+    await finish(fail(status, code))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(message))
+    expect(state.refresh).toHaveBeenCalledTimes(1)
+    if (status === 401) {
+      expect(button(/Xác thực lại/)).toBeTruthy()
+      expect(screen.queryByText(/Gửi lại đánh giá|Đáp án riêng/)).toBeNull()
+    } else {
+      expect(button(/Gửi lại đánh giá/)).toBeTruthy()
+      if (status === 404 || status === 409) expect(button(/Kiểm tra trạng thái thẻ/)).toBeTruthy()
+    }
     expect(screen.queryByText(/private debug/)).toBeNull()
     const snapshot = JSON.stringify(sessionStorage)
     expect(snapshot).toContain(state.calls[1].requestKey)
-    expect(snapshot).not.toMatch(/Đáp án|Bộ số|Số đếm|fixture/)
+    expect(snapshot).not.toMatch(/Câu 0|Đáp án|Bộ số|Số đếm|fixture/)
+    expect(Object.values(sessionStorage).map((raw) => JSON.parse(raw))).toEqual([
+      { flashcardId: id(0), ...repeat },
+    ])
     view.unmount()
     state.respond = undefined
-    mount()
+    await remount()
     await screen.findByText(/Đánh giá cần xác nhận/)
+    expect(state.refresh).toHaveBeenCalledTimes(2)
+    expect(JSON.stringify(sessionStorage)).toBe(snapshot)
     expect(state.reads).toEqual([''])
     expect(state.calls).toHaveLength(3)
     click(/Gửi lại đánh giá/)
+    await waitFor(() => expect(state.calls).toHaveLength(4))
     await screen.findByText(/Đã xác nhận đánh giá Tốt/)
     await screen.findByText('Chưa có thẻ đến hạn')
+    expect(state.reads).toEqual(['', ''])
     expect(state.calls.slice(2)).toEqual([state.calls[1], state.calls[1]])
     expect(sessionStorage.length).toBe(0)
   },
@@ -277,11 +314,7 @@ it.each([
 )
 it('blocks duplicate events and late results across owner changes', async () => {
   const state = setup()
-  let finish!: (r: Response) => void
-  state.respond = () =>
-    new Promise<Response>((resolve) => {
-      finish = resolve
-    })
+  const finish = deferReview(state)
   const view = mount()
   await screen.findByText('Câu 0')
   flip()
@@ -291,13 +324,13 @@ it('blocks duplicate events and late results across owner changes', async () => 
     target.click()
   })
   await screen.findByText(/Đang xác nhận/)
-  expect(state.calls).toHaveLength(1)
+  await waitFor(() => expect(state.calls).toHaveLength(1))
   view.unmount()
   state.account.id = crypto.randomUUID()
   state.cards = []
-  mount()
+  await remount()
   await screen.findByText('Chưa có thẻ đến hạn')
-  await act(async () => finish(fail(401, 'UNAUTHENTICATED')))
+  await finish(fail(401, 'UNAUTHENTICATED'))
   expect(screen.queryByText(/Câu 0|Đáp án riêng|Đánh giá cần|hết hạn/)).toBeNull()
 })
 it('warns about blocked storage and recovers in memory on navigation', async () => {
@@ -315,10 +348,10 @@ it('warns about blocked storage and recovers in memory on navigation', async () 
   }
   flip()
   click(/Hard/)
-  await screen.findByRole('alert')
+  await screen.findByText(/Chưa xác nhận được/)
   view.unmount()
   state.respond = undefined
-  mount()
+  await remount()
   await screen.findByText(/Đánh giá cần xác nhận/)
   click(/Gửi lại đánh giá/)
   await screen.findByText(/Đã xác nhận đánh giá Khó/)
