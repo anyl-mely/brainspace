@@ -51,6 +51,8 @@ const returnRoutes = [
   '/app/quizzes/new',
   '/app/quizzes/:quizId',
   '/app/quizzes/:quizId/edit',
+  '/app/quiz-attempts',
+  '/app/quiz-attempts/:attemptId/result',
   '/app/quiz-attempts/:attemptId',
   '/app/flashcards',
   '/app/flashcards/new',

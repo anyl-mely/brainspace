@@ -5,6 +5,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import { checkResults } from './quiz-results.browser.mjs'
 import { startFlashcardFixture } from './flashcard-fixture.mjs'
 
 const { hash } = createRequire(new URL('../../backend/package.json', import.meta.url))('bcryptjs')
@@ -24,7 +25,14 @@ if (
 )
   throw Error('AI must be OFF')
 const manual = mode === '--manual'
-const port = manual ? 15461 : 15462
+const results = process.argv[4] === '--results'
+const port = results ? (manual ? 15471 : 15472) : manual ? 15461 : 15462
+const explanations = [
+  'useState lưu giá trị giữa các lần kết xuất. Hàm cập nhật trạng thái yêu cầu React hiển thị lại với giá trị mới.',
+  'React dùng key ổn định để nhận diện từng phần tử khi danh sách được thêm, xóa hoặc sắp xếp lại.',
+  'map tạo mảng mới. Mỗi số được nhân đôi, nên kết quả lần lượt là 2, 4 và 6.',
+  'Component cha truyền dữ liệu qua props. Component con đọc giá trị được truyền vào.',
+]
 const origin = 'http://127.0.0.1:' + port
 const route = '/app/quizzes'
 const examples = [
@@ -63,7 +71,7 @@ function inspect(value) {
       inspect(item)
     }
 }
-test('T16 · Chrome / API / PostgreSQL Test · AI OFF', async (t) => {
+test((results ? 'T17' : 'T16') + ' · Chrome / API / PostgreSQL Test · AI OFF', async (t) => {
   const { db, mock, apiPort } = await startFlashcardFixture(t, port, 'ATTEMPT')
   const browser = await chromium.launch({
     channel: 'chrome',
@@ -96,7 +104,12 @@ test('T16 · Chrome / API / PostgreSQL Test · AI OFF', async (t) => {
         optionsJson,
         correctIndex,
         topicId: topic.id,
-        explanation: 'T16 · Lời giải riêng ' + sortOrder,
+        explanation: results
+          ? explanations[sortOrder] +
+            (!manual && sortOrder === 2 && page.viewportSize().width === 320
+              ? '\nconst víDụ = "' + 'ĐồThị'.repeat(60) + '"'
+              : '')
+          : 'T16 · Lời giải riêng ' + sortOrder,
         sortOrder,
       })
     }
@@ -173,7 +186,7 @@ test('T16 · Chrome / API / PostgreSQL Test · AI OFF', async (t) => {
             await page.screenshot({
               path: join(process.env.ATTEMPT_SCREENSHOTS, name + '-' + width + '.png'),
               animations: 'disabled',
-              fullPage: true,
+              fullPage: name !== 'retry-confirm',
             })
           }
         }
@@ -230,6 +243,32 @@ test('T16 · Chrome / API / PostgreSQL Test · AI OFF', async (t) => {
         await radio('C [2, 4, 6]').click()
         await main.getByText('Đã trả lời 3/4').waitFor()
         await capture('selected')
+        if (results) {
+          await checkResults({
+            t,
+            page,
+            main,
+            dialog,
+            radio,
+            button,
+            capture,
+            db,
+            id,
+            quiz,
+            width,
+            inspect,
+            browser,
+            login,
+            url,
+          })
+          assert.equal(starts, 1)
+          assert.equal(submits, 2)
+          assert.equal(details, 0)
+          assert.equal(mock.calls, 0)
+          assert.deepEqual(errors, [])
+          await context.close()
+          return
+        }
         if (width === 768 || width === 1280) {
           await db.quiz.delete({ where: { id: quiz.id, ownerId: quiz.ownerId } })
           assert.equal((await db.quizAttempt.findUniqueOrThrow({ where: { id } })).quizId, null)

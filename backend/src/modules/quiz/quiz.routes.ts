@@ -14,7 +14,7 @@ import { roles } from '../library/library-db.js'
 import { idSchema } from '../library/library.schemas.js'
 import { createQuiz, editQuiz, generateDraft, listQuizzes } from './quiz.schemas.js'
 import { quizService } from './quiz.service.js'
-import { startInput, submitInput } from './attempt.schemas.js'
+import { historyQuery, startInput, submitInput } from './attempt.schemas.js'
 import { attemptService } from './attempt.service.js'
 
 const actor = (res: Response) => res.locals.auth as AuthIdentity
@@ -29,7 +29,12 @@ const jsonOnly: RequestHandler = (req, _res, next) => {
     throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'JSON required.')
   next()
 }
-function privateRouter(verify: VerifySession, list = false) {
+const identityEncoding: RequestHandler = (req, _res, next) => {
+  if ((req.get('Content-Encoding') ?? 'identity').toLowerCase() !== 'identity')
+    throw new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Uncompressed JSON required.')
+  next()
+}
+function privateRouter(verify: VerifySession) {
   const router = Router()
   router.use(
     (_req, res, next) => {
@@ -42,7 +47,7 @@ function privateRouter(verify: VerifySession, list = false) {
       if (!['GET', 'POST', 'PATCH', 'DELETE'].includes(req.method)) unsupported()
       if (req.originalUrl.length > 4096)
         throw new AppError(400, 'VALIDATION_ERROR', 'Query too long.')
-      if (req.method !== 'GET' || req.path !== '/' || !list) z.strictObject({}).parse(req.query)
+      if (req.method !== 'GET' || req.path !== '/') z.strictObject({}).parse(req.query)
       if (
         (req.method === 'GET' || req.method === 'DELETE') &&
         (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0)
@@ -57,6 +62,22 @@ function privateRouter(verify: VerifySession, list = false) {
 export function createAttemptRouter(db: Database, verify: VerifySession) {
   const router = privateRouter(verify)
   const attempts = attemptService(db)
+  router.get('/', async (req, res) =>
+    send(res, await attempts.history(actor(res), historyQuery.parse(req.query))),
+  )
+  router.all('/', unsupported)
+  router.post('/:id/retry', identityEncoding, jsonOnly, privateJson, async (req, res) =>
+    send(
+      res,
+      await attempts.retry(
+        actor(res),
+        idSchema.parse(req.params.id),
+        startInput.parse(req.body).requestKey,
+      ),
+      201,
+    ),
+  )
+  router.all('/:id/retry', unsupported)
   router.get('/:id', async (req, res) =>
     send(res, await attempts.get(actor(res), idSchema.parse(req.params.id))),
   )
@@ -77,7 +98,7 @@ export function createQuizRouter(
   ai?: AiService,
   from?: Date,
 ) {
-  const router = privateRouter(verify, true)
+  const router = privateRouter(verify)
   const service = quizService(db, secret, ai, from)
   // 20 x (500 + 4 x 300 + 2000 + 150) UTF-16 units at six bytes per escape + metadata.
   const bulk = privateJsonWithLimit('480kb')

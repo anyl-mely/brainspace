@@ -31,15 +31,47 @@ const player = z
     questions: z.array(z.strictObject(question)).min(1).max(20).refine(distinct),
   })
   .refine((a) => a.questions.length === a.questionCount)
-const result = z
-  .strictObject({
-    ...meta,
-    status: z.literal('SUBMITTED'),
-    totalQuestions: count,
-    correctCount: z.int().nonnegative(),
-    unansweredCount: z.int().nonnegative(),
-    submittedAt: stamp,
-    score: z.number().min(0).max(100),
+const summaryFields = {
+  ...meta,
+  status: z.literal('SUBMITTED'),
+  totalQuestions: count,
+  correctCount: z.int().nonnegative(),
+  unansweredCount: z.int().nonnegative(),
+  submittedAt: stamp,
+  score: z.number().min(0).max(100),
+}
+const summary = z
+  .strictObject(summaryFields)
+  .refine(
+    (a) =>
+      a.submittedAt >= a.createdAt &&
+      a.correctCount + a.unansweredCount <= a.totalQuestions &&
+      a.score === (a.correctCount / a.totalQuestions) * 100,
+  )
+export const historyPath = '/quiz-attempts'
+export const historyUrl = '/app' + historyPath
+export const historyKey = (scope: ReturnType<typeof useScope>) =>
+  ['quiz-history', scope[1], scope[2]] as const
+export const resultKey = (scope: ReturnType<typeof useScope>, id: string) =>
+  ['quiz-results', scope[1], scope[2], id] as const
+export const historySchema = (page: number, limit: number) =>
+  z
+    .strictObject({
+      items: z.array(summary).max(limit),
+      pagination: z.strictObject({
+        page: z.literal(page),
+        limit: z.literal(limit),
+        total: z.int().nonnegative(),
+      }),
+    })
+    .refine(
+      ({ items, pagination }) =>
+        items.length === Math.max(0, Math.min(limit, pagination.total - (page - 1) * limit)) &&
+        new Set(items.map((a) => a.id)).size === items.length,
+    )
+
+const result = summary
+  .safeExtend({
     questions: z
       .array(
         z.strictObject({
@@ -56,16 +88,15 @@ const result = z
   })
   .refine(
     (a) =>
-      a.submittedAt >= a.createdAt &&
       a.questions.length === a.totalQuestions &&
       a.questions.filter((q) => q.isCorrect).length === a.correctCount &&
       a.questions.filter((q) => q.selectedIndex === null).length === a.unansweredCount &&
       a.questions.every((q) => q.isCorrect === (q.selectedIndex === q.correctIndex)),
   )
 export type Player = z.output<typeof player>
-export type Result = Omit<z.output<typeof result>, 'questions'>
-// Only the read-only summary enters the query cache after submission.
-export function attemptSchema(id: string, source?: Player) {
+export type FullResult = z.output<typeof result>
+export type Result = z.output<typeof summary>
+export function fullAttemptSchema(id: string, source?: Player) {
   return z
     .discriminatedUnion('status', [player, result])
     .refine(
@@ -76,35 +107,25 @@ export function attemptSchema(id: string, source?: Player) {
             source.questions.length === a.questions.length &&
             source.questions.every((q, i) => q.questionKey === a.questions[i].questionKey))),
     )
-    .transform((a) => {
-      if (a.status === 'IN_PROGRESS') return a
-      const {
-        id,
-        status,
-        quizId,
-        title,
-        difficulty,
-        createdAt,
-        submittedAt,
-        totalQuestions,
-        correctCount,
-        unansweredCount,
-        score,
-      } = a
-      return {
-        id,
-        status,
-        quizId,
-        title,
-        difficulty,
-        createdAt,
-        submittedAt,
-        totalQuestions,
-        correctCount,
-        unansweredCount,
-        score,
-      }
-    })
+}
+// Player never retains solutions in its query cache.
+export function attemptSchema(id: string, source?: Player) {
+  return fullAttemptSchema(id, source).transform((a) => {
+    if (a.status === 'IN_PROGRESS') return a
+    return {
+      id: a.id,
+      status: a.status,
+      quizId: a.quizId,
+      title: a.title,
+      difficulty: a.difficulty,
+      createdAt: a.createdAt,
+      submittedAt: a.submittedAt,
+      score: a.score,
+      correctCount: a.correctCount,
+      totalQuestions: a.totalQuestions,
+      unansweredCount: a.unansweredCount,
+    }
+  })
 }
 export const attemptKey = (scope: ReturnType<typeof useScope>, id: string) =>
   ['quiz-attempts', scope[1], scope[2], id] as const
@@ -115,6 +136,8 @@ export function attemptError(e: unknown) {
     if (e.status === 401) return 'Phiên đã hết hạn. Vui lòng xác thực lại.'
     if (e.status === 403) return 'Bạn không có quyền thực hiện thao tác này.'
     if (e.status === 404) return 'Không tìm thấy lượt làm bài hoặc bài kiểm tra.'
+    if (e.code === 'ATTEMPT_NOT_SUBMITTED') return 'Bạn cần nộp bài trước khi luyện lại.'
+    if (e.code === 'NO_WRONG_QUESTIONS') return 'Bạn đã trả lời đúng tất cả các câu.'
     if (e.code === 'INVALID_ATTEMPT')
       return 'Dữ liệu bài làm không hợp lệ. Vui lòng liên hệ hỗ trợ.'
     if (e.status === 409) return 'Có thay đổi đồng thời. Hãy kiểm tra lại trạng thái.'
@@ -140,7 +163,7 @@ function restore(name: string) {
     return { values: memory, limited: true }
   }
 }
-export function useMarkers(operation: 'start' | 'submit') {
+export function useMarkers(operation: 'start' | 'submit' | 'retry') {
   const name = JSON.stringify([...useScope(), 'attempt', operation])
   const [state, set] = useState(() => restore(name))
   function remember(id: string, key?: string) {

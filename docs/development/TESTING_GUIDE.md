@@ -764,3 +764,25 @@ export AI_TUTOR_ENABLED=0 AI_DOCUMENT_INDEXING_ENABLED=0 AI_FLASHCARD_GENERATION
 `--smoke` chạy 1280×720, `--matrix` thêm 320×568, 390×844, 768×1024, 1440×900. Cổng tự động 15462, `--manual` dùng 15461, API loopback động. Đặt ATTEMPT_SCREENSHOTS trỏ tới thư mục ngoài Git nếu cần ảnh fixture. Đóng Chrome để dọn đúng tài khoản Test. Không dùng credential thật. T17 giao diện kết quả chi tiết và lịch sử thuộc #32.
 
 Hồi quy bằng `npm run test -- src/features/quiz src/features/flashcard --reporter=verbose` trong frontend, 20 tiến trình riêng. Chạy toàn bộ `npm run test` ít nhất 3 lượt với worker mặc định. Kiểm soát digest và phản hồi chậm bằng promise. Đợi mount, xác thực, đăng ký listener, dispatch và trạng thái UI tương ứng từng phản hồi. Không dùng thông báo cũ để suy ra mutation mới đã hoàn tất.
+
+## Quiz Results
+
+T16/T17 · QUIZ-04 · [Contract](../design/API_SPECIFICATION.md#quiz-results) · [DB](../design/DATABASE_DESIGN.md#quiz-results) · [UI](../design/UI_DESIGN.md#quiz-results). #31 đã được nghiệm thu và merge qua [PR #73](https://github.com/anyl-mely/brainspace/pull/73) tại `c2fa44f`. [CI main của #31](https://github.com/anyl-mely/brainspace/actions/runs/49910413972) là bằng chứng cho base.
+
+| Nhóm | Kiểm chứng | Kỳ vọng |
+|---|---|---|
+| AC1 · QR-01–04 | [Supertest](../../backend/tests/quiz.integration.test.ts) và [unit](../../backend/tests/attempt.test.ts) | Đọc đúng chủ, quyền và phiên. Trang có cùng mốc dữ liệu với tổng dù có lượt vừa nộp, thứ tự ổn định nếu trùng giờ. Chi tiết gồm cả câu không trả lời. |
+| AC2 · QR-05–08 | PostgreSQL Test, 1–20 câu, kết quả lỗi, sửa câu và chủ đề, xóa tài liệu và Quiz | Chỉ lấy sai và trống, bảo toàn thứ tự, Topic, nội dung, điểm, câu trả lời và thời gian cũ. Nguồn đúng hết hoặc chưa nộp không sinh lượt. |
+| AC2 · QR-09–11 | Hai ứng dụng và hai kết nối, chèn thao tác giữa đọc và khóa, lỗi sau insert, nộp đồng thời | Một khóa chỉ tạo một lượt. Chờ khóa và đọc lại nguồn. Rollback nguyên tử, lần nộp thành công đầu tiên quyết định kết quả. |
+| AC3 · QR-12 | [Vitest](../../frontend/src/features/quiz/Attempt.test.tsx), [Chrome](../../frontend/tests/quiz-results.browser.mjs) và hồi quy #29, #30, #31, #33 | Kiểm tra DTO mạng, URL, phân trang, xác thực, hủy, chạm đúp, mất phản hồi, đổi tài khoản, storage bị chặn và khôi phục cùng khóa. |
+
+Dùng môi trường, guard và lệnh hồi quy ở [T16](#quiz-attempts). Chạy từ gốc repo với Node 24, Chrome, PLAYWRIGHT_CORE và backend đã build. Không bật AI.
+
+```bash
+(cd frontend && node --env-file=../backend/.env.test-db tests/attempt.browser.mjs "$PLAYWRIGHT_CORE" --smoke --results)
+(cd frontend && node --env-file=../backend/.env.test-db tests/attempt.browser.mjs "$PLAYWRIGHT_CORE" --matrix --results)
+```
+
+Chế độ `--manual --results` dùng cổng 15471, tự động dùng 15472. API loopback lấy cổng trống. R01–R06 dùng tài khoản Test riêng, chọn A, A, C và bỏ trống câu cuối để được 50%. Mở lịch sử, quay lại chi tiết, sửa rồi xóa nguồn, luyện câu 2 và 4 với B, D để đạt 100%. Đóng Chrome để dọn fixture. Ở 390 px runner bỏ phản hồi sau commit và đối soát GET. Ở 1280 px gửi lại cùng mã và kiểm tra chủ khác, phiên bị thu hồi.
+
+Bằng chứng tự động tại nhánh #32 gồm 20 lượt độc lập của 81 test Quiz và Flashcard, ba lượt đầy đủ 433 test Frontend, smoke 1280×720 và matrix năm viewport. Từng lượt đều đạt. Bộ DB opt-in được chạy riêng với ca dài. Nghiệm thu thủ công của Leader và CI từ xa của #32 còn chờ.
