@@ -265,6 +265,15 @@ Phạm vi #29 gồm [danh sách và chi tiết](../../frontend/src/features/quiz
 - Trình soạn dùng bốn ô A–D, một nhóm radio chưa chọn sẵn khi thêm câu, lời giải và TopicPicker. Đổi chỗ lựa chọn giữ đúng chỉ số. Báo lỗi gần trường và đánh dấu câu cần sửa. Chặn rời trang khi còn thay đổi. Xung đột PATCH yêu cầu người dùng xác nhận trước khi tải bản mới.
 - Query theo user và role. Không lưu bản nháp, đoạn gốc hoặc proof trong bộ nhớ bền vững của trình duyệt. Chỉ lưu khóa tạo đang chờ theo người dùng, role và thao tác trong sessionStorage. Nếu storage bị chặn, đối soát chỉ khả dụng trong bộ nhớ của màn hình hiện tại. [Quy tắc đối soát](API_SPECIFICATION.md#quiz-core).
 
+#### Quiz Attempts
+
+[UI-QUIZ-03](../../frontend/src/features/quiz/Player.tsx) dùng LearnerLayout cho STUDENT và INSTRUCTOR. Từ danh sách hoặc trang quản lý, chọn **Bắt đầu làm bài** để tạo một lượt và chuyển đến `/app/quiz-attempts/:attemptId`. Không gửi POST khi chỉ mở trang. Màn hình lấy dữ liệu theo hợp đồng [Quiz Attempts](API_SPECIFICATION.md#quiz-attempts) và không lấy chi tiết của trình soạn.
+
+- Chọn một đáp án A–D bằng chuột hoặc bàn phím, đổi hoặc xóa trước khi nộp. Chọn số câu hoặc nút trước/sau để chuyển câu. Dấu ✓ cho biết đã trả lời. Hộp xác nhận cho biết số câu bỏ trống tính sai. Hủy giữ nguyên lựa chọn.
+- Khi mất phản hồi, kiểm tra GET hoặc gửi lại cùng khóa. Trong tab, payload nộp được giữ nguyên đến khi xác nhận. GET IN_PROGRESS chưa loại trừ khả năng yêu cầu trước đang xử lý. Sau reload, người dùng có thể chủ động chọn lại trên cùng lượt nếu vẫn chưa thấy kết quả. Lần ghi thành công đầu tiên có hiệu lực. Không tự nộp.
+- [Bộ nhớ phía client](../../frontend/src/features/quiz/attempt-data.ts) tách theo người dùng, role và thao tác. sessionStorage chỉ lưu UUID để khôi phục. Khi bị chặn chỉ còn bộ nhớ của tab hiện tại. Tải lại làm mất lựa chọn chưa gửi. Cảnh báo khi rời trang còn thay đổi.
+- Sau nộp chỉ hiện số đúng/tổng, phần trăm tối đa hai chữ số thập phân, số bỏ trống và thời gian theo địa phương. Giữ đường về danh sách kể cả khi nguồn đã xóa. UI-QUIZ-04 vẫn thuộc #32.
+
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/08-quiz.svg).
 
 | Screen ID / Màn hình | Route Frontend đề xuất | Actor | Truy vết yêu cầu | Quy tắc / điều kiện bàn giao |

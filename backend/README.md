@@ -15,7 +15,7 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 | [Library](src/modules/library)             | Tài liệu riêng tư, thẻ, grant tải xuống và phục hồi khi dọn tệp lỗi                                                                                   |
 | [Notes](src/modules/notes)                 | CRUD ghi chú Markdown cá nhân và liên kết tùy chọn với tài liệu cùng chủ sở hữu                                                                       |
 | [Tutor](src/modules/tutor)                 | Hội thoại riêng, hỏi đáp, lịch sử và kiểm lại trích dẫn                                                                                               |
-| [Quiz](src/modules/quiz)                   | Soạn bài riêng 1–20 câu và xác nhận [bản nháp AI](../docs/design/API_SPECIFICATION.md#quiz-core) từ tài liệu READY. Chưa có API làm bài hoặc kết quả  |
+| [Quiz](src/modules/quiz)                   | Soạn 1–20 câu, [nháp AI](../docs/design/API_SPECIFICATION.md#quiz-core) và [chấm điểm](../docs/design/API_SPECIFICATION.md#quiz-attempts)             |
 | [Flashcards](src/modules/flashcard)        | Bộ thẻ riêng, chủ đề dùng chung với lộ trình, bản nháp AI và [lịch ôn cố định](../docs/design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) độc lập với AI |
 | [Shared AI Service](src/modules/ai)        | Dịch vụ nội bộ cho generation, structured output, embedding và quota theo phiên đã xác thực                                                           |
 | [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness                                                                |

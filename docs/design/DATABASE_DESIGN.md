@@ -94,6 +94,15 @@ erDiagram
 
 `topics` được tổ chức riêng theo từng người dùng để đơn giản hóa việc kiểm tra quyền sở hữu; phần phân tích học tập chỉ tổng hợp các topic ID của người dùng hiện tại. Nếu bổ sung hệ thống phân loại chủ đề dùng chung sau này, phải thực hiện migration rõ ràng. Tài liệu có thể liên kết gián tiếp với chủ đề thông qua câu hỏi, thẻ và các mục trong lộ trình; truy vấn đề xuất đối chiếu các tài nguyên đã tạo qua những topic ID này. Có thể bổ sung quan hệ ánh xạ trực tiếp giữa tài liệu và chủ đề nếu cần. Ban đầu, danh mục khóa học có thể dùng enum được kiểm tra hợp lệ thay vì một bảng riêng.
 
+## Quiz Attempts
+
+[Service #31](../../backend/src/modules/quiz/attempt.service.ts) dùng lại QuizAttempt, QuizAnswer và [các ràng buộc](../../backend/prisma/migrations/20261207_init/migration.sql). Không cần migration, backfill, Redis hay worker.
+
+- [Giao dịch chung](../../backend/src/modules/quiz/quiz-db.ts) xác minh lại quyền, giữ khóa chia sẻ trên User và Session, rồi khóa Quiz theo chủ sở hữu bằng `FOR UPDATE` trước khi đọc. Kiểm tra lại mã lượt sau khi lấy khóa để xử lý hai tiến trình tạo đồng thời. Sửa, đổi thứ tự và xóa Quiz cũng phải lấy khóa này.
+- `snapshotJson` v1 có `version: 1`, title, difficulty và 1–20 questions theo sortOrder liên tục từ 0. Mỗi câu lưu UUID Question tại thời điểm chụp làm questionKey, prompt, bốn options, correctIndex, explanation, topic gồm id và label cùng chủ. Chỉ ghi một lần. Đọc và chấm dùng [schema snapshot](../../backend/src/modules/quiz/attempt.schemas.ts), không nối với câu hỏi hoặc chủ đề hiện tại. ID chủ đề là dữ liệu lịch sử cho khả năng đối chiếu sau này. Xóa tài liệu không ảnh hưởng. Xóa Quiz đặt quizId null, giữ cả lượt đang làm và lượt đã nộp.
+- IN_PROGRESS chưa có QuizAnswer, score và submittedAt là null. GET khóa chia sẻ dòng lượt trong khi đọc cả quan hệ. Submit dùng `FOR UPDATE` theo id và userId. Lần ghi thành công đầu tiên tạo đúng một QuizAnswer cho mỗi câu, với unique theo attemptId và snapshotQuestionKey. Câu bỏ trống có selectedIndex null và isCorrect false. Cùng transaction chuyển thành SUBMITTED, ghi thời gian server và Float `correctCount / totalQuestions * 100` trong [0, 100], không làm tròn trước khi lưu. Lỗi bất kỳ rollback cả hai bước.
+- Lần gửi sau vẫn kiểm tra membership rồi trả đúng dữ liệu đã lưu. Không thay đổi thời gian, điểm hoặc lựa chọn. Bản ghi khác phiên bản, thiếu câu, sai ánh xạ hoặc sai điểm bị từ chối 409. Fixture lịch sử của #29 chỉ chứng minh FK, không được diễn giải thành một lượt hợp lệ.
+
 ## Quiz Core
 
 [#29](API_SPECIFICATION.md#quiz-core) dùng [schema hiện có](../../backend/prisma/schema.prisma) và [ràng buộc ban đầu](../../backend/prisma/migrations/20261207_init/migration.sql), không thêm migration. Quiz giữ nguồn tùy chọn và độ khó. Question giữ `optionsJson`, chỉ số đáp án, lời giải, chủ đề và thứ tự. CHECK của DB kiểm mảng dài bốn, khoảng chỉ số và thứ tự không âm. [Schema đầu vào](../../backend/src/modules/quiz/quiz.schemas.ts) bổ sung số câu, loại phần tử, giới hạn, tính duy nhất và quy tắc chủ đề.

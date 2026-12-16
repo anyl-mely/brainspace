@@ -34,6 +34,8 @@ import {
   type Detail,
   type Summary,
 } from './quiz-data'
+import { useStart } from './use-start'
+import { StartButton, StartNotice } from './StartQuiz'
 import { Back, Retry } from './Shared'
 
 function DeleteQuiz({ quiz, done }: { quiz: Summary; done: () => void }) {
@@ -94,6 +96,7 @@ export function QuizList() {
   return <List key={useScope().join(':')} />
 }
 function List() {
+  const start = useStart()
   const [params, setParams] = useSearchParams()
   const level = levelSchema.safeParse(params.get('level')).data
   const search = params.get('search')?.slice(0, 150).trim() ?? ''
@@ -116,6 +119,7 @@ function List() {
           + Tạo bài kiểm tra
         </Link>
       </div>
+      <StartNotice start={start} items={data?.items ?? []} />
       <Panel>
         <form
           key={params.toString()}
@@ -208,6 +212,7 @@ function List() {
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-1">
+                      <StartButton start={start} id={q.id} />
                       <Link className={secondaryLinkClass} to={root + '/' + q.id + '/edit'}>
                         Sửa
                       </Link>
@@ -271,6 +276,10 @@ function Question({ q, index }: { q: Detail['questions'][number]; index: number 
   )
 }
 export function QuizDetail() {
+  return <DetailPage key={useScope().join(':') + useParams().quizId} />
+}
+function DetailPage() {
+  const start = useStart()
   const id = z.uuid().safeParse(useParams().quizId).data
   const navigate = useNavigate()
   const query = useRead(endpoint + '/' + id, detail, !!id, true)
@@ -279,6 +288,7 @@ export function QuizDetail() {
   return (
     <div key={key + id} className="mx-auto max-w-4xl space-y-4 [overflow-wrap:anywhere]">
       <Back />
+      <StartNotice start={start} items={quiz ? [quiz] : []} />
       {!id ? (
         <Alert tone="error">Đường dẫn không hợp lệ.</Alert>
       ) : query.isError ? (
@@ -293,7 +303,8 @@ export function QuizDetail() {
               description={quiz.questionCount + ' câu hỏi · ' + levelLabel[quiz.difficulty]}
             />
             <div className="flex flex-wrap gap-2">
-              <Link to={root + '/' + id + '/edit'} className={primaryLinkClass}>
+              <StartButton start={start} id={quiz.id} />
+              <Link to={root + '/' + id + '/edit'} className={secondaryLinkClass}>
                 Chỉnh sửa
               </Link>
               <DeleteQuiz quiz={quiz} done={() => void navigate(root, { replace: true })} />

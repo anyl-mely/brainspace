@@ -1,21 +1,17 @@
-import { createHash } from 'node:crypto'
+import { lockQuiz, quizReceipt, quizScope } from './quiz-db.js'
 import type { Database } from '../../database/client.js'
 import type { Prisma } from '../../generated/prisma/client.js'
 import { AppError } from '../../shared/app-error.js'
 import type { AiService } from '../ai/index.js'
 import type { AuthIdentity } from '../auth/auth.middleware.js'
-import { requireRole } from '../auth/require-role.js'
 import { resolveTopic } from '../learning-path/learning-path.service.js'
 import { confirmSource, enabled } from '../library/draft-source.js'
 import {
-  lockIndexSession,
   lockSource,
   missing,
   newest,
   pageArgs,
-  roles,
   searchTitle,
-  write,
   type Tx,
 } from '../library/library-db.js'
 import { draft } from './draft.js'
@@ -44,22 +40,7 @@ function summary(
   }
 }
 export function receiptId(owner: string, key: string) {
-  const bytes = createHash('sha256')
-    .update(JSON.stringify(['quiz-create/v1', owner, key]))
-    .digest()
-    .subarray(0, 16)
-  bytes[6] = (bytes[6]! & 15) | 128
-  bytes[8] = (bytes[8]! & 63) | 128
-  const s = bytes.toString('hex')
-  return [s.slice(0, 8), s.slice(8, 12), s.slice(12, 16), s.slice(16, 20), s.slice(20)].join('-')
-}
-// The same parent lock must precede any future snapshot operation.
-async function lockQuiz(tx: Tx, ownerId: string, id: string) {
-  const [row] = await tx.$queryRaw<
-    { updatedAt: Date }[]
-  >`SELECT updated_at AS "updatedAt" FROM quizzes WHERE owner_id=${ownerId}::uuid AND id=${id}::uuid FOR UPDATE`
-  if (!row) throw missing()
-  return row.updatedAt
+  return quizReceipt(['quiz-create/v1', owner, key])
 }
 async function saveQuestions(tx: Tx, ownerId: string, quizId: string, rows: EditQuiz['questions']) {
   for (const [sortOrder, q] of rows.entries()) {
@@ -79,23 +60,7 @@ async function saveQuestions(tx: Tx, ownerId: string, quizId: string, rows: Edit
   }
 }
 export function quizService(db: Database, secret: string, ai?: AiService, from?: Date) {
-  function scoped<T>(
-    actor: AuthIdentity,
-    run: (tx: Tx, ownerId: string) => Promise<T>,
-    isolation?: 'RepeatableRead',
-  ) {
-    return write(
-      db,
-      actor,
-      async (tx) => {
-        await lockIndexSession(tx, actor)
-        const result = await run(tx, actor.id)
-        await requireRole(tx, actor, roles)
-        return result
-      },
-      isolation,
-    )
-  }
+  const scoped = quizScope(db)
   return {
     list(actor: AuthIdentity, query: ListQuizzes) {
       return scoped(
@@ -175,6 +140,7 @@ export function quizService(db: Database, secret: string, ai?: AiService, from?:
     edit(actor: AuthIdentity, id: string, input: EditQuiz) {
       return scoped(actor, async (tx, ownerId) => {
         const current = await lockQuiz(tx, ownerId, id)
+        if (!current) throw missing()
         if (+current !== +input.expectedUpdatedAt)
           throw new AppError(409, 'CONFLICT', 'Resource changed. Reload it.')
         const { title, difficulty, questions } = input
@@ -201,7 +167,7 @@ export function quizService(db: Database, secret: string, ai?: AiService, from?:
     },
     remove(actor: AuthIdentity, id: string) {
       return scoped(actor, async (tx, ownerId) => {
-        await lockQuiz(tx, ownerId, id)
+        if (!(await lockQuiz(tx, ownerId, id))) throw missing()
         await tx.quiz.delete({ where: { id, ownerId }, select: { id: true } })
       })
     },

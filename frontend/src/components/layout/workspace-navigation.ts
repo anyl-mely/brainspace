@@ -160,7 +160,7 @@ export function getActiveNavigationItem(
   sections: readonly NavigationSection[],
   pathname: string,
 ): NavigationItem | undefined {
-  const path = normalizePath(pathname)
+  const path = normalizePath(pathname).replace(/^\/app\/quiz-attempts\//, '/app/quizzes/')
   let best: NavigationItem | undefined
   for (const section of sections) {
     for (const item of section.items) {

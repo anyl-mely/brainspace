@@ -265,7 +265,8 @@ it('keeps manual validation inline when AI is disabled and moves the selected an
   expect(screen.queryByText(question.explanation)).toBeNull()
   click('Xem đáp án và lời giải')
   expect(screen.getByText(question.explanation)).toBeTruthy()
-  expect(screen.queryByText(/Bắt đầu làm bài|Nộp bài|Điểm số/)).toBeNull()
+  expect(btn('Bắt đầu làm bài').matches(':disabled')).toBe(false)
+  expect(screen.queryByText(/Nộp bài|Điểm số/)).toBeNull()
   click('Xóa')
   fireEvent.click(within(screen.getByRole('dialog')).getByText('Xóa bài kiểm tra'))
   await screen.findByText('Chưa có bài kiểm tra')
@@ -391,7 +392,10 @@ it.each([
     expect(state.writes.map((w) => w.body.requestKey)).toEqual([key, key])
     expect(Object.values(sessionStorage)).toEqual([key])
     cleanup()
-    mount(root + '/new')
+    // Let the restored editor subscribe before an immediate reconciliation response.
+    await act(async () => {
+      mount(root + '/new')
+    })
     await screen.findByText('Kiểm tra kết quả')
     state.committed = true
     click('Kiểm tra kết quả')

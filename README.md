@@ -17,12 +17,13 @@ BrainSpace là một không gian học tập cá nhân dành cho sinh viên và 
 | [Embedding và retrieval #25](docs/architecture/AI_SERVICE.md#embedding-và-retrieval) | Lập chỉ mục sau khi chủ sở hữu xác nhận phiên bản đã xem, kiểm tra toàn bộ nguồn trước khi truy xuất pgvector nội bộ trên một tài liệu READY. AI tắt mặc định. [Nghiệm thu an toàn bằng Git Bash](docs/development/TESTING_GUIDE.md#embedding-và-retrieval) |
 | [Gia sư AI #27](docs/design/API_SPECIFICATION.md#gia-sư-ai) | Hội thoại riêng với một tài liệu READY, đối chiếu đoạn gốc và trang PDF. Tutor tắt mặc định. [Kiểm thử OFF và MOCK](docs/development/TESTING_GUIDE.md#gia-sư-ai) |
 | [Bài kiểm tra #29](docs/design/API_SPECIFICATION.md#quiz-core) | Soạn bộ 1–20 câu hỏi riêng, sửa và xóa. Tạo bản nháp từ tài liệu READY cần xác nhận gửi, đối chiếu nguồn và lưu riêng. AI tắt mặc định. [Kiểm thử T15](docs/development/TESTING_GUIDE.md#quiz-core) |
+| [Làm bài #31](docs/design/API_SPECIFICATION.md#quiz-attempts) | Chụp bộ câu hỏi lúc bắt đầu, chấm trên server và xem điểm sau nộp. [Kiểm thử T16](docs/development/TESTING_GUIDE.md#quiz-attempts) |
 | [Thẻ ghi nhớ #30](docs/design/API_SPECIFICATION.md#thẻ-ghi-nhớ) | Soạn và sửa bộ thẻ riêng, dùng chung chủ đề với lộ trình. Bản nháp AI từ tài liệu READY cần xác nhận trước khi gửi và khi lưu. [Kiểm thử](docs/development/TESTING_GUIDE.md#thẻ-ghi-nhớ) |
 | [Ôn thẻ #33](docs/design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) | Mở Ôn tập từ Dashboard hoặc danh sách bộ thẻ. Lật từng thẻ, tự đánh giá theo BR-08 và xem số thẻ đến hạn từ server. [Kiểm thử T18/T19](docs/development/TESTING_GUIDE.md#ôn-tập-thẻ-ghi-nhớ) |
 
 ## Module chưa triển khai đầy đủ
 
-- **Placeholder:** Learner Analytics. Làm bài và chấm điểm (#31), kết quả và lịch sử (#32) đang chờ. Tạo lộ trình bằng AI (PATH-02) chưa triển khai.
+- **Placeholder:** Learner Analytics. Kết quả chi tiết và lịch sử (#32) đang chờ. Tạo lộ trình bằng AI (PATH-02) chưa triển khai.
 - **Planned:** Knowledge Graph, Gamification & Community và Notification & Learning Reminder. Phạm vi theo baseline được ghi trong [Functional Specification](FUNCTIONAL_SPECIFICATION.md).
 - **Spike:** Quy trình RAG với Gemini, PDF/TXT và trích dẫn được thử nghiệm riêng. [RAG Provider Spike](docs/design/RAG_PROVIDER_SPIKE.md)
 

@@ -738,3 +738,29 @@ Windows 15/12/2026, `feature/smart-notes-core` từ `a742362`, PostgreSQL 17.12 
 | GitHub Actions | Xem kết quả BrainSpace CI theo commit trong mục Checks của PR dành cho Issue #23. |
 
 **Các bước kiểm tra lại.** Với dữ liệu thử, mở hai phiên khác tài khoản. Kiểm tra liên kết chỉ liệt kê tài liệu riêng, truy cập trực tiếp ghi chú khác chủ bị chặn. Thử lưu khi mạng lỗi, xem lại Markdown và thoát khi chưa lưu. Xóa tài liệu từ Library rồi mở lại ghi chú để đối chiếu tiêu đề, nội dung và trạng thái không liên kết. Khi xóa ghi chú đã liên kết, kiểm tra tài liệu vẫn mở được.
+
+## Quiz Attempts
+
+T16 · QUIZ-03 · BR-07 · [API](../design/API_SPECIFICATION.md#quiz-attempts) · [Dữ liệu](../design/DATABASE_DESIGN.md#quiz-attempts) · [UI](../design/UI_DESIGN.md#quiz-attempts).
+
+| AC | Kiểm chứng | Kết quả yêu cầu |
+|---|---|---|
+| AC1 | AT-01–03 và AT-08–11 trong [Supertest và PostgreSQL](../../backend/tests/quiz.integration.test.ts) | Snapshot nguyên phiên bản kể cả khi sửa hoặc xóa, kiểm tra quyền và trạng thái phiên, không lộ đáp án trên mạng |
+| AC2 | AT-04–07 và AT-12 cùng [unit](../../backend/tests/attempt.test.ts) | Ghi đủ câu kể cả bỏ trống, độ chính xác Float, rollback sau ghi đáp án, hai kết nối tranh chấp vẫn cùng biên nhận |
+| AC3 | [Vitest](../../frontend/src/features/quiz/Attempt.test.tsx) và [Chrome](../../frontend/tests/attempt.browser.mjs) | Khóa thao tác lặp, khôi phục theo cùng mã, kiểm tra body trước nộp, bàn phím và 5 kích thước màn hình |
+| AT-13 | T15, #27, #30, #33 và dashboard | Giữ nguyên các luồng cũ, dùng provider giả khi kiểm thử AI |
+
+Chạy `npm run check` trong mỗi package với Node 24.23.0, npm 11.21.3 và VITE_API_BASE_URL như CI. Suite DB dùng lại guard T15. Các lệnh Git Bash sau yêu cầu DB Test đã chuẩn bị trên 127.0.0.1:5434, user brainspace_app, database brainspace_test, pgvector, build Backend hiện hành, Chrome và đường dẫn tuyệt đối tới playwright-core/index.mjs qua PLAYWRIGHT_CORE. Chạy từ gốc repo.
+
+```bash
+unset DATABASE_URL MIGRATION_DATABASE_URL JWT_SECRET
+export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+export AI_API_KEY='' GEMINI_API_KEY='' GOOGLE_API_KEY='' AI_GEMINI_FREE_TIER_CONFIRMED=0
+export AI_TUTOR_ENABLED=0 AI_DOCUMENT_INDEXING_ENABLED=0 AI_FLASHCARD_GENERATION_ENABLED=0 AI_QUIZ_GENERATION_ENABLED=0
+(cd backend && node --env-file=.env.test-db node_modules/vitest/vitest.mjs run tests/quiz.integration.test.ts)
+(cd frontend && node --env-file=../backend/.env.test-db tests/attempt.browser.mjs "$PLAYWRIGHT_CORE" --matrix)
+```
+
+`--smoke` chạy 1280×720, `--matrix` thêm 320×568, 390×844, 768×1024, 1440×900. Cổng tự động 15462, `--manual` dùng 15461, API loopback động. Đặt ATTEMPT_SCREENSHOTS trỏ tới thư mục ngoài Git nếu cần ảnh fixture. Đóng Chrome để dọn đúng tài khoản Test. Không dùng credential thật. T17 giao diện kết quả chi tiết và lịch sử thuộc #32.
+
+Hồi quy bằng `npm run test -- src/features/quiz src/features/flashcard --reporter=verbose` trong frontend, 20 tiến trình riêng. Chạy toàn bộ `npm run test` ít nhất 3 lượt với worker mặc định. Kiểm soát digest và phản hồi chậm bằng promise. Đợi mount, xác thực, đăng ký listener, dispatch và trạng thái UI tương ứng từng phản hồi. Không dùng thông báo cũ để suy ra mutation mới đã hoàn tất.
