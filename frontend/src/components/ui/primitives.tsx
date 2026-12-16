@@ -46,7 +46,7 @@ export function SelectInput({ className, ...props }: ComponentPropsWithoutRef<'s
   return <select {...props} className={cx(fieldClass, className)} />
 }
 
-export function TextArea({ className, ...props }: ComponentPropsWithoutRef<'textarea'>) {
+export function TextArea({ className, ...props }: ComponentPropsWithRef<'textarea'>) {
   return <textarea {...props} className={cx(fieldClass, 'resize-y', className)} />
 }
 

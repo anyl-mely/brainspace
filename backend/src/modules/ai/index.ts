@@ -9,12 +9,22 @@ export type { AiService, AiResult } from './ai.service.js'
 export type { AiProvider, ProviderMetadata } from './ai-provider.js'
 
 export function indexingAi(db: Database, env: NodeJS.ProcessEnv = process.env) {
-  if (env.AI_DOCUMENT_INDEXING_ENABLED !== '1' || env.NODE_ENV === 'test') return
+  if (env.AI_DOCUMENT_INDEXING_ENABLED === '1') return aiConsumers(db, env).indexing
+}
+
+export function aiConsumers(
+  db: Database,
+  env: NodeJS.ProcessEnv = process.env,
+): { indexing?: AiService; tutor?: AiService } {
+  const indexing = env.AI_DOCUMENT_INDEXING_ENABLED === '1'
+  const tutor = env.AI_TUTOR_ENABLED === '1'
+  if ((!indexing && !tutor) || env.NODE_ENV === 'test') return {}
   try {
-    return createSharedAiService(db, env)
+    const ai = createSharedAiService(db, env)
+    return { ...(indexing && { indexing: ai }), ...(tutor && { tutor: ai }) }
   } catch {
-    console.warn('document_indexing_unavailable')
-    return
+    console.warn(indexing && !tutor ? 'document_indexing_unavailable' : 'ai_service_unavailable')
+    return {}
   }
 }
 

@@ -1,7 +1,7 @@
-import { isUtf8 } from 'node:buffer'
-import { Router, json, type Response } from 'express'
+import { privateJson } from '../../middlewares/private-json.js'
+import { Router, type Response } from 'express'
 import type { Database } from '../../database/client.js'
-import { AppError } from '../../shared/app-error.js'
+
 import {
   authenticate,
   authorize,
@@ -28,26 +28,7 @@ export function createNotesRouter(db: Database, verify: VerifySession) {
     authorize(...roles),
   )
 
-  // Validate bytes before JSON decoding can silently replace malformed UTF-8.
-  const parse = json({
-    limit: '100kb',
-    strict: true,
-    verify(_req, _res, buffer, encoding) {
-      if (encoding !== 'utf-8' || !isUtf8(buffer)) throw new Error('Invalid UTF-8.')
-    },
-  })
-  router.use((req, res, next) =>
-    parse(req, res, (error?: unknown) => {
-      if (
-        error &&
-        typeof error === 'object' &&
-        'type' in error &&
-        error.type === 'entity.verify.failed'
-      )
-        return next(new AppError(400, 'VALIDATION_ERROR', 'Invalid UTF-8.'))
-      next(error)
-    }),
-  )
+  router.use(privateJson)
   router.get('/', async (req, res) =>
     send(res, await notes.list(actor(res), notesQuery.parse(req.query))),
   )

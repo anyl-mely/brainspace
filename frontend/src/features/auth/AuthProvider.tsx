@@ -6,6 +6,7 @@ import type { AuthState } from './auth.types'
 import { AccountContext } from './account.context'
 import { apiRequest } from '../../lib/api/api-client'
 import { ApiError } from '../../lib/api/api-error'
+import { clearOwnerTurns } from '../tutor/pending-turn'
 import {
   loginAccount,
   logoutAccount,
@@ -28,8 +29,13 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
   const apply = useCallback(
     (next: AccountSession) => {
       const previous = session.current
-      if (previous && (previous.user.id !== next.user.id || previous.user.role !== next.user.role))
+      if (
+        previous &&
+        (previous.user.id !== next.user.id || previous.user.role !== next.user.role)
+      ) {
+        clearOwnerTurns(previous.user.id)
         queryClient.clear()
+      }
       session.current = next
       setState({ status: 'authenticated', user: { id: next.user.id, role: next.user.role } })
     },
@@ -38,6 +44,7 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
 
   const clearLocalSession = useCallback(() => {
     generation.current++
+    if (session.current) clearOwnerTurns(session.current.user.id)
     session.current = null
     queryClient.clear()
     setState({ status: 'unauthenticated', user: null })

@@ -202,14 +202,14 @@ describe('Workspace navigation composition', () => {
     renderWorkspace('/profile', 'STUDENT')
     const nav = openNavigation('Không gian học tập')
     expect(nav.getByRole('link', { name: 'Gia sư AI' })).toBeTruthy()
-    expect(nav.getAllByText('Chưa mở')).toHaveLength(4)
+    expect(nav.getAllByText('Chưa mở')).toHaveLength(3)
     const notes = nav.getByRole('link', { name: 'Ghi chú' })
     expect(notes.hasAttribute('aria-description')).toBe(false)
     expect(notes.getAttribute('href')).toBe('/app/notes')
     const library = nav.getByRole('link', { name: 'Thư viện kiến thức' })
     expect(library.hasAttribute('aria-description')).toBe(false)
     expect(library.getAttribute('href')).toBe('/app/library')
-    for (const name of ['Gia sư AI', 'Bài kiểm tra', 'Thẻ ghi nhớ', 'Phân tích học tập']) {
+    for (const name of ['Bài kiểm tra', 'Thẻ ghi nhớ', 'Phân tích học tập']) {
       expect(nav.getByRole('link', { name }).getAttribute('aria-description')).toBe(
         'Tính năng chưa khả dụng',
       )
@@ -217,8 +217,8 @@ describe('Workspace navigation composition', () => {
     expect(
       nav.getByRole('link', { name: 'Lộ trình học tập' }).hasAttribute('aria-description'),
     ).toBe(false)
-    expect(nav.getByRole('link', { name: 'Gia sư AI' }).getAttribute('aria-description')).toBe(
-      'Tính năng chưa khả dụng',
+    expect(nav.getByRole('link', { name: 'Gia sư AI' }).hasAttribute('aria-description')).toBe(
+      false,
     )
     expect(
       nav.getByRole('link', { name: 'Khóa học của tôi' }).hasAttribute('aria-description'),

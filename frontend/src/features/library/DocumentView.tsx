@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { z } from 'zod'
 import {
   Alert,
@@ -10,7 +10,7 @@ import {
   TextInput,
 } from '../../components/ui/primitives'
 import { ConfirmationDialog } from '../../components/ui/ConfirmationDialog'
-import { cx } from '../../components/ui/styles'
+import { cx, secondaryLinkClass } from '../../components/ui/styles'
 import { ApiError } from '../../lib/api/api-error'
 import { useCourseNavigation } from '../course/course-navigation'
 import { CourseNavigationDialog } from '../course/CourseNavigationDialog'
@@ -439,6 +439,11 @@ function Actions({ doc, edit }: { doc: DocumentDetail; edit: () => void }) {
       <Button variant="secondary" onClick={edit}>
         Chỉnh sửa
       </Button>
+      {doc.status === 'READY' && (
+        <Link className={secondaryLinkClass} to="/app/tutor" state={{ documentId: doc.id }}>
+          Hỏi Gia sư AI
+        </Link>
+      )}
       <Button
         variant="ghost"
         className="text-red-700 enabled:hover:bg-red-50"
@@ -474,7 +479,8 @@ function Actions({ doc, edit }: { doc: DocumentDetail; edit: () => void }) {
           }
         >
           Tệp “{doc.title}” sẽ bị xóa vĩnh viễn. Ghi chú và tài nguyên học tập liên quan được giữ
-          lại nhưng sẽ mất liên kết đến tài liệu này.
+          lại nhưng sẽ mất liên kết đến tài liệu này. Lịch sử hội thoại vẫn được giữ. Bạn có thể xóa
+          riêng trong Gia sư AI.
         </ConfirmationDialog>
       )}
     </div>

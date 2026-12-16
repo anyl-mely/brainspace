@@ -182,6 +182,15 @@ export function useChange() {
         command.method === 'DELETE' &&
         (!error || (error instanceof ApiError && error.code === 'CLEANUP_PENDING'))
       if (deleted) client.removeQueries({ queryKey: [...key, command.path] })
+      if (deleted && command.path.startsWith('/documents/')) {
+        client.removeQueries({ queryKey: ['tutor'], type: 'inactive' })
+        await client.invalidateQueries({ queryKey: ['tutor'] })
+        if (typeof BroadcastChannel !== 'undefined') {
+          const channel = new BroadcastChannel('brainspace-tutor')
+          channel.postMessage('refresh')
+          channel.close()
+        }
+      }
       await client.invalidateQueries({
         queryKey: key,
         predicate: (q) => !deleted || q.queryKey.at(-1) !== command.path,

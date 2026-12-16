@@ -245,6 +245,16 @@ Hộp thoại giữ ID và `updatedAt` lúc mở. Nếu GET trả bản khác, �
 | UI-TUTOR-01 — Danh sách và tạo hội thoại | `/app/tutor` | STUDENT / INSTRUCTOR | AI-01/04 | Một hội thoại chọn đúng một tài liệu READY thuộc owner. Không cho chọn tài liệu PROCESSING/FAILED. |
 | UI-TUTOR-02 — Hỏi đáp và nguồn | `/app/tutor/:conversationId` | STUDENT / INSTRUCTOR | AI-02/03/04/05; NFR-05 | Không bịa citation; TXT không gán trang giả; xóa tài liệu thì chặn retrieval. Không hiển thị trả lời giả thành công. |
 
+[Danh sách](../../frontend/src/features/tutor/TutorList.tsx) tìm theo tiêu đề, phân trang và xác nhận trước khi xóa. Tạo mới từ bộ chọn tìm kiếm tài liệu READY hoặc từ **Hỏi Gia sư AI** trong Thư viện. Chỉ ghi sau khi người học bấm **Tạo hội thoại**.
+
+[Hội thoại](../../frontend/src/features/tutor/TutorChat.tsx) hiển thị tiêu đề, tài liệu, lịch sử mới nhất và nút tải thêm tin cũ. Gợi ý chỉ soạn nháp. Trước lần gửi đầu, hộp thoại ưu tiên **Hủy**, nêu câu hỏi, phạm vi gửi cho Google Gemini và lưu ý gói miễn phí. Chấp thuận chỉ tồn tại trong bộ nhớ của màn hình, gắn với người dùng, phiên, hội thoại và nguồn. Các lượt sau vẫn có chỉ báo và gửi xác nhận rõ ràng. Lỗi đã xác định giữ nháp để người học chủ động thử lại.
+
+Nếu chưa rõ lượt gửi đã được lưu hay chưa, giao diện khóa gửi và cho **Kiểm tra lại lịch sử** hoặc tải tin cũ. Chỉ tin USER có đúng [biên nhận UUIDv8](API_SPECIFICATION.md#gia-sư-ai) mới xác nhận lượt đang chờ. Đọc lịch sử trống vẫn giữ khóa. Để tạo lượt mới khi chưa tìm thấy biên nhận, người học phải chọn **Bỏ theo dõi lượt này**, xác nhận riêng rồi tự gửi. Lượt cũ vẫn có thể hoàn tất và lượt mới có thể tiêu thêm hạn mức.
+
+[Trạng thái chờ](../../frontend/src/features/tutor/pending-turn.ts) chỉ lưu `requestKey` trong `sessionStorage` của tab theo người dùng và hội thoại. Tải lại trang chỉ đọc lịch sử. Nếu trình duyệt chặn lưu trữ, khóa chỉ tồn tại trong bộ nhớ đến khi tải lại trang. Đăng xuất, đổi tài khoản hoặc xóa hội thoại sẽ dọn khóa tương ứng.
+
+Câu trả lời hiển thị dạng văn bản. Nút mở đoạn gốc gọi [API kiểm quyền](API_SPECIFICATION.md#gia-sư-ai), đánh dấu quote, cho soạn câu hỏi giải thích. Xóa tài liệu tại tab khác thông báo làm mới qua BroadcastChannel, kiểm tra lại khi trở về tab và định kỳ. Mất nguồn ẩn trích dẫn và khóa gửi. Xóa lịch sử riêng trong danh sách.
+
 ### 08 — Quiz: tạo, luyện tập và kết quả
 
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/08-quiz.svg).

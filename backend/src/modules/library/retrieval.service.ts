@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Database } from '../../database/client.js'
+import type { AppError } from '../../shared/app-error.js'
 import type { AiService } from '../ai/index.js'
 import type { AuthIdentity } from '../auth/auth.middleware.js'
 import { requireRole } from '../auth/require-role.js'
@@ -40,10 +41,22 @@ function bounded(rows: RetrievedChunk[]) {
 }
 
 type Snapshot = Awaited<ReturnType<typeof checkIndexSource>>['chunks']
+type RetrievalChecks = {
+  requestKey: string
+  expected: Snapshot
+  guard: (tx: Tx) => Promise<void>
+  onMissing: () => AppError
+}
 
-async function ready(tx: Tx, actor: AuthIdentity, id: string, expected?: Snapshot) {
+async function ready(
+  tx: Tx,
+  actor: AuthIdentity,
+  id: string,
+  expected?: Snapshot,
+  onMissing?: () => AppError,
+) {
   await lockIndexSession(tx, actor)
-  await lockSource(tx, actor.id, id)
+  await lockSource(tx, actor.id, id, onMissing)
   const { chunks } = await checkIndexSource(tx, actor.id, id, { stage: 'retrieve', expected })
   await requireRole(tx, actor, roles)
   return chunks
@@ -52,16 +65,31 @@ async function ready(tx: Tx, actor: AuthIdentity, id: string, expected?: Snapsho
 // Internal only. Consumers must authorize their own operation and recheck sources on later use.
 export function createRetrievalService(db: Database, ai: AiService) {
   return {
-    async retrieve(identity: AuthIdentity, input: z.input<typeof request>) {
+    async retrieve(
+      identity: AuthIdentity,
+      input: z.input<typeof request>,
+      checks?: RetrievalChecks,
+    ) {
       const actor = { ...identity }
       const { documentId, question, topK } = request.parse(input)
       const text = queryInput(question)
-      const snapshot = await write(db, actor, (tx) => ready(tx, actor, documentId))
-      const [vector] = await embedBatch(ai, actor, [text], async (tx) => {
-        await ready(tx, actor, documentId, snapshot)
-      })
+      const verify = async (tx: Tx, expected?: Snapshot) => {
+        const chunks = await ready(tx, actor, documentId, expected, checks?.onMissing)
+        await checks?.guard(tx)
+        return chunks
+      }
+      const snapshot = await write(db, actor, (tx) => verify(tx, checks?.expected))
+      const [vector] = await embedBatch(
+        ai,
+        actor,
+        [text],
+        async (tx) => {
+          await verify(tx, snapshot)
+        },
+        checks?.requestKey,
+      )
       return write(db, actor, async (tx) => {
-        await ready(tx, actor, documentId, snapshot)
+        await verify(tx, snapshot)
         const rows = await tx.$queryRaw<RetrievedChunk[]>`
           SELECT c.id AS "chunkId", c.content, 1 - (c.embedding <=> ${vector}::vector) AS similarity,
             c.chunk_index AS "chunkIndex", c.segment_index AS "segmentIndex", c.page_start AS page,
