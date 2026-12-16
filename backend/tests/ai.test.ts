@@ -342,15 +342,147 @@ function gemini(body: unknown, status = 200) {
 describe('Gemini Developer API adapter', () => {
   it('withholds HTTP when the dispatch transaction denies the final slot', async () => {
     const { ai, fetch, usage } = gemini({})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     usage.dispatch.mockRejectedValue(new AiError('QUOTA_EXCEEDED'))
     await expect(ai.generateText(identity, request)).rejects.toMatchObject({
       reason: 'QUOTA_EXCEEDED',
       status: 429,
     })
     expect(fetch).not.toHaveBeenCalled()
+    expect(warn).not.toHaveBeenCalled()
     expect(usage.cancel).toHaveBeenCalledExactlyOnceWith('usage-id')
     expect(usage.finish).not.toHaveBeenCalled()
   })
+  it.each([
+    [400, 'INVALID_ARGUMENT', 'Response schema has too many states', 'SCHEMA_COMPLEXITY'],
+    [400, 'INVALID_ARGUMENT', 'Unknown schema field: maxLength', 'SCHEMA_OR_FORMAT'],
+    [503, 'UNAVAILABLE', 'The model is experiencing high demand', 'CAPACITY'],
+    [503, 'UNAVAILABLE', 'service unavailable', 'HTTP_ERROR'],
+    [429, 'RESOURCE_EXHAUSTED', 'quota exceeded', 'HTTP_ERROR'],
+    [400, 'untrusted-secret', 'untrusted-message', 'HTTP_ERROR'],
+  ] as const)(
+    'reports only allowlisted fields for %i %s %#',
+    async (status, rpc, message, hint) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const privateData = [
+        env.AI_API_KEY,
+        request.prompt,
+        request.context[0],
+        request.requestKey,
+        identity.id,
+      ].join(' ')
+      const { ai, fetch, usage } = gemini(
+        {
+          error: {
+            code: status,
+            status: rpc,
+            message: message + ' ' + privateData,
+            details: [{ field: privateData }],
+          },
+          headers: { authorization: privateData },
+        },
+        status,
+      )
+      const result = await ai
+        .generateStructured(identity, request, schema)
+        .catch((error: unknown) => error)
+      expect(result).toMatchObject({ status: status === 429 ? 429 : 503 })
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(usage.finish).toHaveBeenCalledExactlyOnceWith('usage-id', 'FAILED', null)
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String))
+      expect(JSON.parse(warn.mock.calls[0]![0])).toEqual({
+        event: 'gemini_upstream_failure',
+        operation: 'GENERATE_STRUCTURED',
+        httpStatus: status,
+        rpcStatus: rpc === 'untrusted-secret' ? 'UNKNOWN' : rpc,
+        hint,
+        ...(message.includes('maxLength') && { keyword: 'maxLength' }),
+      })
+      expect(JSON.stringify(result)).not.toContain('gemini_upstream_failure')
+    },
+  )
+
+  it('distinguishes a network failure without logging the exception, URL or arbitrary cause', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { ai, fetch } = gemini({})
+    fetch.mockRejectedValue(
+      new TypeError(request.prompt, { cause: { code: 'ECONNRESET', url: env.AI_API_KEY } }),
+    )
+    await expect(
+      ai.embed(identity, { requestKey: request.requestKey, inputs: ['input'] }),
+    ).rejects.toMatchObject({ status: 503 })
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String))
+    expect(JSON.parse(warn.mock.calls[0]![0])).toEqual({
+      event: 'gemini_upstream_failure',
+      operation: 'EMBED',
+      httpStatus: null,
+      hint: 'ECONNRESET',
+    })
+  })
+
+  it('enforces string bounds locally even if Gemini returns a longer value', async () => {
+    const { ai, fetch, usage } = gemini({
+      candidates: [
+        {
+          finishReason: 'STOP',
+          content: { parts: [{ text: '{"items":[{"name":"too long"}]}' }] },
+        },
+      ],
+    })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await expect(ai.generateStructured(identity, request, schema)).rejects.toMatchObject({
+      status: 502,
+    })
+    const wire = JSON.parse(String(fetch.mock.calls[0]![1]?.body)).generationConfig
+      .responseJsonSchema
+    const array = wire.properties.items
+    expect(array).toMatchObject({ type: 'array', minItems: 1, maxItems: 2 })
+    expect(array.items.properties.name).toMatchObject({
+      type: 'string',
+      minLength: 1,
+      maxLength: 5,
+    })
+    expect(usage.finish).toHaveBeenCalledExactlyOnceWith('usage-id', 'FAILED', null)
+    expect(JSON.parse(warn.mock.calls[0]![0])).toMatchObject({ stage: 'ZOD', code: 'too_big' })
+  })
+
+  it.each([
+    [
+      { candidates: [{ finishReason: 'secret-finish' }] },
+      { stage: 'CANDIDATE', finish: 'OTHER_OR_MISSING' },
+    ],
+    [{ modelVersion: 'private/version' }, { stage: 'MODEL_VERSION' }],
+    [{ usageMetadata: { totalTokenCount: -1 } }, { stage: 'TOKEN_COUNT' }],
+    [
+      { usageMetadata: { totalTokenCount: 1, candidatesTokenCount: 2 } },
+      { stage: 'OUTPUT_TOKENS' },
+    ],
+    [
+      { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: ' ' }] } }] },
+      { stage: 'OUTPUT' },
+    ],
+    [{}, { stage: 'JSON' }],
+  ] as const)(
+    'diagnoses rejected SDK responses without exposing output %#',
+    async (overrides, expected) => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const { ai, fetch } = gemini({
+        candidates: [{ finishReason: 'STOP', content: { parts: [{ text: 'private-not-json' }] } }],
+        ...overrides,
+      })
+      await expect(ai.generateStructured(identity, request, schema)).rejects.toMatchObject({
+        status: 502,
+      })
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String))
+      expect(JSON.parse(warn.mock.calls[0]![0])).toEqual({
+        event: 'ai_response_rejected',
+        operation: 'GENERATE_STRUCTURED',
+        ...expected,
+      })
+    },
+  )
+
   it('requests JSON with a bounded schema and reports the served version and token total', async () => {
     const { ai, fetch } = gemini({
       candidates: [

@@ -87,6 +87,8 @@ Giới hạn byte là kiểm tra cục bộ trước khi đặt chỗ. Không d�
 
 Gemini nhận `application/json` và `responseJsonSchema`. Provider có thể giới hạn tập từ khóa JSON Schema hỗ trợ. Sau khi nhận kết quả, service parse JSON rồi chạy lại Zod, kể cả các ràng buộc cục bộ. JSON hỏng, dư hoặc thiếu trường bắt buộc, sai kiểu hay vượt giới hạn đều thất bại. Không tự sửa JSON, không trả bản nháp dở dang. Schema hợp lệ không đảm bảo nội dung đúng sự thật hoặc có quyền truy cập. Module sử dụng phải kiểm tra nguồn, liên kết, quyền và các quy tắc nghiệp vụ riêng.
 
+[Gemini 3.5 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite) hỗ trợ structured output. SDK 3.7.0 gửi nguyên `responseJsonSchema` vào `generationConfig` của `generateContent` v1beta cùng `responseMimeType`. Không đặt thêm `responseSchema`. [Tập từ khóa Google công bố](https://ai.google.dev/gemini-api/docs/generate-content/structured-output) có `maxItems` và `additionalProperties`, không bảo đảm thực thi `maxLength`. Zod tiếp tục kiểm tra độ dài, trường dư, ID nguồn trong context và quote nguyên văn trước khi ghi SUCCESS.
+
 ## Quota Policy v1.0
 
 Team Leader đã duyệt 20 lượt generation **đã bắt đầu dispatch** mỗi user mỗi ngày UTC. `GENERATE_TEXT` và `GENERATE_STRUCTURED` dùng chung quota. Chat sau này phải đi qua một trong hai hàm này. `EMBED` ghi usage và token riêng, dùng chung giới hạn đồng thời, không trừ lượt generation. Cấu hình chỉ chấp nhận các giá trị đã duyệt cho `AI_DAILY_REQUEST_LIMIT`, `AI_MAX_CONCURRENT_REQUESTS` và `AI_TIMEOUT_MS`.
@@ -140,9 +142,15 @@ Một reservation có tối đa một lần gọi SDK. Tắt retry tự động 
 
 Lỗi phiên giữ 401 và lỗi role giữ 403. Không chuyển tiếp raw error, stack, nội dung phản hồi hay thông tin xác thực.
 
+### Chẩn đoán lỗi Gemini
+
+- [Adapter](../../backend/src/modules/ai/gemini.provider.ts) chỉ ghi `gemini_upstream_failure` khi đã vào transport và lời gọi SDK ném lỗi. `httpStatus` lấy từ HTTP response, null nếu chưa nhận được response. [Bộ lọc](../../backend/src/modules/ai/gemini-diagnostics.ts) chỉ trả mã RPC và nhãn đã định sẵn. `hint` giúp khoanh vùng, không đủ để kết luận nguyên nhân. Không ghi exception, header, URL, prompt, nội dung, ID hay payload.
+- `ai_response_rejected` phân biệt candidate chưa hoàn chỉnh, metadata, giới hạn đầu ra, JSON và Zod. Với Tutor, `check` có thể là `ANSWER`, `CITATIONS`, `SOURCE` hoặc `QUOTE`. Chỉ ghi lỗi Zod đầu tiên. `SOURCE` báo mã nguồn ngoài context. `QUOTE` báo ít nhất một trích dẫn không khớp nguyên văn với đoạn mang mã nguồn tương ứng. Không ghi giá trị hay đường dẫn lỗi do model cung cấp.
+- 503 ở UI có thể đến từ các nhánh khác nhau. Ví dụ HTTP 400 hoặc 503 từ Gemini đều có thể thành `PROVIDER_UNAVAILABLE`. Đối chiếu mốc dispatch, kết quả usage và sự kiện của đúng lần gửi. Không suy ra mã upstream từ `FAILED`, thời gian phản hồi hoặc `tokenCount` null. Không tự gửi lại.
+
 ## Quyền riêng tư và điều kiện bật
 
-Giữ `AI_GEMINI_FREE_TIER_CONFIRMED=0` và không cung cấp key cho CI. Chỉ đặt `1` sau khi người phụ trách xác minh tier, hạn mức dự án, quyền dùng dữ liệu và cách giữ key an toàn. Cờ là xác nhận của người vận hành, không kiểm tra billing hay bảo đảm miễn phí. Dịch vụ không kích hoạt billing. Chưa xác minh tier thật và chưa chạy live smoke cho #26.
+Giữ `AI_GEMINI_FREE_TIER_CONFIRMED=0` và không cung cấp key cho CI. Chỉ đặt `1` sau khi người phụ trách xác minh tier, hạn mức dự án, quyền dùng dữ liệu và cách giữ key an toàn. Cờ là xác nhận của người vận hành, không kiểm tra billing hay bảo đảm miễn phí. Dịch vụ không kích hoạt billing. Xem [đối chiếu lượt Tutor trên Development](../development/TESTING_GUIDE.md#đối-chiếu-gemini-trên-development).
 
 Theo [đánh giá quyền riêng tư của spike](../design/RAG_PROVIDER_SPIKE.md#52-data-privacy), dữ liệu gửi tới dịch vụ miễn phí có thể được dùng để cải thiện sản phẩm và được con người xem xét. Chỉ dùng fixture tổng hợp được phép. Không gửi dữ liệu cá nhân, tài liệu riêng tư hay bí mật. Trước khi đưa AI vào sản phẩm, cần duyệt điều khoản và hiển thị thông báo cho người dùng về dữ liệu được gửi, mục đích, bên nhận và giới hạn xử lý. Kiểm tra ownership và trạng thái tài nguyên tại consumer. Không ghi key, prompt, context, kết quả hoặc thông tin cá nhân vào log.
 

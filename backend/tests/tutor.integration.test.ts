@@ -9,7 +9,7 @@ import { createDatabase, type Database } from '../src/database/client.js'
 import { createAccountRouter } from '../src/modules/account/account.routes.js'
 import { createAiService } from '../src/modules/ai/ai.service.js'
 import { createAiUsage } from '../src/modules/ai/ai-usage.service.js'
-import type { AiProvider } from '../src/modules/ai/index.js'
+import { createSharedAiService, type AiProvider } from '../src/modules/ai/index.js'
 import type { GenerationInput } from '../src/modules/ai/ai-provider.js'
 import type { AuthIdentity } from '../src/modules/auth/auth.middleware.js'
 import { createSessionVerifier } from '../src/modules/auth/session-verifier.js'
@@ -375,6 +375,142 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
       expect(await logs()).toMatchObject([{ status: 'FAILED', dispatchedAt: expect.any(Date) }])
       expect(await count(id)).toBe(0)
     })
+    it('runs the Tutor PDF schema through the pinned Gemini SDK and accounts for each actual dispatch', async () => {
+      const { id } = await fixture(true)
+      const pdfQuote = 'The useEffect hook synchronizes a React component with an external system.'
+      const grounded = { ...valid, citations: [{ sourceId: 'S1', quote: pdfQuote }] }
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      const http = vi.fn<typeof fetch>()
+      vi.stubGlobal('fetch', http)
+      try {
+        const ai = createSharedAiService(db, {
+          AI_API_KEY: 'fixture-only',
+          AI_GEMINI_FREE_TIER_CONFIRMED: '1',
+        })
+        const server = createApp(config, {
+          tutorRouter: createTutorRouter(db, createSessionVerifier(db, secret), ai),
+        })
+        const embedded = () => Response.json({ embeddings: [{ values: vector() }] })
+        const generated = (value: unknown) =>
+          Response.json({
+            usageMetadata: { totalTokenCount: 37, candidatesTokenCount: 12 },
+            candidates: [
+              { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(value) }] } },
+            ],
+          })
+        const first = body()
+        await request(server).post(messages(id)).set(auth, foreign).send(first).expect(404)
+        await ask(id, { ...first, confirmProviderTransfer: false }, server).expect(400)
+        expect(http).not.toHaveBeenCalled()
+        http.mockResolvedValueOnce(embedded()).mockResolvedValueOnce(
+          Response.json(
+            {
+              error: { status: 'INVALID_ARGUMENT', message: 'Invalid response schema ' + pdfQuote },
+            },
+            { status: 400 },
+          ),
+        )
+        const failed = await ask(id, first, server).expect(503)
+        expect(failed.body.error.code).toBe('SERVICE_UNAVAILABLE')
+        expect(JSON.stringify(failed.body)).not.toContain(pdfQuote)
+        expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String))
+        expect(JSON.parse(warn.mock.calls[0]![0])).toEqual({
+          event: 'gemini_upstream_failure',
+          operation: 'GENERATE_STRUCTURED',
+          httpStatus: 400,
+          rpcStatus: 'INVALID_ARGUMENT',
+          hint: 'SCHEMA_OR_FORMAT',
+        })
+        await ask(id, first, server).expect(409)
+        expect(http).toHaveBeenCalledTimes(2)
+        expect(await logs()).toMatchObject([
+          { requestKey: first.requestKey, dispatchedAt: expect.any(Date), status: 'FAILED' },
+        ])
+        expect(await count(id)).toBe(0)
+        const [url, init] = http.mock.calls[1]!
+        expect(String(url)).toBe(
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+        )
+        const generation = JSON.parse(String(init?.body)).generationConfig
+        expect(generation).toMatchObject({
+          responseMimeType: 'application/json',
+          maxOutputTokens: 1024,
+          responseJsonSchema: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['status', 'answer', 'citations'],
+            properties: {
+              status: { enum: ['answered', 'insufficient'] },
+              answer: { type: 'string' },
+              citations: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  additionalProperties: false,
+                  required: ['sourceId', 'quote'],
+                },
+              },
+            },
+          },
+        })
+        expect(generation.responseSchema).toBeUndefined()
+        const fields = generation.responseJsonSchema.properties
+        expect(fields.citations.maxItems).toBeGreaterThanOrEqual(1)
+        expect(fields.citations.maxItems).toBeLessThanOrEqual(3)
+        expect(fields.citations.items.properties.sourceId.maxLength).toBe(2)
+        expect(fields.answer.maxLength).toBe(6000)
+        expect(fields.citations.items.properties.quote.maxLength).toBe(240)
+        for (const invalid of [
+          { ...grounded, answer: 'x'.repeat(6001) },
+          { ...grounded, citations: [{ sourceId: 'S1', quote: 'invented' }] },
+          { ...grounded, citations: [{ ...grounded.citations[0], page: 999 }] },
+          { ...grounded, citations: [{ sourceId: 'S9', quote: pdfQuote }] },
+          { ...grounded, answer: 'See page 999.' },
+          { ...grounded, citations: [] },
+        ]) {
+          http.mockResolvedValueOnce(embedded()).mockResolvedValueOnce(generated(invalid))
+          expect((await ask(id, body(), server).expect(502)).body.error.code).toBe(
+            'AI_INVALID_RESPONSE',
+          )
+          expect(await count(id)).toBe(0)
+        }
+        http.mockResolvedValueOnce(embedded()).mockResolvedValueOnce(generated(grounded))
+        const result = await ask(id, body(), server).expect(201)
+        expect(result.body.data.assistant.citations).toMatchObject([{ page: 3, quote: pdfQuote }])
+        expect(await count(id)).toBe(2)
+        expect(http).toHaveBeenCalledTimes(16)
+        const rejected = warn.mock.calls.slice(1).map(([line]) => JSON.parse(line))
+        expect(rejected).toEqual(
+          [
+            { code: 'too_big' },
+            { code: 'custom', check: 'QUOTE' },
+            { code: 'unrecognized_keys' },
+            { code: 'custom', check: 'SOURCE' },
+            { code: 'custom', check: 'ANSWER' },
+            { code: 'custom', check: 'CITATIONS' },
+          ].map((reason) => ({
+            event: 'ai_response_rejected',
+            operation: 'GENERATE_STRUCTURED',
+            stage: 'ZOD',
+            ...reason,
+          })),
+        )
+        const usage = await logs()
+        expect(usage).toHaveLength(8)
+        expect(usage.every((row) => row.dispatchedAt !== null)).toBe(true)
+        expect(usage.find((row) => row.requestKey === first.requestKey)).toMatchObject({
+          status: 'FAILED',
+          tokenCount: null,
+        })
+        const returned = usage.filter((row) => row.tokenCount === 37)
+        expect(returned.filter((row) => row.status === 'FAILED')).toHaveLength(6)
+        expect(returned.filter((row) => row.status === 'SUCCESS')).toHaveLength(1)
+      } finally {
+        vi.unstubAllGlobals()
+        warn.mockRestore()
+      }
+    }, 20000)
+
     it('F-02 rejects fabricated attributions before usage success even with a real page 3 quote', async () => {
       const { id } = await fixture(true)
       const citations = [

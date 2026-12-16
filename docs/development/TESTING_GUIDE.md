@@ -537,6 +537,38 @@ Windows, 15/12/2026, working tree `feature/shared-ai-service-core` trên `bef240
 
 **Nghiệm thu bổ sung sau phê duyệt.** Dev B review [provider interface](../../backend/src/modules/ai/ai-provider.ts) và quy ước định dạng. Sau khi xác minh tier và quyền xử lý dữ liệu, dùng môi trường smoke cô lập đã được phép, key ngoài Git và fixture tổng hợp. Kiểm ba hàm qua factory với phiên thử nghiệm, đối chiếu model/version, độ trễ, schema, dimension 768, token nếu có và trạng thái usage. Chỉ ghi bằng chứng đã khử thông tin riêng. Không dùng tài liệu người dùng hoặc ghi usage vào Development.
 
+### Đối chiếu Gemini trên Development
+
+Ngày 16/12/2026, `fix/gemini-live-generation` từ `3f6306f`, giờ UTC+7. Dùng hội thoại và PDF React tổng hợp đã lập chỉ mục. Đã đối chiếu tệp với fixture trong repo, không lập chỉ mục lại. Chỉ đối chiếu DB ở chế độ đọc. Mỗi lượt bên dưới có một query EMBED thành công cùng khóa với generation và generation đã dispatch.
+
+| Giờ dispatch | Phản hồi UI | Generation | Tin USER khớp biên nhận |
+|---|---|---|---|
+| 11:43:13 | 503 theo báo cáo ban đầu | FAILED, không có tokenCount, khoảng 0,51 giây | 0 |
+| 12:01:42 | 502 AI_INVALID_RESPONSE khi tái hiện một lần qua UI | FAILED, tổng 584 token, khoảng 2,90 giây | 0 |
+| 12:04:22 | Team Leader xác nhận thành công trên UI | SUCCESS, tổng 561 token, khoảng 2,05 giây | 1 |
+| 12:09:25 | Lần đầu hỏi về State và useState, UI báo lỗi | FAILED, tổng 599 token, khoảng 4,28 giây | 0 |
+| 12:09:41 | Team Leader chủ động bấm Thử lại | SUCCESS, tổng 570 token, khoảng 4,09 giây | 1 |
+| 13:21:24 | Lượt hỏi gộp thành công | SUCCESS, tổng 788 token, khoảng 5,19 giây | 1 |
+| 13:22:01 | UI báo dịch vụ tạm thời không xử lý được yêu cầu | FAILED, không có tokenCount, khoảng 0,50 giây | 0 |
+| 13:39:35 | API trả 201 | SUCCESS, tổng 611 token, khoảng 1,23 giây | 1 |
+| 13:39:53 | API trả 502 `AI_INVALID_RESPONSE` | FAILED, tổng 452 token, khoảng 4,92 giây | 0 |
+
+Đối chiếu các lượt trong bảng bằng khóa dùng chung giữa hai operation và biên nhận UUIDv8. Lượt useEffect thành công có một cặp tin và hai nguồn trang 3. Lượt State thành công có một cặp tin và hai nguồn trang 2. Ở mỗi lượt, hai quote khớp nguyên văn với hai chunk riêng của PDF. Lượt lỗi không lưu câu hỏi, nên việc ghép lần đầu với lần thử lại dựa vào thời điểm và báo cáo UI.
+
+Tiến trình khởi động lúc 12:00:53, không tự nạp lại. Bốn lượt từ 12:01 đến 12:09 dùng cùng chỉ dẫn, schema, SDK và model. Không có sự kiện `gemini_upstream_failure` trong các lượt này. [Shared AI Service](../../backend/src/modules/ai/ai.service.ts) chỉ gán tổng token sau khi SDK trả kết quả. Hai lượt FAILED có token trong khoảng này đã bị loại khi kiểm tra đầu ra, tương ứng nhánh 502. Khi ấy chưa có log phân biệt candidate, metadata, JSON, schema và quy tắc citation. Chưa đủ bằng chứng kết luận sai quote hoặc một điều kiện cụ thể.
+
+Lượt 503 ban đầu xảy ra trước khi có chẩn đoán upstream. Lượt 13:22 đã chạy bản có chẩn đoán nhưng không còn log của tiến trình đó. Cả hai lượt đều thiếu bằng chứng về mã HTTP và lý do từ Google. Lượt thành công xác nhận khả năng xử lý schema hiện có. Không quy kết thành công cho việc sửa schema, thay model hoặc bật billing.
+
+**Lượt 13:39 đã xác minh.** Bộ ghi tạm ngoài repo ghép từng POST với trạng thái HTTP upstream và sự kiện Backend. Cả hai lượt đều nhận HTTP 200 từ Gemini cho EMBED và GENERATE. Lượt thứ hai ghi `ai_response_rejected` lúc 13:39:57.918 với `stage=ZOD`, `code=custom`, `check=QUOTE`. Ít nhất một quote không xuất hiện nguyên văn trong đoạn ứng với `sourceId` theo [quy tắc Tutor](../../backend/src/modules/tutor/answer.ts). Backend từ chối toàn bộ phản hồi, không lưu cặp tin nhắn. Generation đã dispatch vẫn tính vào hạn mức. Log không chứa nội dung để xác định ký tự nào khác biệt. Kết quả này chỉ áp dụng cho lượt đã ghi nhận.
+
+[Giao diện](../../frontend/src/features/tutor/TutorChat.tsx) phân biệt phản hồi không xác minh được, dịch vụ không sẵn sàng và timeout. Lỗi xác định giữ nháp, giải thích thử lại có thể tính thêm hạn mức. [Kiểm thử](../../frontend/src/features/tutor/Tutor.test.tsx) xác minh 401, 429, 502, 503, 504 đều không tự gửi lại. Lượt chưa rõ kết quả tiếp tục đối chiếu biên nhận.
+
+Kiểm thử tự động dùng HTTP giả với [SDK đã ghim](../../backend/tests/ai.test.ts) và [Tutor trên PostgreSQL Test](../../backend/tests/tutor.integration.test.ts). Đã đối chiếu body HTTP của fixture 1, 2 và 3 nguồn khớp từng byte với bản gốc. `npm run check` Backend đạt 368 PASS, 178 SKIPPED theo opt-in. 9 suite PostgreSQL đạt 177 PASS, gồm 29 Tutor, 24 AI và 46 Embedding. Ca dài gia hạn lease SKIPPED trong lượt thường, chạy riêng PASS trong khoảng 195 giây. Xem [ý nghĩa của log](../architecture/AI_SERVICE.md#chẩn-đoán-lỗi-gemini).
+
+`npm run check` Frontend đạt 350 PASS, Vite cảnh báo chunk trên 500 kB. [Chrome 159](../../frontend/tests/tutor.browser.mjs) với provider giả đạt 5/5 kích thước. Smoke OFF và MOCK đều PASS. GitHub Actions NOT RUN.
+
+**Kiểm tra lại sau lượt 13:39.** Node 24.23.0, Vitest `run --maxWorkers=3` đạt 368 PASS và 178 SKIPPED ở Backend, 350 PASS ở Frontend. Chạy riêng `tests/ai.integration.test.ts` và `tests/tutor.integration.test.ts` với `--no-file-parallelism` trên PostgreSQL Test có pgvector 0.8.7 đạt 53 PASS. Ca PDF dùng HTTP giả xác nhận quote sai trả 502, ghi `QUOTE`, usage FAILED, không lưu tin nhắn. Quote đúng trả 201 và trích dẫn trang 3. Chạy lại `OFF --smoke` và `MOCK --smoke` đều PASS ở 1280×720. Không chạy lại ma trận 5 kích thước hoặc gửi thêm yêu cầu Gemini.
+
 ## Smart Notes Core
 
 [#23](https://github.com/anyl-mely/brainspace/issues/23) · [API](../design/API_SPECIFICATION.md#smart-notes-core) · [Giao diện](../design/UI_DESIGN.md#06--ghi-chú-cá-nhân) · [Schema](../../backend/prisma/schema.prisma). Dùng Node 24.23.0, npm 11.21.3. Chạy `npm run check` và `npm audit` trong cả `backend/` và `frontend/`. Trên Windows, [quy tắc LF](../../.gitattributes) cho `notes.browser.mjs` khớp Prettier.

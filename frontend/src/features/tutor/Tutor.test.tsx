@@ -96,7 +96,6 @@ function open(path = route) {
     lost: false,
     requests: [] as RequestInit[],
     read: [] as URL[],
-    error: 0,
     post: undefined as (() => Promise<Response>) | undefined,
     failHistory: false,
     older: [] as unknown[],
@@ -118,8 +117,6 @@ function open(path = route) {
       if (init.method === 'POST') {
         state.requests.push(init)
         if (state.post) return state.post()
-        if (state.error)
-          return fail(state.error, state.error === 401 ? 'UNAUTHENTICATED' : 'AI_QUOTA_EXCEEDED')
         state.items = [sender, response]
         return ok({ user: sender, assistant: response })
       }
@@ -207,18 +204,26 @@ it('requires consent, escapes untrusted output, rechecks a TXT excerpt and never
   expect(state.requests).toHaveLength(1)
   expect(state.read.some((u) => decodeURIComponent(u.href).includes('Hỏi thử'))).toBe(false)
 })
-it.each([401, 429])(
+it.each([
+  [401, 'UNAUTHENTICATED', /Phiên đã hết hạn/],
+  [429, 'AI_QUOTA_EXCEEDED', /hết lượt/],
+  [502, 'AI_INVALID_RESPONSE', /không thể xác minh phản hồi.*chưa lưu/],
+  [503, 'SERVICE_UNAVAILABLE', /tạm thời không xử lý được yêu cầu/],
+  [504, 'UPSTREAM_TIMEOUT', /phản hồi quá lâu/],
+] as const)(
   'does not replay a %i, keeps draft, requires explicit retry with new key',
-  async (status) => {
+  async (status, code, message) => {
     const { state } = open()
-    state.error = status
+    state.post = async () => fail(status, code)
     await attempt()
     fireEvent.click(button('Đồng ý gửi'))
-    await screen.findByRole('alert')
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(message)
+    if (status >= 500) expect(alert.textContent).toMatch(/lượt hỏi mới.*hạn mức/)
     expect(draft().value.trim()).toBe('Hỏi thử')
     expect(state.requests).toHaveLength(1)
     expect(screen.queryByText(/private debug/)).toBeNull()
-    state.error = 0
+    state.post = undefined
     await waitFor(() => expect(button('Thử lại').hasAttribute('disabled')).toBe(false))
     fireEvent.click(button('Thử lại'))
     await screen.findByText(response.body)

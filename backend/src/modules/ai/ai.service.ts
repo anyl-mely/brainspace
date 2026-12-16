@@ -122,6 +122,7 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
     let dispatched = false
     let tokenCount: number | null = null
     let result: AiResult<R>
+    let stage: 'TOKEN_COUNT' | 'MODEL_VERSION' | 'OUTPUT_TOKENS' | 'OUTPUT' | undefined
     try {
       const response = await execute(
         call,
@@ -132,18 +133,31 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
         },
         timeoutMs,
       )
-      if (response.tokenCount !== undefined)
+      if (response.tokenCount !== undefined) {
+        stage = 'TOKEN_COUNT'
         tokenCount = tokenCountSchema.parse(response.tokenCount)
+        stage = undefined
+      }
       if (response.value === undefined) throw new AiError('INVALID_PROVIDER_RESPONSE')
+      stage = 'MODEL_VERSION'
       const modelVersion =
         response.modelVersion === undefined ? null : versionSchema.parse(response.modelVersion)
+      stage = 'OUTPUT_TOKENS'
       const outputTokens = tokenCountSchema.optional().parse(response.outputTokens)
       if (tokenCount !== null && outputTokens !== undefined && outputTokens > tokenCount)
         throw new AiError('INVALID_PROVIDER_RESPONSE')
+      stage = 'OUTPUT'
       result = { value: validate(response.value, outputTokens), tokenCount, modelVersion }
     } catch (error) {
       if (dispatched) await usage.finish(id, 'FAILED', tokenCount)
       else await usage.cancel(id)
+      if (
+        operation === 'GENERATE_STRUCTURED' &&
+        stage &&
+        (error instanceof z.ZodError ||
+          (error instanceof AiError && error.reason === 'INVALID_PROVIDER_RESPONSE'))
+      )
+        console.warn(JSON.stringify({ event: 'ai_response_rejected', operation, stage }))
       throw error instanceof AppError ? error : new AiError('INVALID_PROVIDER_RESPONSE')
     }
     // If finalization is uncertain, withhold the result and never overwrite a possible SUCCESS.
