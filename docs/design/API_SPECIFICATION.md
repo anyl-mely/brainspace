@@ -264,6 +264,16 @@ Lỗi input 400, phiên 401, role 403, sai chủ hoặc tài nguyên không tồ
 - Mốc phiên bản dùng ISO UTC chính xác đến mili giây. Generate và confirm dùng phiên bản tài liệu đã xem. PATCH dùng phiên bản tài nguyên cần sửa. Lỗi 409 khi phiên bản, chữ ký, chỉ mục hoặc trạng thái không còn hợp lệ. 429 theo hạn mức, 502 khi đầu ra không đạt, 503 khi dịch vụ tắt hoặc không sẵn sàng, 504 khi hết thời gian. Lỗi giữa các nhóm không trả bản nháp dở dang.
 - Khi tạo bộ hoặc thêm thẻ, server gán [ID biên nhận](DATABASE_DESIGN.md#bộ-thẻ-và-chủ-đề). Trùng khóa với tài nguyên còn tồn tại trả 409. Nếu mất phản hồi, đối chiếu bằng GET với `receiptId` trên danh sách tương ứng trước khi gửi lại thủ công với cùng khóa. Không gửi khóa tạo hoặc chữ ký qua URL. Mỗi lần chủ động tạo lại bằng AI cần xác nhận mới và có thể dùng thêm hạn mức.
 
+### Ôn tập thẻ ghi nhớ
+
+Áp dụng cùng envelope, quyền, kiểm tra phiên và no-store của FLASH-01. UUID được chuẩn hóa về chữ thường. Mọi mốc thời gian là ISO UTC độ chính xác mili giây.
+
+- GET `/flashcards/due?page=1&limit=20` trả 200 với `{asOf, items, pagination:{page,limit,total}}`. Chỉ nhận page 1–100000, limit 1–100. Cùng một snapshot đếm và lấy các thẻ có bộ và chủ đề thuộc người gọi, `dueAt <= asOf` theo giờ server, tăng dần theo `dueAt, id`. Mỗi item gồm `id, front, back, topic:{id,label}, deck:{id,title}, dueAt, updatedAt`. Dashboard và danh sách bộ lấy total với limit=1.
+- POST `/flashcards/:id/reviews` nhận đúng `{rating, requestKey, expectedUpdatedAt, repeatOfReviewId?}`. Dùng UUIDv4 mới cho một đánh giá, giữ nguyên payload khi gửi lại. Trả 201 khi tạo, 200 khi phát lại cùng khóa và rating trên cùng thẻ. Data gồm `{review:{id,flashcardId,rating,reviewedAt,nextDueAt,updatedAt}, current:{updatedAt,dueAt}}`. Phiên bản trong review là phiên bản thẻ ngay sau lần ghi đó. Biên nhận bất biến, current mô tả thẻ tại lúc xử lý yêu cầu và có thể đã thay đổi.
+- Sau khi kiểm quyền và khóa, đối chiếu khóa trước phiên bản và hạn. Khác rating trả 409 `REVIEW_KEY_CONFLICT`. Ghi mới cần phiên bản hiện hành (409 `STALE_CARD`) và thẻ đến hạn (409 `CARD_NOT_DUE`). Nếu có `repeatOfReviewId`, phải là ID của AGAIN trên chính thẻ, khớp phiên bản và lịch hiện hành (409 `INVALID_REPEAT`), kể cả khi đã đến hạn. Đây là cách duy nhất để ôn sớm.
+- Server ghi lịch từ reviewedAt trong cùng giao dịch. AGAIN cộng 10 phút, HARD cộng 24 giờ, GOOD cộng 72 giờ, EASY cộng 168 giờ. Trong phiên mở, AGAIN quay về cuối hàng đợi với phiên bản mới. Khi đóng phiên, lịch đã ghi vẫn có hiệu lực. Không gửi lại tự động khi mất phản hồi.
+- POST `/flashcards/review-status` chỉ đọc, nhận `{flashcardId,requestKey,expectedUpdatedAt}` trong JSON để tránh đưa khóa vào URL. Khi gửi lại gặp 404/409 sau khi mất phản hồi, người học có thể kiểm tra riêng trong phạm vi tài khoản. Trả 200 với `{state}`. `UNAVAILABLE` nghĩa là không có thẻ khả dụng của người gọi (kể cả ID ngoài quyền), không kết luận lịch sử trước khi xóa. `SUPERSEDED` nghĩa là phiên bản đã thay đổi và không có biên nhận cho khóa này trong cùng snapshot. Hai trạng thái này cho phép kết thúc đối chiếu mà không cộng tiến độ. `REPLAY` yêu cầu tiếp tục dùng đúng thao tác cũ, kể cả khi server chưa thấy khóa và phiên bản vẫn khớp.
+
 ## Thiết kế ban đầu và lịch sử hợp đồng
 
 Các mục dưới đây giữ baseline và ví dụ thiết kế của BrainSpace 1.0. Xem [Learning Path Core](#learning-path-core) cho hợp đồng thủ công hiện hành. Tham khảo [Module Status](../development/MODULE_STATUS.md) trước khi dùng một endpoint trong mục này.
@@ -399,7 +409,7 @@ Bản triển khai `POST /conversations/:id/messages` bổ sung khóa chống tr
 
 Server kiểm tra khóa câu hỏi theo snapshot, tính câu bỏ trống là sai và chấm điểm nguyên tử đúng một lần; gửi lại request sẽ trả kết quả đã lưu mà không thay đổi điểm. Phản hồi sau khi nộp gồm đáp án đúng, lời giải và phần tổng hợp. Không nhận điểm do client gửi lên.
 
-`POST /flashcards/:id/reviews`: `{ "rating":"GOOD", "requestKey":"unique-client-generated-id" }` → review ID và nextDueAt. Từ chối mức đánh giá không hợp lệ; cùng một khóa sẽ trả kết quả trước đó; timestamp do server xác định.
+Ví dụ ban đầu của `POST /flashcards/:id/reviews` chỉ có rating và requestKey. [Hợp đồng #33 hiện hành](#ôn-tập-thẻ-ghi-nhớ) yêu cầu thêm expectedUpdatedAt và dùng UUIDv4 cho requestKey.
 
 `GET /analytics/topics?days=7`: mỗi mục gồm topicId, label, correctCount, answeredCount, accuracy (có thể null), classification; dưới 5 câu trả lời được coi là chưa đủ dữ liệu. `GET /analytics/recommendations` trả các hành động ôn thẻ đến hạn và củng cố topic yếu, liên kết tới tài nguyên hiện có; không tạo ID không tồn tại.
 

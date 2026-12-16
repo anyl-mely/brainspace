@@ -15,6 +15,7 @@ import { createDatabase } from '../../backend/dist/database/client.js'
 import { createAccountRouter } from '../../backend/dist/modules/account/account.routes.js'
 import { createSessionVerifier } from '../../backend/dist/modules/auth/session-verifier.js'
 import { createCourseRouter } from '../../backend/dist/modules/course/course.routes.js'
+import { createFlashcardRouter } from '../../backend/dist/modules/flashcard/flashcard.routes.js'
 
 const { hash } = createRequire(new URL('../../backend/package.json', import.meta.url))('bcryptjs')
 const { chromium } = await import(
@@ -64,6 +65,7 @@ async function serve(t, db) {
       throw new Error('Mail is disabled in this test')
     }),
     courseRouter: createCourseRouter(db, verifySession),
+    flashcardRouter: createFlashcardRouter(db, verifySession, secret),
   })
   process.env.VITE_API_BASE_URL = origin + '/api/v1'
   const { output } = await build({ envFile: false, build: { write: false }, logLevel: 'error' })
@@ -179,6 +181,11 @@ test('Learner dashboard with Express and PostgreSQL', async (t) => {
         const next = main.getByRole('link', { name: 'Tiếp tục học', exact: true })
         await next.waitFor()
         await main.getByText('Xin chào, Minh Anh!').waitFor()
+        await main.getByText('0 thẻ', { exact: true }).waitFor()
+        assert.equal(
+          await main.getByRole('link', { name: 'Ôn tập' }).getAttribute('href'),
+          '/app/flashcards/review',
+        )
         assert.equal(await next.getAttribute('href'), nextPath)
         assert.deepEqual(await main.locator('dd').allTextContents(), ['3', '1', '1', '3'])
         assert.deepEqual(

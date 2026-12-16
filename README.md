@@ -17,6 +17,7 @@ BrainSpace là một không gian học tập cá nhân dành cho sinh viên và 
 | [Embedding và retrieval #25](docs/architecture/AI_SERVICE.md#embedding-và-retrieval) | Lập chỉ mục sau khi chủ sở hữu xác nhận phiên bản đã xem, kiểm tra toàn bộ nguồn trước khi truy xuất pgvector nội bộ trên một tài liệu READY. AI tắt mặc định. [Nghiệm thu an toàn bằng Git Bash](docs/development/TESTING_GUIDE.md#embedding-và-retrieval) |
 | [Gia sư AI #27](docs/design/API_SPECIFICATION.md#gia-sư-ai) | Hội thoại riêng với một tài liệu READY, đối chiếu đoạn gốc và trang PDF. Tutor tắt mặc định. [Kiểm thử OFF và MOCK](docs/development/TESTING_GUIDE.md#gia-sư-ai) |
 | [Thẻ ghi nhớ #30](docs/design/API_SPECIFICATION.md#thẻ-ghi-nhớ) | Soạn và sửa bộ thẻ riêng, dùng chung chủ đề với lộ trình. Bản nháp AI từ tài liệu READY cần xác nhận trước khi gửi và khi lưu. [Kiểm thử](docs/development/TESTING_GUIDE.md#thẻ-ghi-nhớ) |
+| [Ôn thẻ #33](docs/design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) | Mở Ôn tập từ Dashboard hoặc danh sách bộ thẻ. Lật từng thẻ, tự đánh giá theo BR-08 và xem số thẻ đến hạn từ server. [Kiểm thử T18/T19](docs/development/TESTING_GUIDE.md#ôn-tập-thẻ-ghi-nhớ) |
 
 ## Module chưa triển khai đầy đủ
 

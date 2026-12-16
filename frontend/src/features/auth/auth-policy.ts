@@ -50,6 +50,7 @@ const returnRoutes = [
   '/app/quizzes',
   '/app/flashcards',
   '/app/flashcards/new',
+  '/app/flashcards/review',
   '/app/flashcards/:deckId',
   '/app/analytics',
   '/instructor',

@@ -12,11 +12,22 @@ import {
 } from '../src/modules/flashcard/flashcard.schemas.js'
 import { batchKey, batchSchema, sample } from '../src/modules/flashcard/draft.js'
 import { chunkDocument } from '../src/modules/library/chunk-document.js'
+import { nextDueAt } from '../src/modules/flashcard/schedule.js'
 import { z } from 'zod'
 vi.mock('../src/modules/ai/gemini.provider.js', () => ({
   createGeminiProvider: () => ({ metadata: { dimension: 768 } }),
 }))
 const card = { front: '  Hỏi 😀  ', back: 'Đáp', topicLabel: ' Ｒeact  19 ' }
+it.each([
+  ['AGAIN', '2026-03-08T07:05:00.123Z'],
+  ['HARD', '2026-03-09T06:55:00.123Z'],
+  ['GOOD', '2026-03-11T06:55:00.123Z'],
+  ['EASY', '2026-03-15T06:55:00.123Z'],
+] as const)('BR-08 %s uses elapsed UTC time across daylight saving', (rating, expected) => {
+  const start = new Date('2026-03-08T06:55:00.123Z')
+  expect(nextDueAt(start, rating).toISOString()).toBe(expected)
+  expect(start.toISOString()).toBe('2026-03-08T06:55:00.123Z')
+})
 const base = { requestKey: randomUUID(), mode: 'manual', title: ' Tiêu đề ' }
 const generation = {
   documentId: randomUUID(),

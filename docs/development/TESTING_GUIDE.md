@@ -55,8 +55,8 @@ GitHub Actions báo SUCCESS cho ba job frontend, backend và rag-spike ở cả 
 | T15 | QUIZ-01/02 | AI trả lựa chọn hoặc chỉ số đáp án không hợp lệ | Từ chối bản nháp; không lưu các bản ghi dở dang |
 | T16 | QUIZ-03/04 | Bắt đầu làm bài, kiểm tra dữ liệu qua mạng, nộp hai lần | DTO làm bài không lộ đáp án đúng; chỉ lưu một kết quả chấm điểm |
 | T17 | QUIZ-04 | Sửa/xóa Quiz sau khi đã nộp bài | Giữ nguyên snapshot và kết quả trước đó |
-| T18 | FLASH-01/02 | [CRUD và tạo thẻ](#thẻ-ghi-nhớ), đánh giá GOOD, gửi trùng request key | FLASH-01 lưu nguyên tử và giữ thẻ khi mất nguồn. Phần #33 cần lịch sau 3 ngày và chỉ ghi một lần review. |
-| T19 | FLASH-03 | Thẻ đã đến hạn và chưa đến hạn của hai user | Chỉ trả thẻ đến hạn của user hiện tại |
+| T18 | FLASH-01/02 | [CRUD và tạo thẻ](#thẻ-ghi-nhớ), [đánh giá GOOD và gửi trùng khóa](#ôn-tập-thẻ-ghi-nhớ) | Giữ thẻ khi mất nguồn, đúng một review và lịch sau 72 giờ. |
+| T19 | FLASH-03 | [Thẻ đến hạn và tương lai của hai người học](#ôn-tập-thẻ-ghi-nhớ) | Chỉ trả thẻ đến hạn của chủ sở hữu, gồm đúng mốc asOf, tổng khớp Dashboard. |
 | T20 | ANA-01/02 | Lịch sử rỗng, 2 mẫu, 5 mẫu | Trả null/trạng thái chưa đủ dữ liệu phù hợp; tính đúng số lượng và ngưỡng |
 | T21 | ANA-03 | Topic có độ chính xác thấp và có thẻ đến hạn | Đề xuất hoạt động ôn tập có liên kết thật; không tạo dữ liệu bịa |
 | T22 | LIB-03 / AI-02 | Xóa tài liệu nguồn rồi đặt câu hỏi | Chặn retrieval từ nguồn đã xóa; đánh dấu citation mất nguồn; theo dõi việc dọn storage |
@@ -578,7 +578,7 @@ Kiểm thử tự động dùng HTTP giả với [SDK đã ghim](../../backend/t
 | AC1 · CRUD, BR-10, BR-12 | PASS. [Unit](../../backend/tests/flashcard.test.ts) và [PostgreSQL](../../backend/tests/flashcard.integration.test.ts) kiểm bộ trống, thêm thẻ thứ 51, tìm kiếm, phân trang, quyền hai owner, ADMIN, thu hồi phiên, trùng khóa trên hai instance, dùng chung Topic với #20 và rollback chủ đề khi thẻ cuối sai quyền. Sửa giữ dueAt và review, xóa theo FK. |
 | AC2 · BR-08 | PASS với mock. 1 và 50 thẻ qua 1 và 10 lượt. Chưa có bộ, thẻ hay chủ đề trước confirm. Thiếu consent, sai snapshot, trùng mặt trước giữa hai nhóm, sai nguồn, thiếu thẻ, quota, timeout, hủy và lỗi giữa chừng không trả thành công một phần. Không tự gửi lại. |
 | AC3 · UI, BR-06 | PASS. [Frontend](../../frontend/src/features/flashcard/Flashcard.test.tsx) kiểm hủy trước gửi, sửa nháp, mất phản hồi, khóa thao tác, giữ nháp khi lưu lỗi, ẩn nguồn cũ. [Chrome](../../frontend/tests/flashcard.browser.mjs) kiểm tạo, sửa, xóa, tải lại, xóa tài liệu từ tab khác vẫn giữ thẻ và đổi tài khoản ở 390 px. |
-| T18 | FLASH-01 PASS. Đánh giá GOOD, replay review và lịch ôn FLASH-02/03 PENDING #33. Dữ liệu phân tích theo Topic PENDING #34. |
+| T18 | FLASH-01 PASS. Xem [kết quả bổ sung #33](#ôn-tập-thẻ-ghi-nhớ) cho FLASH-02/03. Dữ liệu phân tích theo Topic PENDING #34. |
 
 **Chạy lại** từ gốc repo trong Git Bash với dependencies đã cài và `PLAYWRIGHT_CORE` trỏ đến `index.mjs` của Playwright Core. Làm theo [bước kiểm tra DB Test](#chạy-lại-bằng-git-bash) trước khi bật opt-in. [CI](../../.github/workflows/ci.yml) chạy suite Flashcards riêng. Hai Prisma client trong suite và browser runner đều xác minh URL, database, role và extension trước khi ghi.
 
@@ -622,6 +622,47 @@ Ngày 16/12/2026, cùng môi trường Windows và PostgreSQL Test nêu trên. F
 | 1280×720 và 1440×900 | Kiểm tra bằng chuột và bàn phím, bố cục hai cột, nhóm thao tác và liên kết nguồn. |
 
 Đặt `FLASHCARD_SCREENSHOTS` thành thư mục có sẵn khi chạy `--matrix` để lưu ảnh toàn trang và ảnh theo kích thước cửa sổ. Ảnh sử dụng nội dung React tổng hợp đã chỉnh trong trình xem trước. Kiểm thử trợ năng tự động chưa bao gồm trải nghiệm thực tế với trình đọc màn hình.
+
+## Ôn tập thẻ ghi nhớ
+
+[#33](https://github.com/anyl-mely/brainspace/issues/33) · [Hợp đồng](../design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) · [Lịch và khóa](../design/DATABASE_DESIGN.md#lịch-ôn-cố-định). Ngày 16/12/2026, Windows, nhánh `feature/flashcard-review` từ `68fdbe9`, Node 24.23.0, npm 11.21.3, Chrome 159.0.8154.59, PostgreSQL Test 17.12 và pgvector 0.8.7. Chỉ dùng `brainspace_app@127.0.0.1:5434/brainspace_test`. Không migration, seed, reset hoặc gọi Gemini thật.
+
+| Kiểm tra | Kết quả local |
+|---|---|
+| Backend và Frontend | Hai lệnh `npm run check` PASS. Backend 387 PASS, 218 SKIPPED do opt-in DB. Frontend 386 PASS, còn cảnh báo Vite về chunk trên 500 kB. |
+| PostgreSQL | 10 suite, 218 PASS, 0 SKIPPED khi bật cả ca dài gia hạn 25 lease. [Flashcard](../../backend/tests/flashcard.integration.test.ts) gồm 29 ca #30 và 11 ca #33, đã nằm trong lượt DB và trong [job CI](../../.github/workflows/ci.yml). Tổng 991 ca Vitest riêng biệt, không cộng lượt chạy lại. |
+| T18 | [Unit](../../backend/tests/flashcard.test.ts) kiểm bốn thời lượng UTC. DB kiểm ghi nguyên tử, rollback khi cập nhật lịch lỗi, quyền, replay cùng khóa ở hai instance, cạnh tranh khác khóa, phiên bản tăng khi đồng hồ đứng yên, AGAIN nhiều lần, sửa giữ lịch, xóa cascade. |
+| T19 | DB kiểm cả hai role học, người khác, ADMIN, phiên bị thu hồi, Topic sai owner, đúng mốc đến hạn, tương lai, thứ tự khi trùng giờ và tổng ngoài trang. [Frontend](../../frontend/src/features/flashcard/Review.test.tsx) kiểm lô 21 thẻ, phiên một thẻ, khôi phục, lỗi và đổi tài khoản. [Dashboard](../../frontend/src/features/course/LearnerHome.test.tsx) vẫn dùng được khi API due lỗi. |
+| Chrome | [#33](../../frontend/tests/flashcard-review.browser.mjs) PASS 5/5 kích thước tại 320×568, 390×844, 768×1024, 1280×720 và 1440×900. Kiểm thao tác chạm, bàn phím, giảm chuyển động, cây trợ năng, tràn ngang, mất nguồn, đếm thực, lịch và lịch sử trong DB. Tại 390 px giữ POST Good của lượt lặp, ngắt phản hồi, trả 429 cho lần thử lại, mở danh sách rỗng, reload, cho POST đầu ghi 201 rồi gửi lại chính payload đó và nhận 200. Chỉ có một Good. Tại 1280 px kiểm sửa, xóa khi mất phản hồi và thu hồi phiên. |
+| Hồi quy | [#30](../../frontend/tests/flashcard.browser.mjs) OFF và MOCK smoke PASS, MOCK matrix PASS 5/5 gồm F-01 và kiểm số thẻ trên tab Dashboard khi thêm/xóa. [Dashboard](../../frontend/tests/learner-dashboard.browser.mjs) PASS 7/7 ca con. Chưa nghiệm thu thủ công, kiểm trình đọc màn hình thực tế hoặc đánh giá AI live. Phân tích theo Topic thuộc #34. |
+
+### Chạy lại và nghiệm thu R01–R06
+
+Chạy từ gốc repo trong Git Bash với dependencies đã cài, DB Test sẵn sàng và `PLAYWRIGHT_CORE` trỏ đến `index.mjs` cục bộ. Xác minh URL, DB và role theo [bước kiểm tra DB Test](#chạy-lại-bằng-git-bash) trước khi bật opt-in. Dùng các lệnh trong [phần #30](#thẻ-ghi-nhớ) nếu cần chạy lại cả hai chế độ AI giả lập và CRUD. Đặt `FLASHCARD_REVIEW_SCREENSHOTS` thành đường dẫn tuyệt đối tới thư mục ảnh có sẵn ngoài repo khi chạy matrix.
+
+```bash
+set -eu
+unset DATABASE_URL MIGRATION_DATABASE_URL BRAINSPACE_RUN_DB_TESTS NODE_ENV
+export AI_TUTOR_ENABLED=0 AI_DOCUMENT_INDEXING_ENABLED=0 AI_FLASHCARD_GENERATION_ENABLED=0
+export AI_GEMINI_FREE_TIER_CONFIRMED=0 AI_API_KEY='' GEMINI_API_KEY='' GOOGLE_API_KEY=''
+(cd backend && npm run check)
+(cd frontend && VITE_API_BASE_URL=http://localhost:3000/api/v1 npm run check)
+export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+(cd backend && BRAINSPACE_LONG_INDEX_TEST=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism .integration.test.ts)
+cd frontend
+node --env-file=../backend/.env.test-db tests/learner-dashboard.browser.mjs "${PLAYWRIGHT_CORE:?Thiếu Playwright Core}"
+node --env-file=../backend/.env.test-db tests/flashcard-review.browser.mjs "$PLAYWRIGHT_CORE" --matrix
+node --env-file=../backend/.env.test-db tests/flashcard-review.browser.mjs "$PLAYWRIGHT_CORE" --manual
+```
+
+[Fixture dùng chung](../../frontend/tests/flashcard-fixture.mjs) kiểm URL và danh tính DB trước khi ghi. Runner #33 tự tạo và đăng nhập tài khoản Test riêng, tạo bốn thẻ rồi xóa tài liệu nguồn. Matrix dùng đồng hồ cố định riêng cho module thẻ và cổng 15432. Manual dùng giờ thực, Chrome riêng trên 127.0.0.1:15443 và cổng API tự cấp. Console đọc lịch UTC và số phút từ DB sau mỗi lượt thành công. Dùng `--smoke` thay cho `--manual` để kiểm khởi động và dọn tự động. Đóng cửa sổ Chrome hoặc nhấn Ctrl+C trong phiên manual để dọn fixture theo ID.
+
+1. **R01** Kiểm Dashboard và danh sách đều có 3 thẻ đến hạn, bộ React có 4 thẻ. Thẻ ngày mai vắng khỏi phiên.
+2. **R02** Mở Ôn tập. Kiểm mặt trước, dùng Enter hoặc Space để lật. Bốn mức chỉ xuất hiện khi xem đáp án.
+3. **R03** Chọn Học lại ở thẻ đầu. Kiểm lịch 10 phút, tiến độ 0/3 và thẻ thứ hai xuất hiện. Sau R04, lật lại thẻ đầu và chọn Tốt, kiểm 4.320 phút.
+4. **R04** Chọn Khó rồi Dễ cho hai thẻ tiếp theo, kiểm 1.440 và 10.080 phút. Sau khi hoàn tất thẻ đầu, kiểm 3/3 và 0 thẻ đến hạn.
+5. **R05** Mở phiên fixture mới. Nhấp đúp Học lại rồi reload, còn 2 thẻ đến hạn. Dùng matrix cho ca mất phản hồi, 429, đổi tài khoản và thu hồi phiên.
+6. **R06** Kiểm màn hình hẹp và rộng, quay lại quản lý, thêm và xóa thẻ, đối chiếu Dashboard. Không cần đợi nhiều ngày để xác minh lịch.
 
 ## Smart Notes Core
 

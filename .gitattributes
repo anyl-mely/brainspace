@@ -2,6 +2,8 @@
 *.js text eol=lf
 backend/scripts/*.mjs text eol=lf
 frontend/tests/library.browser.mjs text eol=lf
+frontend/tests/flashcard*.mjs text eol=lf
+frontend/tests/learner-dashboard.browser.mjs text eol=lf
 frontend/tests/tutor.browser.mjs text eol=lf
 frontend/tests/move-lesson.browser.mjs text eol=lf
 frontend/tests/notes.browser.mjs text eol=lf
