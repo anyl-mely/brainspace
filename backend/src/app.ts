@@ -23,6 +23,7 @@ export interface AppDependencies {
   tutorRouter?: Router
   flashcardRouter?: Router
   quizRouter?: Router
+  attemptRouter?: Router
   checkDatabase?: () => Promise<boolean>
 }
 
@@ -38,6 +39,10 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   }
 
   app.use(helmet())
+  app.use(['/api/v1/quiz-attempts', '/api/v1/quizzes'], (_req, res, next) => {
+    res.set('Cache-Control', 'private, no-store')
+    next()
+  })
 
   app.use(
     cors({
@@ -64,6 +69,7 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   // Notes validates the original UTF-8 bytes before decoding JSON.
   if (dependencies.notesRouter) app.use('/api/v1/notes', dependencies.notesRouter)
   if (dependencies.tutorRouter) app.use('/api/v1/conversations', dependencies.tutorRouter)
+  if (dependencies.attemptRouter) app.use('/api/v1/quiz-attempts', dependencies.attemptRouter)
   if (dependencies.quizRouter) app.use('/api/v1/quizzes', dependencies.quizRouter)
   if (dependencies.flashcardRouter) app.use('/api/v1', dependencies.flashcardRouter)
   app.use(

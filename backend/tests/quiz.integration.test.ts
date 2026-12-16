@@ -14,7 +14,7 @@ import { MODEL, FORMAT } from '../src/modules/library/embedding.js'
 import { createFlashcardRouter } from '../src/modules/flashcard/flashcard.routes.js'
 import { quizService, receiptId } from '../src/modules/quiz/quiz.service.js'
 import { createQuiz, generateDraft } from '../src/modules/quiz/quiz.schemas.js'
-import { createQuizRouter } from '../src/modules/quiz/quiz.routes.js'
+import { createQuizRouter, createAttemptRouter } from '../src/modules/quiz/quiz.routes.js'
 
 let db: Database, peer: Database, owner: AuthIdentity
 const users: string[] = []
@@ -61,6 +61,7 @@ const ai = (client: Database, timeout = 30000) =>
 const app = (client = db, timeout = 30000, from?: Date) =>
   createApp(readEnv({ NODE_ENV: 'test' }), {
     flashcardRouter: createFlashcardRouter(client, verify, secret),
+    attemptRouter: createAttemptRouter(client, verify),
     quizRouter: createQuizRouter(
       client,
       verify,
@@ -172,7 +173,7 @@ function confirm(data: {
   }
 }
 describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
-  'T15 Quiz on isolated PostgreSQL',
+  'T15/T16 Quiz on isolated PostgreSQL',
   () => {
     beforeAll(async () => {
       const u = new URL(process.env.DATABASE_URL ?? '')
@@ -240,6 +241,372 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
       } finally {
         await Promise.all([db?.$disconnect(), peer?.$disconnect()])
       }
+    })
+    describe('T16 · immutable quiz attempts with AI disabled', () => {
+      const api = '/api/v1/quiz-attempts/'
+      const start = (
+        quizId: string,
+        requestKey: string = randomUUID(),
+        user = 'owner',
+        client = db,
+      ) => post(base + '/' + quizId + '/attempts', { requestKey }, user, app(client, 0))
+      const submit = (id: string, answers: object[], user = 'owner', client = db) =>
+        post(api + id + '/submit', { answers }, user, app(client, 0))
+      const stored = (id: string) =>
+        db.quizAttempt.findUniqueOrThrow({
+          where: { id },
+          include: { answers: { orderBy: { snapshotQuestionKey: 'asc' } } },
+        })
+      const prepare = async (count = 3, user = 'owner', documentId?: string) => {
+        const data = {
+          ...manual(),
+          documentId,
+          questions: Array.from({ length: count }, (_, i) => ({
+            ...one,
+            prompt: 'Question ' + i,
+            correctIndex: i % 4,
+          })),
+        }
+        const response = await post(base, data, user, app(db, 0)).expect(201)
+        return {
+          id: String(response.body.data.id),
+          data,
+          updatedAt: response.body.data.updatedAt as string,
+        }
+      }
+      function clean(value: unknown) {
+        if (!value || typeof value !== 'object') return
+        for (const [key, v] of Object.entries(value)) {
+          expect(key).not.toMatch(
+            /correct|explanation|answer|score|selected|snapshot|owner|source|document|userId|token/i,
+          )
+          clean(v)
+        }
+      }
+      const safe = (res: request.Response) => {
+        expect(res.headers['cache-control']).toBe('private, no-store')
+        clean(res.body)
+        expect(res.text).not.toContain(one.explanation)
+      }
+      it.each([
+        [1, 'owner'],
+        [20, 'foreign'],
+      ] as const)(
+        'AT-01/02/04 captures %i ordered questions for %s without secrets',
+        async (n, user) => {
+          const { id } = await prepare(n, user)
+          const started = await start(id, randomUUID(), user).expect(201)
+          safe(started)
+          const a = started.body.data
+          expect(a).toMatchObject({ status: 'IN_PROGRESS', questionCount: n, quizId: id })
+          expect(a.questions.map((q: { prompt: string }) => q.prompt)).toEqual(
+            Array.from({ length: n }, (_, i) => 'Question ' + i),
+          )
+          const res = await get(api + a.id, user).expect(200)
+          safe(res)
+          expect(res.body).toEqual(started.body)
+          const row = await stored(a.id)
+          expect(row).toMatchObject({
+            userId: actors.get(user)!.id,
+            score: null,
+            submittedAt: null,
+            answers: [],
+            snapshotJson: { version: 1 },
+          })
+          const correct = a.questions.map(
+            ({ questionKey }: { questionKey: string }, i: number) => ({
+              questionKey,
+              selectedIndex: i % 4,
+            }),
+          )
+          const done = (await submit(a.id, correct, user).expect(200)).body.data
+          expect(done).toMatchObject({
+            score: 100,
+            totalQuestions: n,
+            correctCount: n,
+            unansweredCount: 0,
+          })
+          expect(done.submittedAt).toMatch(/Z$/)
+          expect((await stored(a.id)).answers).toHaveLength(n)
+          expect(await db.aiUsageLog.count({ where: { userId: { in: users } } })).toBe(0)
+        },
+      )
+      it('AT-03 rejects untrusted fields, media, methods, oversized or ambiguous input without writes', async () => {
+        const { id } = await prepare()
+        const path = base + '/' + id + '/attempts'
+        for (const body of [
+          {},
+          { requestKey: 'abc' },
+          { requestKey: randomUUID(), snapshotJson: {} },
+          { requestKey: randomUUID(), userId: owner.id },
+        ])
+          await post(path, body).expect(400)
+        await post(path + '?extra=1', { requestKey: randomUUID() }).expect(400)
+        await get(path).expect(405)
+        expect(await db.quizAttempt.count({ where: { userId: owner.id } })).toBe(0)
+        const a = (await start(id).expect(201)).body.data
+        const q = { questionKey: a.questions[0].questionKey, selectedIndex: 1 }
+        const url = api + a.id
+        await get(url + '?extra=1').expect(400)
+        await get(api + 'bad').expect(400)
+        await get(url + '/submit').expect(405)
+        await post(url, {}).expect(405)
+        await request(app()).get(url).set('Authorization', 'Bearer owner').send({}).expect(400)
+        await request(app())
+          .post(url + '/submit')
+          .set('Authorization', 'Bearer owner')
+          .type('text')
+          .send('abc')
+          .expect(415)
+        await post(url + '/submit', { answers: [], extra: 'x'.repeat(103000) })
+          .expect(413)
+          .expect('Cache-Control', 'private, no-store')
+        for (const answers of [
+          [q, q],
+          [{ ...q, questionKey: randomUUID() }],
+          [{ ...q, questionKey: 'bad' }],
+          [{ ...q, isCorrect: true }],
+          [{ questionKey: q.questionKey }],
+          Array(21).fill(q),
+          ...[-1, 4, 0.5, '1', true].map((selectedIndex) => [{ ...q, selectedIndex }]),
+        ]) {
+          await submit(a.id, answers).expect(400).expect('Cache-Control', 'private, no-store')
+        }
+        for (const extra of [
+          { score: 100 },
+          { answerKey: [] },
+          { userId: owner.id },
+          { answers: null },
+        ])
+          await post(url + '/submit', { answers: [], ...extra }).expect(400)
+        expect(await stored(a.id)).toMatchObject({
+          status: 'IN_PROGRESS',
+          answers: [],
+          score: null,
+          submittedAt: null,
+        })
+      })
+      it('AT-04/05/12 counts wrong, omitted, explicit null and all blank, preserving canonical replay', async () => {
+        const { id } = await prepare()
+        const a = (await start(id)).body.data
+        const input = [
+          { questionKey: a.questions[0].questionKey, selectedIndex: 0 },
+          { questionKey: a.questions[1].questionKey, selectedIndex: 2 },
+        ]
+        const before = await stored(a.id)
+        const done = (await submit(a.id, input).expect(200)).body
+        expect(done.data).toMatchObject({
+          status: 'SUBMITTED',
+          totalQuestions: 3,
+          correctCount: 1,
+          unansweredCount: 1,
+          score: (1 / 3) * 100,
+        })
+        expect(done.data.questions[2]).toMatchObject({
+          selectedIndex: null,
+          isCorrect: false,
+          correctIndex: 2,
+          explanation: one.explanation,
+        })
+        const committed = await stored(a.id)
+        expect(committed.answers).toHaveLength(3)
+        expect(committed.snapshotJson).toEqual(before.snapshotJson)
+        await submit(a.id, [{ questionKey: randomUUID(), selectedIndex: null }]).expect(400)
+        for (const answers of [input, []])
+          expect((await submit(a.id, answers).expect(200)).body).toEqual(done)
+        expect((await get(api + a.id)).body).toEqual(done)
+        expect(await stored(a.id)).toEqual(committed)
+        const other = (await start(id)).body.data
+        expect(other.id).not.toBe(a.id)
+        expect(
+          (
+            await submit(other.id, [
+              { questionKey: a.questions[0].questionKey, selectedIndex: null },
+            ])
+          ).body.data,
+        ).toMatchObject({ score: 0, unansweredCount: 3 })
+        expect(
+          (await stored(other.id)).answers.every((a) => a.selectedIndex === null && !a.isCorrect),
+        ).toBe(true)
+      })
+      it('AT-06/08 parallel starts and conflicting submissions converge across two pools', async () => {
+        const { id } = await prepare()
+        for (let i = 0; i < 5; i++) {
+          const key = randomUUID()
+          const [a, b] = await Promise.all([
+            start(id, key).expect(201),
+            start(id, key, 'owner', peer).expect(201),
+          ])
+          expect(a.body).toEqual(b.body)
+          const attempt = a.body.data
+          const [x, y] = await Promise.all([
+            submit(attempt.id, []).expect(200),
+            submit(
+              attempt.id,
+              [{ questionKey: attempt.questions[0].questionKey, selectedIndex: 0 }],
+              'owner',
+              peer,
+            ).expect(200),
+          ])
+          expect(x.body).toEqual(y.body)
+          expect([0, (1 / 3) * 100]).toContain(x.body.data.score)
+          expect((await get(api + attempt.id)).body).toEqual(x.body)
+          expect((await start(id, key)).body).toEqual(x.body)
+          expect((await stored(attempt.id)).answers).toHaveLength(3)
+        }
+        expect(await db.quizAttempt.count({ where: { quizId: id } })).toBe(5)
+      })
+      it('AT-07 rolls back inserted answers if final status write fails', async () => {
+        const a = (await start((await prepare()).id)).body.data
+        const updated = vi.fn()
+        const failing = db.$extends({
+          query: {
+            quizAttempt: {
+              async update() {
+                updated()
+                throw Error('injected failure')
+              },
+            },
+          },
+        }) as unknown as Database
+        await submit(a.id, [], 'owner', failing)
+          .expect(500)
+          .expect('Cache-Control', 'private, no-store')
+        expect(updated).toHaveBeenCalledOnce()
+        expect(await stored(a.id)).toMatchObject({
+          answers: [],
+          status: 'IN_PROGRESS',
+          score: null,
+          submittedAt: null,
+        })
+        await submit(a.id, []).expect(200)
+        expect((await stored(a.id)).answers).toHaveLength(3)
+      })
+      it('AT-08/09 retains the snapshot through edit, reorder, deleting document and quiz, and late recovery', async () => {
+        const { documentId } = await fixture()
+        const { id, updatedAt } = await prepare(3, 'owner', documentId)
+        const key = randomUUID()
+        const a = (await start(id, key)).body.data
+        const original = await stored(a.id)
+        const questions = (await get(base + '/' + id)).body.data.questions
+        await patch(base + '/' + id, {
+          title: 'Changed',
+          difficulty: 'ADVANCED',
+          expectedUpdatedAt: updatedAt,
+          questions: [
+            { ...one, id: questions[2].id },
+            { ...one, id: questions[0].id, prompt: 'Replaced', options: ['P', 'Q', 'R', 'S'] },
+            { ...one, prompt: 'New' },
+          ],
+        }).expect(200)
+        await db.document.delete({ where: { id: documentId } })
+        expect((await get(api + a.id)).body.data).toEqual(a)
+        await remove(base + '/' + id).expect(204)
+        expect((await start(id, key).expect(201)).body.data).toEqual({ ...a, quizId: null })
+        await start(id).expect(404)
+        const done = (
+          await submit(a.id, [
+            { questionKey: a.questions[0].questionKey, selectedIndex: 0 },
+          ]).expect(200)
+        ).body
+        expect(done.data).toMatchObject({
+          quizId: null,
+          correctCount: 1,
+          title: 'Học 100%',
+          difficulty: 'BEGINNER',
+        })
+        expect(done.data.questions[0]).toMatchObject({
+          options: one.options,
+          correctIndex: 0,
+          topic: { label: topic },
+        })
+        expect((await stored(a.id)).snapshotJson).toEqual(original.snapshotJson)
+        expect((await start(id, key)).body).toEqual(done)
+        expect((await get(api + a.id)).body).toEqual(done)
+      })
+      it('AT-09 serializes start against replacing the batch and deleting its parent', async () => {
+        const { id, updatedAt } = await prepare()
+        const [res] = await Promise.all([
+          start(id, randomUUID(), 'owner', peer).expect(201),
+          patch(base + '/' + id, {
+            title: 'Edited',
+            difficulty: 'ADVANCED',
+            expectedUpdatedAt: updatedAt,
+            questions: [one],
+          }).expect(200),
+        ])
+        const a = res.body.data
+        if (a.title === 'Edited')
+          expect(a).toMatchObject({
+            difficulty: 'ADVANCED',
+            questionCount: 1,
+            questions: [{ prompt: one.prompt }],
+          })
+        else
+          expect(a).toMatchObject({ title: 'Học 100%', difficulty: 'BEGINNER', questionCount: 3 })
+        const [race] = await Promise.all([
+          start(id, randomUUID(), 'owner', peer),
+          remove(base + '/' + id).expect(204),
+        ])
+        expect([201, 404]).toContain(race.status)
+        if (race.status === 201)
+          expect((await get(api + race.body.data.id)).body.data).toMatchObject({
+            quizId: null,
+            questionCount: 1,
+          })
+        expect((await submit(a.id, [])).body.data).toMatchObject({
+          quizId: null,
+          totalQuestions: a.questionCount,
+        })
+      })
+      it('AT-10 scopes every action, locks sessions and rechecks persisted role', async () => {
+        const { id } = await prepare()
+        const a = (await start(id)).body.data
+        await request(app())
+          .get(api + a.id)
+          .expect(401)
+          .expect('Cache-Control', 'private, no-store')
+        for (const [actor, code] of [
+          ['admin', 403],
+          ['foreign', 404],
+          ['invalid', 401],
+        ] as const) {
+          await start(id, randomUUID(), actor).expect(code)
+          await get(api + a.id, actor)
+            .expect(code)
+            .expect('Cache-Control', 'private, no-store')
+          await submit(a.id, [], actor).expect(code)
+        }
+        try {
+          await db.user.update({ where: { id: owner.id }, data: { role: 'ADMIN' } })
+          await get(api + a.id).expect(403)
+          await submit(a.id, []).expect(403)
+        } finally {
+          await db.user.update({ where: { id: owner.id }, data: { role: 'STUDENT' } })
+        }
+        await db.session.update({ where: { id: owner.sessionId }, data: { revokedAt: new Date() } })
+        await get(api + a.id).expect(401)
+        await start(id).expect(401)
+        await submit(a.id, []).expect(401)
+        expect((await stored(a.id)).answers).toHaveLength(0)
+      })
+      it('AT-11 fails closed on invalid sources, unknown versions or corrupted answers', async () => {
+        const { id } = await prepare()
+        const a = (await start(id)).body.data
+        await db.question.update({
+          where: { id: a.questions[0].questionKey },
+          data: { optionsJson: ['A', 'A', 'B', 'C'] },
+        })
+        await start(id).expect(409)
+        expect(await db.quizAttempt.count({ where: { quizId: id } })).toBe(1)
+        await submit(a.id, []).expect(200)
+        await db.quizAnswer.updateMany({ where: { attemptId: a.id }, data: { isCorrect: true } })
+        await get(api + a.id).expect(409)
+        await submit(a.id, []).expect(409)
+        await db.quizAttempt.update({ where: { id: a.id }, data: { snapshotJson: { version: 0 } } })
+        await get(api + a.id).expect(409)
+        await submit(a.id, []).expect(409)
+      })
     })
     it('rejects malformed, oversized or untrusted requests and keeps private responses', async () => {
       await request(app()).get(base).expect('Cache-Control', 'private, no-store').expect(401)

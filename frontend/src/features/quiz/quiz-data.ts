@@ -51,7 +51,7 @@ const source = z.strictObject({
   page: z.int().positive().nullable(),
   excerpt: text(840),
 })
-const fields = {
+export const questionFields = {
   prompt: text(500),
   options: z
     .array(text(300))
@@ -77,7 +77,7 @@ export const listing = pageOf(summary).extend({
 const different = (a: { prompt: string }[]) =>
   new Set(a.map((q) => normalized(q.prompt))).size === a.length
 const question = z.strictObject({
-  ...fields,
+  ...questionFields,
   id: z.uuid(),
   topic: z.strictObject({ id: z.uuid(), label }),
 })
@@ -91,7 +91,7 @@ export const preview = z.strictObject({
   expectedUpdatedAt: stamp,
   proof: z.string().regex(/^[a-f0-9]{64}$/),
   questions: z
-    .array(z.strictObject({ ...fields, topicLabel: label, source }))
+    .array(z.strictObject({ ...questionFields, topicLabel: label, source }))
     .min(1)
     .max(20)
     .refine(different),
@@ -130,7 +130,7 @@ export function errors(q: Editable, rows: Editable[]) {
       : ''
   const explanation = !text(2000).safeParse(q.explanation).success
   const topic = !label.safeParse(q.topicLabel).success
-  const answer = !fields.correctIndex.safeParse(q.correctIndex).success
+  const answer = !questionFields.correctIndex.safeParse(q.correctIndex).success
   return {
     prompt,
     options,
@@ -208,7 +208,10 @@ export function useRefresh() {
 }
 
 export async function receiptId(owner: string, key: string) {
-  const input = JSON.stringify(['quiz-create/v1', owner, key])
+  return quizReceipt(['quiz-create/v1', owner, key])
+}
+export async function quizReceipt(parts: string[]) {
+  const input = JSON.stringify(parts)
   const bytes = new Uint8Array(
     await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input)),
     0,

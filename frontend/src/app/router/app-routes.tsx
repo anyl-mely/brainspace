@@ -133,6 +133,12 @@ export function createAppRoutes() {
               Component: (await import('../../features/quiz/Editor')).EditQuiz,
             })}
           />
+          <Route
+            path="quiz-attempts/:attemptId"
+            lazy={async () => ({
+              Component: (await import('../../features/quiz/Player')).AttemptPage,
+            })}
+          />
           <Route path="flashcards" element={<DeckList />} />
           <Route path="flashcards/new" element={<NewDeck />} />
           <Route path="flashcards/review" element={<Review />} />

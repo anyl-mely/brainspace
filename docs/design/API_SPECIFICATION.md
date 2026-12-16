@@ -289,7 +289,7 @@ Các đường dẫn dưới đây dùng tiền tố `/api/v1`, Bearer và phiê
 | PATCH `/quizzes/:id` | `expectedUpdatedAt` của Quiz, `title`, `difficulty`, toàn bộ `questions`. Chỉ PATCH nhận `id` của câu cũ | 200, tóm tắt phiên bản mới |
 | DELETE `/quizzes/:id` | ID UUID của bài | 204 rỗng, giữ snapshot lịch sử |
 
-Tóm tắt gồm `id, title, difficulty, questionCount, createdAt, updatedAt, document`. Nguồn là `{id,title}` hoặc null khi không có liên kết, đã mất hoặc DELETING. Danh sách không chứa đáp án. Chi tiết dành riêng cho quản lý, có cả đáp án và lời giải. #31 phải dùng DTO riêng cho người làm bài. Các endpoint attempt và kết quả ở phần thiết kế lịch sử chưa được mount.
+Tóm tắt gồm `id, title, difficulty, questionCount, createdAt, updatedAt, document`. Nguồn là `{id,title}` hoặc null khi không có liên kết, đã mất hoặc DELETING. Danh sách không chứa đáp án. Chi tiết dành riêng cho quản lý, có cả đáp án và lời giải. [Quiz Attempts #31](#quiz-attempts) dùng DTO riêng cho người làm bài.
 
 - Mọi phiên bản là ISO UTC chính xác đến mili giây. `difficulty` nhận BEGINNER, INTERMEDIATE hoặc ADVANCED. Tên bài dài 1–150. Mỗi bài có 1–20 câu. Mỗi câu có `prompt` 1–500, `options` đúng bốn chuỗi dài 1–300, `correctIndex` nguyên 0–3, `explanation` 1–2.000 và đúng một trong `topicId` UUID hoặc `topicLabel` 1–150.
 - Đếm đơn vị UTF-16 sau trim, loại NUL và surrogate lỗi. Nhãn phải hợp lệ cả sau chuẩn hóa. So trùng prompt trong bài và lựa chọn trong câu bằng NFKC, gộp khoảng trắng và chữ thường. Giữ nguyên khoảng trắng nội bộ của nội dung hiển thị. Server gán thứ tự theo mảng. PATCH bỏ câu vắng mặt, từ chối ID trùng hoặc ngoài bài, không đổi nguồn.
@@ -297,6 +297,28 @@ Tóm tắt gồm `id, title, difficulty, questionCount, createdAt, updatedAt, do
 - Mỗi thao tác tạo dùng một UUIDv4. ID bài là UUIDv8 từ 16 byte đầu SHA-256 của `JSON.stringify(["quiz-create/v1",ownerId,requestKey])` với bit phiên bản và variant RFC. Cùng khóa đã tồn tại trả tóm tắt hiện có, kể cả khi đổi nội dung hợp lệ. Cạnh tranh khóa có thể trả 409. Sau mất phản hồi chỉ đối soát GET đúng ID. GET 404, lỗi GET hoặc POST sau bị từ chối đều chưa loại trừ lần ghi trước. [Client](../../frontend/src/features/quiz/quiz-data.ts) giữ khóa tới khi nhận đúng biên nhận. Xóa Quiz cũng xóa biên nhận, không có tombstone.
 
 Lỗi gồm 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT/SOURCE_CHANGED/INDEX_NOT_READY/INVALID_STATE, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 429 AI_QUOTA_EXCEEDED/RATE_LIMITED, 502 AI_INVALID_RESPONSE, 503 AI_UNAVAILABLE/SERVICE_UNAVAILABLE và 504 UPSTREAM_TIMEOUT. [Ánh xạ Shared AI](../../backend/src/modules/ai/ai-error.ts) không trả lỗi thô của nhà cung cấp.
+
+## Quiz Attempts
+
+[#31](https://github.com/anyl-mely/brainspace/issues/31) · QUIZ-03 · BR-07 · [Router](../../backend/src/modules/quiz/quiz.routes.ts) · [Schemas](../../backend/src/modules/quiz/attempt.schemas.ts) · [Service](../../backend/src/modules/quiz/attempt.service.ts)
+
+Các đường dẫn dưới đây có tiền tố `/api/v1`. Dùng Bearer với phiên còn hiệu lực, tài khoản ACTIVE đã xác minh, role STUDENT hoặc INSTRUCTOR. Chỉ chủ sở hữu được tạo lượt trên Quiz của mình và đọc hoặc nộp lượt của mình. Mọi phản hồi đều có `Cache-Control: private, no-store`. Thành công dùng envelope `{success:true,data}`. Không nhận query, GET có body hay trường ngoài hợp đồng. POST dùng JSON UTF-8, tối đa 100 KiB.
+
+| Phương thức và đường dẫn | Body | Phản hồi |
+|---|---|---|
+| `POST /quizzes/:id/attempts` | `{requestKey}`, UUIDv4 | 201, lượt mới hoặc lượt đã lưu theo cùng mã |
+| `GET /quiz-attempts/:id` | Không có | 200, trạng thái hiện hành theo chủ lượt |
+| `POST /quiz-attempts/:id/submit` | `{answers:[{questionKey,selectedIndex}]}` | 200, kết quả SUBMITTED đã lưu |
+
+Mã lượt được tạo từ 16 byte đầu SHA-256 của UTF-8 `JSON.stringify(["quiz-attempt/v1", ownerId, quizId, requestKey])`, các UUID viết thường, đặt version 8 và variant RFC. Đây là namespace riêng với tạo Quiz. Cùng chủ, Quiz và khóa có thể tìm lại lượt đã lưu ngay cả khi Quiz gốc bị xóa. Một hành động bắt đầu mới dùng khóa mới. GET 404 có thể đến trước commit. Khi mất phản hồi, giữ nguyên mã và đối soát bằng GET hoặc gửi lại có chủ đích.
+
+- Cả hai DTO có `id, status, quizId, title, difficulty, createdAt, questions`. Thời gian là ISO UTC đến mili giây. `quizId` có thể null. Mỗi câu có `questionKey` là UUID, `prompt`, bốn `options` theo thứ tự và `topic: {id,label}`.
+- IN_PROGRESS chỉ thêm `questionCount`. [Player](../../frontend/src/features/quiz/Player.tsx) không dùng endpoint chi tiết trình soạn. Không trả đáp án đúng, lời giải, điểm, lựa chọn, snapshot thô, chủ sở hữu hoặc dữ liệu nguồn.
+- SUBMITTED thêm `submittedAt, totalQuestions, correctCount, unansweredCount, score` và trả thêm `selectedIndex, correctIndex, isCorrect, explanation` cho từng câu. GET và POST gửi lại dùng cùng biên nhận. Giao diện #31 chỉ hiển thị tổng kết.
+- `answers` có 0–20 phần tử, mỗi khóa duy nhất và thuộc snapshot. Chỉ nhận số nguyên 0–3 hoặc null. Thiếu câu và chọn null đều tính sai. Không nhận điểm hoặc cờ đúng sai. Sau khi nộp thành công, payload hợp lệ khác vẫn trả kết quả đầu tiên, không ghi lại. [Cách khóa và tính điểm](DATABASE_DESIGN.md#quiz-attempts).
+- 400 khi ID, JSON, khóa hoặc lựa chọn sai. 401 khi phiên không hợp lệ, 403 khi role bị từ chối, 404 khi thiếu hoặc khác chủ, 405 khi sai phương thức. 409 cho xung đột hoặc `INVALID_ATTEMPT` khi dữ liệu đã lưu không nhất quán. 413 khi quá lớn, 415 khi sai kiểu nội dung hoặc encoding. Client xử lý 429, lỗi mạng và 5xx bằng đối soát có chủ đích. Không dùng AI hay quota để chấm.
+
+Ba route trên đã được mount. Danh sách lịch sử và luyện lại câu sai trong phần thiết kế ban đầu thuộc #32.
 
 ## Thiết kế ban đầu và lịch sử hợp đồng
 

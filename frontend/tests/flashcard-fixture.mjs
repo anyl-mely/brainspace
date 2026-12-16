@@ -1,4 +1,7 @@
-import { createQuizRouter } from '../../backend/dist/modules/quiz/quiz.routes.js'
+import {
+  createQuizRouter,
+  createAttemptRouter,
+} from '../../backend/dist/modules/quiz/quiz.routes.js'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -80,7 +83,10 @@ export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, qui
       }),
   }
   // #30 exercises mock document indexing even when generation is disabled.
-  const ai = mode === 'REVIEW' ? undefined : createAiService(provider, createAiUsage(db), 30000)
+  const ai =
+    mode === 'REVIEW' || mode === 'ATTEMPT'
+      ? undefined
+      : createAiService(provider, createAiUsage(db), 30000)
   const indexer = createDocumentIndexer(db, ai)
   t.after(() => indexer.stop())
   const app = createApp(config, {
@@ -91,7 +97,8 @@ export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, qui
     courseRouter: createCourseRouter(db, verifySession),
     libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
     learningPathRouter: createLearningPathRouter(db, verifySession),
-    ...(quizMock && {
+    ...((quizMock || mode === 'ATTEMPT') && {
+      attemptRouter: createAttemptRouter(db, verifySession),
       quizRouter: createQuizRouter(db, verifySession, secret, mode === 'MOCK' ? ai : undefined),
     }),
     flashcardRouter: createFlashcardRouter(

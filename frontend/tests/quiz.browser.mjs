@@ -479,6 +479,7 @@ test('QUIZ-01/02 #29 · isolated Chrome, API, Auth, PostgreSQL, Shared AI', asyn
     await indexer.stop()
     const where = { ownerId: { in: users } }
     await db.$transaction([
+      db.quizAttempt.deleteMany({ where: { userId: { in: users } } }),
       db.quiz.deleteMany({ where }),
       db.flashcardDeck.deleteMany({ where }),
       db.topic.deleteMany({ where }),

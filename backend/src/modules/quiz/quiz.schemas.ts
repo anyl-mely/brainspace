@@ -9,15 +9,15 @@ const text = (max: number) =>
     .min(1)
     .max(max)
     .refine((s) => !/[\0\p{Cs}]/u.test(s))
-const key = z.uuidv4().toLowerCase()
+export const key = z.uuidv4().toLowerCase()
 const revision = z.iso.datetime({ precision: 3 }).transform((v) => new Date(v))
 const difficulty = z.enum(['BEGINNER', 'INTERMEDIATE', 'ADVANCED'])
 export const normalized = (s: string) => normalizeLabel(s).toLowerCase()
-const topicLabel = text(150)
+export const topicLabel = text(150)
   .transform(normalizeLabel)
   .pipe(text(150))
   .refine((s) => s.toLowerCase().length <= 150)
-const content = {
+export const content = {
   prompt: text(500),
   options: z
     .array(text(300))
@@ -29,9 +29,9 @@ const content = {
 const fields = { ...content, topicLabel: topicLabel.optional(), topicId: idSchema.optional() }
 const oneTopic = (q: { topicLabel?: string | undefined; topicId?: string | undefined }) =>
   !!q.topicLabel !== !!q.topicId
-const unique = (rows: { prompt: string }[]) =>
+export const unique = (rows: { prompt: string }[]) =>
   new Set(rows.map((q) => normalized(q.prompt))).size === rows.length
-const metadata = { title: text(150), difficulty }
+export const metadata = { title: text(150), difficulty }
 const common = {
   ...metadata,
   requestKey: key,

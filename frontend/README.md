@@ -17,6 +17,7 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 ## Chức năng đã triển khai
 
 - [Bài kiểm tra](src/features/quiz) tại `/app/quizzes` cho phép tạo, tìm kiếm, xem, sửa và xóa bài riêng. Khi bật AI, chọn một tài liệu READY và xác nhận trước khi gửi. Kiểm tra từng đoạn nguồn trong bản nháp trước khi lưu. [Kiểm thử #29](../docs/development/TESTING_GUIDE.md#quiz-core)
+- [Làm bài](src/features/quiz/Player.tsx) tại `/app/quiz-attempts/:attemptId` dùng snapshot riêng. Lựa chọn ở trong bộ nhớ cho đến khi nộp, điểm lấy từ server. [Kiểm thử T16](../docs/development/TESTING_GUIDE.md#quiz-attempts)
 - [Thẻ ghi nhớ](src/features/flashcard) tại `/app/flashcards` quản lý bộ thẻ riêng và chủ đề. Có thể soạn thủ công khi AI tắt, hoặc chọn tài liệu READY, xem nguồn, sửa bản nháp rồi lưu. [Kiểm thử #30](../docs/development/TESTING_GUIDE.md#thẻ-ghi-nhớ)
 - [Ôn tập](src/features/flashcard/Review.tsx) tại `/app/flashcards/review` mở từ Dashboard và danh sách bộ thẻ. Mỗi phiên tối đa 20 thẻ. Khi mất kết nối, gửi lại cùng đánh giá trong tab hiện tại để nhận biên nhận. [Kiểm thử #33](../docs/development/TESTING_GUIDE.md#ôn-tập-thẻ-ghi-nhớ)
 
