@@ -12,6 +12,8 @@ import { LearnerHome } from '../../features/course/LearnerHome'
 import { PathList } from '../../features/learning-path/PathList'
 import { LibraryList } from '../../features/library/LibraryList'
 import { NotesList } from '../../features/notes/NotesList'
+import { TutorList } from '../../features/tutor/TutorList'
+import { TutorChat } from '../../features/tutor/TutorChat'
 import { NoteEditor } from '../../features/notes/NoteEditor'
 import { DocumentView, UploadPage } from '../../features/library/DocumentView'
 import { TagManager } from '../../features/library/TagManager'
@@ -104,7 +106,8 @@ export function createAppRoutes() {
           <Route path="notes" element={<NotesList />} />
           <Route path="notes/new" element={<NoteEditor />} />
           <Route path="notes/:noteId" element={<NoteEditor />} />
-          <Route path="tutor" element={<PagePlaceholder title="Gia sư AI" />} />
+          <Route path="tutor" element={<TutorList />} />
+          <Route path="tutor/:conversationId" element={<TutorChat />} />
           <Route path="quizzes" element={<PagePlaceholder title="Bài kiểm tra" />} />
           <Route path="flashcards" element={<PagePlaceholder title="Thẻ ghi nhớ" />} />
           <Route path="analytics" element={<PagePlaceholder title="Phân tích học tập" />} />

@@ -46,6 +46,7 @@ const returnRoutes = [
   '/app/notes/new',
   '/app/notes/:noteId',
   '/app/tutor',
+  '/app/tutor/:conversationId',
   '/app/quizzes',
   '/app/flashcards',
   '/app/analytics',

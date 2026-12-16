@@ -156,6 +156,7 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
     request: GenerateRequest,
     parse: (text: string) => T,
     schema?: z.ZodObject,
+    guard?: DispatchGuard,
   ) {
     const { requestKey, input } = prepare(request, schema)
     return run(
@@ -168,6 +169,7 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
           throw new AiError('INVALID_PROVIDER_RESPONSE')
         return parse(text(limits.outputBytes).parse(value))
       },
+      guard,
     )
   }
 
@@ -180,8 +182,9 @@ export function createAiService(provider: AiProvider, usage: AiUsage, timeoutMs:
       identity: AuthIdentity,
       request: GenerateRequest,
       schema: T,
+      guard?: DispatchGuard,
     ) {
-      return generate(identity, request, (value) => parseStructured(value, schema), schema)
+      return generate(identity, request, (value) => parseStructured(value, schema), schema, guard)
     },
     async embed(identity: AuthIdentity, request: EmbedRequest, guard?: DispatchGuard) {
       const parsed = embedding.safeParse(request)

@@ -104,6 +104,7 @@ jobs:
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/library.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/document-processing.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/embedding.integration.test.ts
+          BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/tutor.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/ai.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/notes.integration.test.ts
 

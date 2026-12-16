@@ -44,10 +44,10 @@ export async function write<T>(db: Database, actor: AuthIdentity, run: (tx: Tx) 
   }
 }
 // Serialize link changes with the DELETING transition, even across API processes.
-export async function lockSource(tx: Tx, ownerId: string, id: string) {
+export async function lockSource(tx: Tx, ownerId: string, id: string, onMissing = missing) {
   const rows = await tx.$queryRaw<
     { updatedAt: Date }[]
   >`SELECT updated_at AS "updatedAt" FROM documents WHERE id=${id}::uuid AND owner_id=${ownerId}::uuid AND status <> 'DELETING' FOR UPDATE`
-  if (!rows[0]) throw missing()
+  if (!rows[0]) throw onMissing()
   return rows[0].updatedAt
 }

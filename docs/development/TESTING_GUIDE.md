@@ -430,6 +430,59 @@ AI tắt mặc định. Server Development không có chế độ mock. Ca dài 
 
 Xem [API](../design/API_SPECIFICATION.md#lập-chỉ-mục-ai), [transaction và recovery](../design/DATABASE_DESIGN.md#lập-chỉ-mục-và-truy-xuất), [hợp đồng #26 và bàn giao #27/#29/#30](../architecture/AI_SERVICE.md#embedding-và-retrieval) và [UI](../design/UI_DESIGN.md#knowledge-library-core).
 
+## Gia sư AI
+
+[Issue #27](https://github.com/anyl-mely/brainspace/issues/27) · [API](../design/API_SPECIFICATION.md#gia-sư-ai) · [Trình duyệt](../../frontend/tests/tutor.browser.mjs) · [Kiểm tra nguồn và quota](../architecture/AI_SERVICE.md#gia-sư-ai). Từ `018b6b8` sau PR #65 trên `feature/ai-tutor-core`, Windows, Node 24.23.0, npm 11.21.3, pgvector 0.8.7. Không migration. Chỉ ghi fixture riêng trên Test sau khi kiểm tra URL và truy vấn danh tính DB, role, extension. Không dùng khóa thật.
+
+### Chạy lại #27 trong Git Bash
+
+Dùng dependencies đã cài, schema Test sẵn có và Chrome local. Đặt `PLAYWRIGHT_CORE` trỏ tới `index.mjs` cục bộ. Từ gốc repo, làm theo [bước xác minh URL, database và role của #25](#chạy-lại-bằng-git-bash) trước các suite DB. CI chạy riêng [suite Tutor](../../backend/tests/tutor.integration.test.ts) như Embedding. Vitest bỏ qua các suite này trong lượt mặc định.
+
+```bash
+set -euo pipefail
+unset DATABASE_URL MIGRATION_DATABASE_URL BRAINSPACE_RUN_DB_TESTS
+export AI_TUTOR_ENABLED=0 AI_DOCUMENT_INDEXING_ENABLED=0 AI_GEMINI_FREE_TIER_CONFIRMED=0 AI_API_KEY=''
+(cd backend && npm run check && npm audit)
+(cd frontend && VITE_API_BASE_URL=http://localhost:3000/api/v1 npm run check && npm audit)
+export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+(cd backend && node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism .integration.test.ts)
+cd frontend
+node --env-file=../backend/.env.test-db tests/tutor.browser.mjs "${PLAYWRIGHT_CORE:?Thiếu Playwright Core}"
+```
+
+Thêm đối số cuối `OFF` hoặc `MOCK` để mở phiên nghiệm thu tương tác. Có thể thêm `--smoke` sau tên chế độ để kiểm tra khởi động headless. Runner khóa vào Test, tự đăng nhập tài khoản tạm, tải PDF React của repo, trích xuất và lập chỉ mục bằng provider giả qua #26. Vite dùng `127.0.0.1:15427`, API dùng cổng loopback tự cấp. OFF chỉ tắt Tutor, vẫn cho tạo hội thoại và đọc. MOCK trả lời theo fixture, câu hỏi chứa “ngoài phạm vi” cho no-context. Đặt tiêu đề, tạo hội thoại, hỏi “useEffect dùng để làm gì?”, mở trang 3 và tải lại. Đóng cửa sổ thử nghiệm hoặc nhấn Ctrl+C trong phiên chờ để runner dừng và dọn tài khoản, usage, tài liệu, hội thoại và storage riêng. Tùy chọn `TUTOR_SCREENSHOTS` trỏ tới thư mục ảnh ngoài repo cho lượt tự động.
+
+### Bằng chứng local #27 trước review
+
+Ngày 16/12/2026, `npm run check` PASS cả Backend (333 PASS, 176 SKIPPED vì opt-in DB) và Frontend (339 PASS, Vite cảnh báo chunk trên 500 kB). `npm audit` không báo lỗ hổng ở cả hai. Trên `brainspace_app@127.0.0.1:5434/brainspace_test`, chín suite DB PASS 175 ca, SKIPPED một ca dài. Trong đó 27 ca Tutor. Ca gia hạn 25 lease chạy riêng với `BRAINSPACE_LONG_INDEX_TEST=1` PASS sau hơn 180 giây. Các lần chạy lại sau sửa không cộng dồn.
+
+Chrome 159 với Vite, Express, auth thật, PostgreSQL Test và provider giả qua #26 PASS 5/5 ở 320×568, 390×844, 768×1024, 1280×720 và 1440×900. Ca 390×844 còn đổi tài khoản và thử truy cập hội thoại cũ. Smoke khởi động riêng OFF và MOCK trong Git Bash PASS. Gemini live, đánh giá ngữ nghĩa thực và GitHub Actions NOT RUN. Nghiệm thu thủ công của Team Leader PENDING.
+
+| Phạm vi | Kết quả |
+|---|---|
+| AC-01 | [Kiểm tra cờ và DTO](../../backend/tests/tutor.test.ts), [HTTP và PostgreSQL](../../backend/tests/tutor.integration.test.ts) kiểm STUDENT/INSTRUCTOR, ADMIN, sai owner, thu hồi phiên, READY, AI tắt, metadata, đổi tên, tìm kiếm, phân trang với cursor, thứ tự hai tab và cascade. |
+| T12 | PDF tổng hợp đi từ upload qua #24 và #25 đến câu hỏi useEffect. Quote khớp đoạn lưu thật ở trang 3, mở lại qua API và Chrome sau reload. TXT có Unicode, emoji và page null. Mẫu giải thích, ví dụ và tóm tắt có giới hạn phạm vi. |
+| T13 | Kiểm payload, chỉ dẫn chèn dưới dạng dữ liệu, no-context bỏ qua generation, insufficient sau dispatch, ID ngoài context, quote cuối sai, thừa hoặc thiếu trường, URL nội bộ. [UI](../../frontend/src/features/tutor/Tutor.test.tsx) hiển thị chuỗi HTML như văn bản. |
+| T14 | Hai instance cùng key chỉ gọi một lượt, cả khi thiếu context. Kiểm hai chỗ đồng thời, 20 generation mỗi ngày UTC, tranh lượt cuối ở [#26](../../backend/tests/ai.integration.test.ts), timeout, 502/503, số dispatch và tin lưu. Chrome kiểm hủy, nhấn đúp, thử lại chủ động và ngắt phản hồi sau commit. UI không phát lại POST khi 401. |
+| T22 | Kiểm trước và sau hai dispatch, thay đổi chunk, thu hồi phiên, xóa hội thoại, cleanup lỗi khi DELETING, xóa con trỏ giải thích, SET NULL. Chrome kiểm mất nguồn từ tab khác, F5, ẩn quote và khóa gửi. |
+
+### Hồi quy F-01 và F-02
+
+Ngày 16/12/2026, chạy lại theo nhóm lệnh Git Bash ở trên tại `018b6b8` với thay đổi #27 trong working tree. Dùng provider giả qua #26. Giữ nguyên API, schema, hạn mức và cấu hình AI mặc định.
+
+- **F-01**. [Kiểm thử giao diện](../../frontend/src/features/tutor/Tutor.test.tsx) giữ lượt gửi khi mất kết nối hoặc nhận `CONFLICT`. Kiểm tra thêm phản hồi sai định dạng, lỗi 500, lần đọc đầu lỗi rồi lịch sử trống, câu hỏi trùng nội dung và biên nhận trên trang cũ. Chỉ đúng ID tin USER mới xác nhận lượt chưa rõ kết quả. Kiểm tra hủy và xác nhận bỏ theo dõi, gửi lại chủ động sau lỗi xác định, quay lại hội thoại trước khi có 201, đổi người dùng và mất nguồn.
+- [Chrome](../../frontend/tests/tutor.browser.mjs) giữ generation trước khi ghi tin nhắn, ngắt phản hồi phía trình duyệt, kiểm tra lịch sử và thử gửi nhiều lần rồi tải lại trang. Khi nhả yêu cầu, lịch sử tăng đúng một cặp tin. Có một `EMBED` và một `GENERATE_STRUCTURED` đã dispatch cùng khóa. Vẫn kiểm riêng mất phản hồi sau commit, hủy xác nhận và nhấn đúp.
+- **F-02**. [Kiểm thử schema](../../backend/tests/tutor.test.ts) chặn nhãn nguồn và số trang tự viết trong lời giải tiếng Việt hoặc tiếng Anh. [Kiểm thử PostgreSQL](../../backend/tests/tutor.integration.test.ts) dùng đúng S1 và quote PDF trang 3. Cả bốn lời giải có nguồn hoặc trang giả trả 502 `AI_INVALID_RESPONSE`, generation có `dispatchedAt` và trạng thái `FAILED`, không ghi tin nhắn. Lời giải chứa React 19, 2 bước và `items[0]` lưu đúng trang 3. Bộ lọc chỉ kiểm dấu hiệu trích dẫn tường minh, không xác minh được tính đúng đắn về ngữ nghĩa.
+
+| Nhóm | Kết quả chạy lại |
+|---|---|
+| `npm run check` | Backend 354 PASS, 177 SKIPPED do DB opt-in. Frontend 347 PASS. Build thành công, Vite cảnh báo chunk trên 500 kB. |
+| PostgreSQL Test | 9 suite, 176 PASS gồm 28 ca Tutor. Một ca dài SKIPPED trong lượt thường, chạy riêng với `BRAINSPACE_LONG_INDEX_TEST=1` PASS trong khoảng 193 giây. |
+| Chrome 159 | PASS 5/5 ở 320×568, 390×844, 768×1024, 1280×720 và 1440×900. `review.sh OFF --smoke` và `review.sh MOCK --smoke` đều PASS ở 1280×720. |
+| `npm audit` | Cả hai gói báo 0 lỗ hổng. |
+
+Không cộng dồn các lần chạy lại. Gemini live và kiểm tra ngữ nghĩa với model thật NOT RUN theo phạm vi Test. GitHub Actions NOT RUN. Nghiệm thu thủ công của Team Leader PENDING.
+
 ## Shared AI Service
 
 [Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3. Đọc [contract và chính sách quyền riêng tư](../architecture/AI_SERVICE.md) trước khi tích hợp. Các bài kiểm thử dùng provider giả hoặc SDK Gemini với HTTP giả, key fixture và nội dung tổng hợp. Không cần API key thật.

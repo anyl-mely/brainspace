@@ -1,6 +1,6 @@
 # Shared AI Service
 
-[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. [server.ts](../../backend/src/server.ts) nối Library #25 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
+[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. [server.ts](../../backend/src/server.ts) nối Library #25 và Tutor #27 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
 
 ## Contract cho module sử dụng
 
@@ -9,7 +9,7 @@ Tại nơi lắp ghép ứng dụng, dùng [createSharedAiService(db, env)](../.
 | Hàm của [AiService](../../backend/src/modules/ai/ai.service.ts) | Input sau `identity` | Giá trị đã kiểm tra trong `AiResult.value` |
 |---|---|---|
 | `generateText` | `{ requestKey, prompt, context?, maxOutputTokens? }` | Chuỗi có nội dung, không bị ngắt |
-| `generateStructured` | Cùng input và tham số thứ ba là Zod schema do Backend định nghĩa | `z.output<typeof schema>` |
+| `generateStructured` | Cùng input và tham số thứ ba là Zod schema do Backend định nghĩa, thứ tư là guard tùy chọn | `z.output<typeof schema>` |
 | `embed` | `{ requestKey, inputs: string[] }` | Một vector số hữu hạn, đúng chiều và norm khác 0 cho mỗi input, theo thứ tự |
 
 Mỗi kết quả có thêm `tokenCount` và `modelVersion`, có thể là `null` nếu provider không báo. `service.metadata` cho biết provider, tên hai model, dimension và phiên bản định dạng. Phiên bản model thực thi có thể khác tên model cấu hình. Không suy ra phiên bản thực thi khi thiếu metadata.
@@ -43,7 +43,7 @@ Dùng một UUID v4 ngẫu nhiên cho mỗi thao tác logic và giữ nguyên kh
 
 ### Bàn giao cho #27, #29 và #30
 
-[createRetrievalService(db, ai)](../../backend/src/modules/library/retrieval.service.ts) dùng chung instance AI. Đây là hàm nội bộ, chưa có endpoint hỏi đáp hay sinh tài nguyên.
+[createRetrievalService(db, ai)](../../backend/src/modules/library/retrieval.service.ts) dùng chung instance AI. Hàm này chỉ dùng nội bộ. [Tutor](#gia-sư-ai) gọi qua service.
 
 ```ts
 const result = await retrieval.retrieve(identity, { documentId, question, topK: 3 })
@@ -53,6 +53,16 @@ const result = await retrieval.retrieve(identity, { documentId, question, topK: 
 - Kết quả `{status:"context",chunks}` chứa `chunkId, content, similarity, chunkIndex, segmentIndex, page, startOffset, endOffset` của đoạn gốc. Gắn với `documentId` đã chọn. Trang PDF từ 1, TXT là null. Offset UTF-16 trong segment, đầu bao gồm và cuối loại trừ. Giới hạn 12.288 byte JSON cho cả mảng, giữ nguyên từng đoạn. Khi tạo prompt, tính lại toàn bộ ngân sách 24.576 byte kể cả escaping và schema.
 - Không có đoạn đạt ngưỡng thì trả `{status:"no-context",chunks:[]}`. Mốc cosine 0,70 là lựa chọn tạm giữa fixture yếu 0,65 và phù hợp 0,75. [Kết quả test](../development/TESTING_GUIDE.md#embedding-và-retrieval) chỉ đo hành vi với vector kiểm soát. Chưa xác minh chất lượng ngữ nghĩa của Gemini hoặc ngưỡng production.
 - #27 Tutor cần thông báo thiếu ngữ cảnh, kiểm citation theo tập đã truy xuất và kiểm quyền lại khi ghi hoặc mở nguồn. #29 Quiz và #30 Flashcards cần kiểm quyền và xác nhận dữ liệu trước khi gửi tiếp, dừng khi thiếu nguồn. Cả ba coi nội dung là dữ liệu không tin cậy, kiểm lại phiên, owner và READY ở lần sử dụng sau. Không đưa nội dung, câu hỏi hay vector vào log.
+
+## Gia sư AI
+
+[Server](../../backend/src/server.ts) dùng [aiConsumers](../../backend/src/modules/ai/index.ts) để cấp một instance cho các module đã bật. `AI_TUTOR_ENABLED=0` và `AI_DOCUMENT_INDEXING_ENABLED=0` độc lập. Khi Test, thiếu cấu hình #26 hoặc thiếu xác nhận của người vận hành, server không khởi tạo provider. Các suite Test inject provider giả. Tutor kiểm tra `DEV_DOCUMENT_PROCESSING_FROM` trên ngày tạo tài liệu trước khi gửi. Xác nhận của người học cho chat tách biệt với lập chỉ mục.
+
+[Service](../../backend/src/modules/tutor/tutor.service.ts) lấy nguồn từ hội thoại. Dùng cùng UUIDv4 cho EMBED của truy vấn và GENERATE_STRUCTURED. Unique theo user và operation giữ được cả lượt chỉ chạy embedding. Indexing vẫn tạo khóa riêng mỗi batch. Retrieval nhận kiểm tra nội bộ tùy chọn, dùng topK 3, ngưỡng 0,70 và trần JSON 12.288 byte của #25. `generateStructured(identity,request,schema,guard?)` chạy guard trong giao dịch dispatch như embed. Mọi lần gửi kiểm phiên, owner, liên kết, toàn bộ đoạn và chỉ mục, sau đó kiểm lại khi lưu. SUCCESS tại provider có thể không có cặp tin nhắn nếu quyền thay đổi hoặc DB lỗi.
+
+[Prompt và kiểm chứng](../../backend/src/modules/tutor/answer.ts) dùng chỉ dẫn cố định. Context gồm JSON câu hỏi và tối đa ba chuỗi JSON chứa riêng mã S1–S3 và nội dung đoạn. Tên tệp, metadata, lịch sử, vector và ID nội bộ không được tự động đính kèm. Mọi nội dung người học nhập hoặc chọn đều là dữ liệu không tin cậy. Áp dụng giới hạn #26 kể cả JSON schema. Zod strict kiểm đồng bộ toàn bộ kết quả trước khi ghi SUCCESS. `answered` có nội dung và ít nhất một trích dẫn, mỗi mã xuất hiện một lần, quote có chữ hoặc ký tự hiển thị, tối đa 240 ký tự và khớp nguyên văn. Backend dựng nguồn từ đoạn thật. Đối chiếu quote chỉ chứng minh đoạn có tồn tại. Chất lượng ngữ nghĩa và khả năng kháng chỉ dẫn chèn của model thật chưa được đánh giá.
+
+Khi không có context, bỏ qua generation. Model trả `insufficient` phải để trống câu trả lời và trích dẫn, vẫn tính lượt đã dispatch. Cả hai trường hợp lưu câu “Mình chưa tìm thấy đủ thông tin trong tài liệu để trả lời câu hỏi này.” cùng mảng rỗng. Lỗi hệ thống không ghi tin nhắn. [API và mã lỗi](../design/API_SPECIFICATION.md#gia-sư-ai).
 
 ## Provider và giới hạn
 

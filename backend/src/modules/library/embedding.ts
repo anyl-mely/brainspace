@@ -50,9 +50,10 @@ export async function embedBatch(
   actor: AuthIdentity,
   inputs: string[],
   guard: DispatchGuard,
+  requestKey: string = randomUUID(),
 ) {
   if (!compatible(ai)) throw new AiError('AI_CONFIGURATION_ERROR')
-  const { value } = await ai.embed(actor, { requestKey: randomUUID(), inputs }, guard)
+  const { value } = await ai.embed(actor, { requestKey, inputs }, guard)
   if (value.length !== inputs.length) throw new AiError('INVALID_PROVIDER_RESPONSE')
   return value.map(vectorLiteral)
 }

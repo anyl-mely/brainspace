@@ -204,7 +204,7 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 - 409 `INDEX_NOT_AVAILABLE` nếu bản đã thay đổi, trước mốc Development, chưa trích xuất xong, lượt không hợp lệ, đang lập chỉ mục, READY hoặc FAILED. 409 `INDEX_SOURCE_INVALID` nếu tập đoạn thiếu, sai ID hoặc không khớp văn bản. Không nhận việc khi kiểm tra thất bại. 429 `RATE_LIMITED` khi hai chỗ trên process đã bận. 503 `AI_UNAVAILABLE` khi AI tắt, cấu hình không hợp lệ hoặc đang ngừng nhận việc.
 - 202 dùng envelope `{"success":true,"data":{"id":"<uuid>","status":"PROCESSING"}}`. Sau khi nhận việc, đọc GET chi tiết hoặc danh sách. Không suy ra READY từ HTTP 202. Nếu mất phản hồi, đọc lại trước khi thao tác. Nếu #26 từ chối đặt chỗ do concurrency ngay trước batch đầu, GET trả PROCESSING với `indexingBusy=true`, `indexing=false`, `failureCode=null`, `canRetry=false`. Dừng polling, giữ số lượt, cho phép xác nhận mới trực tiếp qua `/index`. Không gọi `/retry` hoặc tự gửi lại. Các lỗi khác sau khi nhận việc được công bố qua FAILED và `failureCode`, không chuyển tiếp lỗi provider. Với `EMBEDDING_FAILED`, gọi retry khi còn lượt rồi xác nhận lại. Upload, đọc và retry không tự gửi dữ liệu cho AI.
 
-Xem [vòng đời và khóa DB](DATABASE_DESIGN.md#lập-chỉ-mục-và-truy-xuất) và [hợp đồng nội bộ](../architecture/AI_SERVICE.md#embedding-và-retrieval). Không mở endpoint retrieval, generation hoặc Tutor.
+Xem [vòng đời và khóa DB](DATABASE_DESIGN.md#lập-chỉ-mục-và-truy-xuất) và [hợp đồng nội bộ](../architecture/AI_SERVICE.md#embedding-và-retrieval). Retrieval và generation chỉ dùng nội bộ. Xem [API hội thoại](#gia-sư-ai).
 
 ### Smart Notes Core
 
@@ -224,6 +224,24 @@ Mỗi request cần Bearer hợp lệ của STUDENT hoặc INSTRUCTOR. Thiếu h
 - Tiêu đề sau trim dài 1–150 ký tự Unicode. Markdown là chuỗi bắt buộc khi tạo, cho phép rỗng, giữ nguyên khoảng trắng và xuống dòng, tối đa 32 KiB UTF-8. Toàn bộ JSON sau mã hóa vẫn phải nằm trong giới hạn 100 KiB. Quá giới hạn JSON trả 413. Từ chối UTF-8 lỗi, NUL, surrogate đơn lẻ, UUID sai, trường lạ kể cả `ownerId`, PATCH rỗng và tham số danh sách ngoài bảng bằng 400. MVP chưa hỗ trợ tìm kiếm hay lọc nguồn.
 - Bỏ `documentId` khi tạo để ghi chú độc lập, bỏ khi PATCH để giữ liên kết, gửi `null` để gỡ. Khi gửi UUID, [lockSource](../../backend/src/modules/library/library-db.ts) khóa dòng tài liệu cùng chủ chưa DELETING trước khi ghi. Tài liệu không khả dụng trả 404. Xung đột ghi trả 409. [Quy trình xóa Library](../../backend/src/modules/library/document-cleanup.ts) chặn nguồn trước khi dọn tệp. FK SET NULL khi xóa metadata, giữ tiêu đề và Markdown của ghi chú. Dùng lại [schema hiện hành](../../backend/prisma/schema.prisma).
 - Markdown lưu dưới dạng nguồn. [Bản xem trước](../../frontend/src/features/notes/NoteEditor.tsx) dựng phần tử React từ tập cú pháp giới hạn, giữ HTML dưới dạng chữ và chỉ tạo liên kết HTTPS an toàn.
+
+## Gia sư AI
+
+[Router #27](../../backend/src/modules/tutor/tutor.routes.ts) · [Zod](../../backend/src/modules/tutor/tutor.schemas.ts) · [Schema Frontend](../../frontend/src/features/tutor/tutor-data.ts). Dưới `/api/v1`, dùng Bearer của STUDENT hoặc INSTRUCTOR, envelope chung và `Cache-Control: private, no-store`. Mọi thao tác giới hạn theo chủ sở hữu. JSON strict, tối đa 100 KiB. Trang mặc định 1, limit 20, tối đa 100.
+
+| Endpoint | Input và kết quả trong data |
+|---|---|
+| GET `/conversations` | `search` theo tiêu đề, `page,limit,sort=updatedAt:desc`. Trả `items, pagination:{page,limit,total}`, cùng thời điểm thì ID giảm dần. Mỗi mục có `id,title,createdAt,updatedAt,document`. Nguồn gồm `id,title` hoặc null. |
+| POST `/conversations` | `{documentId,title}`. 201 chi tiết. Một tài liệu READY có chỉ mục tương thích, tiêu đề trim 1–150. Không gọi AI. |
+| GET, PATCH `/conversations/:id` | 200 chi tiết thêm `canSend`. PATCH chỉ nhận `{title}`. Mất nguồn trả `document:null,canSend:false`. Khi Tutor tắt, nguồn hợp lệ vẫn mở được. |
+| DELETE `/conversations/:id` | 204 rỗng, xóa cả tin nhắn và giữ tài liệu. |
+| GET `/conversations/:id/messages` | `page,limit` tính từ mới nhất. Hoặc dùng `before` bằng ID tin cũ nhất đã nhận và giữ page 1 để tránh lệch trang khi có tin mới. Trả `items` từ cũ đến mới trong trang, `pagination, nextBefore, sourceAvailable`. Hết trang trả `nextBefore:null`. |
+| POST `/conversations/:id/messages` | Chỉ nhận `{question,requestKey,confirmProviderTransfer:true}`. Câu hỏi trim 1–1.000 đơn vị UTF-16, khóa UUIDv4 mới cho mỗi lượt chủ động. 201 `{user,assistant}` sau commit. |
+| GET `/conversations/:id/messages/:messageId/sources/:position` | Vị trí 1–3 của trích dẫn thuộc tin ASSISTANT trong hội thoại. Kiểm lại phiên, chủ, nguồn và quote. Trả các trường trích dẫn kèm `content` của đoạn gốc và `suggestedQuestion` để người học xem, chỉnh và gửi nếu muốn. |
+
+Tin nhắn gồm `id,createdAt,sender,body,status,citations`. USER có status null. Để đối soát sau mất phản hồi, ID tin USER là UUIDv8 lấy 16 byte đầu SHA-256 của `conversationId:requestKey` chữ thường, đặt bit phiên bản và RFC variant. ASSISTANT có `answered` kèm 1–3 nguồn `{documentId,chunkId,page,quote}` (PDF từ 1, TXT null), `insufficient` hoặc `unavailable` với mảng rỗng. Mở nguồn đã mất hoặc hỏi tiếp trả 409 `SOURCE_UNAVAILABLE`. Chỉ mục chưa sẵn sàng trả 409 `INDEX_NOT_READY`.
+
+Lỗi input 400, phiên 401, role 403, sai chủ hoặc tài nguyên không tồn tại 404. Khóa trùng 409 `CONFLICT` cần đọc lại lịch sử. 429 `AI_QUOTA_EXCEEDED` khi hết lượt ngày, `RATE_LIMITED` khi bận hoặc provider giới hạn. 502 `AI_INVALID_RESPONSE`, 503 `AI_UNAVAILABLE` khi tắt hoặc `SERVICE_UNAVAILABLE` khi dịch vụ lỗi, 504 `UPSTREAM_TIMEOUT`. Xem [quota và kiểm nguồn](../architecture/AI_SERVICE.md#gia-sư-ai).
 
 ## Thiết kế ban đầu và lịch sử hợp đồng
 
@@ -348,7 +366,7 @@ Mốc M2 chỉ có avatar. [Library Core](#knowledge-library-core) đã triển 
 `POST /documents/:id/retry`: HTTP 202 khi chấp nhận xử lý lại
 document FAILED. Không tạo processing job trùng.
 
-`POST /conversations/:id/messages`: `{ "question": "What is useEffect?" }` → văn bản trả lời và mảng citations chứa `chunkId`, `documentId` hợp lệ, page (có thể null) và đoạn trích ngắn. Backend đối chiếu citation ID với các chunk đã truy xuất và được phép sử dụng. Nếu thiếu nguồn, thông báo rõ chưa đủ ngữ cảnh. Khi gặp lỗi quota, không tạo câu trả lời giả.
+Bản triển khai `POST /conversations/:id/messages` bổ sung khóa chống trùng và xác nhận gửi dữ liệu. Xem [hợp đồng #27](#gia-sư-ai).
 
 `POST /quizzes/generate`: `{ "documentId": "doc-id", "count": 5, "difficulty": "BEGINNER" }` → câu hỏi dạng bản nháp với các lựa chọn, chỉ số đáp án đúng, lời giải và topic; người dùng có thể xem bản nháp của mình trong trình biên tập. Endpoint dành cho lượt làm bài **không** gửi chỉ số đáp án đúng hoặc lời giải trước khi nộp bài; tách DTO cho trình biên tập và màn hình làm bài.
 

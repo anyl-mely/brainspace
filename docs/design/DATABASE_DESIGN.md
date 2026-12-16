@@ -197,6 +197,16 @@ Trên Development, giữ [mốc bảo vệ tài liệu cũ](../../backend/README
 2. [Shared AI Service](../architecture/AI_SERVICE.md) yêu cầu identity hợp lệ từ phiên và quyền gửi dữ liệu. #25 cung cấp ngữ cảnh xác thực này và hàm kiểm tra nguồn khi gọi `embed`. Không suy ra phiên từ ownerId. Dùng UUIDv4 riêng cho từng batch logic 1–4 chuỗi. Kiểm tra lại từng chuỗi sau khi định dạng, tối đa 4.096 byte UTF-8. Chunk thô tối đa 1.680 byte. Không suy số token từ số ký tự. Ghi token do provider đo nếu có.
 3. Trước khi chốt, khóa lại Document và đối chiếu owner, PROCESSING, lượt xử lý và toàn bộ tập ID theo thứ tự. Kiểm đủ vector 768 chiều, hữu hạn, norm khác 0, cùng model và format. Lưu trọn bộ và chuyển READY trong cùng giao dịch. Lỗi hoặc thiếu vector không được READY. Khi thất bại xác định, giữ text và chunk, ghi FAILED với `EMBEDDING_FAILED` nếu lượt còn hợp lệ. Bỏ kết quả cũ hoặc mất nguồn. [Adapter giả trong test](../../backend/tests/document-processing.integration.test.ts) chỉ mô phỏng bước này.
 
+### Hội thoại và tin nhắn
+
+[#27](../../backend/src/modules/tutor/tutor.service.ts) dùng lại Conversation, Message và AiUsageLog, không migration. Chỉ tạo liên kết với đúng một nguồn READY cùng owner, không cho chuyển tài liệu. Kiểm phiên và khóa user/session trước document, kiểm đoạn #24 dưới khóa, rồi khóa hội thoại và đối chiếu lại FK. Trong giao dịch dispatch, #26 đã khóa user trước guard. Không giữ khóa khi gọi HTTP.
+
+Khi đã có kết quả, dưới khóa hội thoại, lấy thời điểm lớn hơn tin mới nhất ít nhất 1 ms và không sớm hơn đồng hồ ứng dụng. Ghi USER tại mốc đó, ASSISTANT sau 1 ms và cập nhật hội thoại trong cùng giao dịch. Không suy thứ tự cặp từ UUID. [API](API_SPECIFICATION.md#gia-sư-ai) đọc từ mới nhất, đảo trang trước khi trả. Cursor phải thuộc cùng hội thoại.
+
+ASSISTANT lưu mảng trích dẫn trong `citations_json`, mảng rỗng cho thiếu căn cứ. [Cleanup](../../backend/src/modules/library/document-cleanup.ts) thay nguồn bằng `[{"available":false}]` khi DELETING. Kiểm lại nguồn khi đọc và mở, kể cả khi storage lỗi. SET NULL giữ lịch sử, xóa hội thoại cascade Message và giữ tài liệu. Usage có vòng đời riêng.
+
+ID tin USER được tạo tất định từ ID hội thoại và requestKey như [contract](API_SPECIFICATION.md#gia-sư-ai). Nếu câu hỏi khớp đúng gợi ý giải thích của đoạn đã kiểm tra, USER lưu lời yêu cầu và con trỏ `{excerpt:chunkId}` trong `citations_json`. Đoạn gốc được ghép lại khi đọc nếu còn quyền. Cleanup xóa cả con trỏ này. Câu hỏi tự nhập hoặc đã sửa và lời giải là nội dung lịch sử riêng của người học.
+
 ### Lập chỉ mục và truy xuất
 
 [#25](https://github.com/anyl-mely/brainspace/issues/25) dùng lại `documents_processing_idx`, `processing_attempts`, `processing_started_at`, `vector(768)` và hai cột metadata. Không có migration, backfill hay hàng đợi chứa Bearer. Hai bước dùng chung một lượt. Mốc `DEV_DOCUMENT_PROCESSING_FROM` áp dụng cho nhận việc và phục hồi.
@@ -227,7 +237,7 @@ Các lỗi còn lại khi claim vẫn hợp lệ, kể cả hết chỗ sau batc
   course có enrollment phải được archive.
 - Path: cascade items; giữ topic còn được tham chiếu.
 - [Library Core](API_SPECIFICATION.md#knowledge-library-core) dùng lại [schema](../../backend/prisma/schema.prisma) và [FK hiện hữu](../../backend/prisma/migrations/20261207_init/migration.sql). Không cần DDL. `documents.status = DELETING` chặn truy cập ngay sau commit, xóa extracted text và thay citation có nguồn này bằng `[{"available":false}]`. Áp dụng cho hội thoại của owner gắn với tài liệu và dữ liệu citation chứa UUID tài liệu hoặc chunk của nó. Chính sách một nguồn mỗi hội thoại thay toàn bộ trường citation bị ảnh hưởng, giữ nội dung tin nhắn.
-- [Dọn tệp](../../backend/src/modules/library/document-cleanup.ts) ngoài transaction rồi xóa Document theo ID, owner, key và DELETING. FK cascade xóa DocumentChunk và DocumentTag. SET NULL giữ Note, Quiz, FlashcardDeck, Conversation và tài nguyên con, gồm bài làm, thẻ và tin nhắn. Nếu thao tác thất bại, retry từ DELETING. Xóa Tag chỉ cascade DocumentTag. #25 kiểm owner và READY trước retrieval. #27 cần kiểm lại quyền trước ghi hoặc mở citation.
+- [Dọn tệp](../../backend/src/modules/library/document-cleanup.ts) ngoài transaction rồi xóa Document theo ID, owner, key và DELETING. FK cascade xóa DocumentChunk và DocumentTag. SET NULL giữ Note, Quiz, FlashcardDeck, Conversation và tài nguyên con, gồm bài làm, thẻ và tin nhắn. Nếu thao tác thất bại, retry từ DELETING. Xóa Tag chỉ cascade DocumentTag. #25 kiểm owner và READY trước retrieval. #27 kiểm lại quyền trước ghi hoặc mở citation.
 - Quiz: giữ attempt snapshot và kết quả đã nộp.
 - Flashcard: xóa review theo chính sách MVP.
 - Reorder: kiểm tra đủ ID, không trùng, đúng ownership;
