@@ -207,6 +207,14 @@ Khi tạo, ID là UUIDv8 từ 16 byte đầu SHA-256 của JSON `["flashcard-cre
 
 Bộ thủ công có thể gắn tài liệu chưa bị xóa, cùng owner. Bản nháp AI nhận HMAC-SHA256 riêng cho miền `flashcard-source/v1` gắn owner, ID tài liệu, phiên bản và dãy ID chunk đã đối chiếu nội dung. Lúc lưu, kiểm chữ ký với snapshot hiện tại và validate lại mọi trường có thể sửa. Chữ ký xác nhận nguồn, không chứng nhận nội dung từng thẻ sau chỉnh sửa. Không lưu trích dẫn cấp thẻ. DELETING ẩn liên kết, FK SET NULL khi dọn tài liệu và giữ thẻ theo BR-06.
 
+### Lịch ôn cố định
+
+[#33](../../backend/src/modules/flashcard/flashcard.service.ts) dùng lại [schema](../../backend/prisma/schema.prisma) và [FK, unique, index hiện có](../../backend/prisma/migrations/20261207_init/migration.sql). Không có bảng phiên ôn. Hai truy vấn đọc danh sách và đếm dùng RepeatableRead với một mốc asOf và cùng điều kiện owner của Deck và Topic. Đối chiếu trạng thái cũng dùng một snapshot. Truy vấn danh sách phân trang theo dueAt và id, có chỉ mục hiện hữu trên (deck_id, due_at).
+
+Ghi dùng ReadCommitted, giữ khóa chia sẻ trên user/session trước khi khóa bộ bằng FOR UPDATE và đọc lại thẻ. Mọi lần sửa, xóa và đánh giá thẻ đi qua cùng khóa bộ. Sau khi chờ, giao dịch thấy lần ghi vừa commit và tìm biên nhận theo cặp duy nhất (flashcard_id, request_key) trước khi xét phiên bản. [Hàm tính lịch](../../backend/src/modules/flashcard/schedule.ts) cộng thời lượng tuyệt đối vào reviewedAt lấy dưới khóa. INSERT lịch sử và UPDATE lịch thẻ cùng thành công hoặc cùng rollback.
+
+FlashcardReview bất biến. Lúc INSERT, gán updatedAt của review và thẻ cùng giá trị lớn hơn hoặc bằng reviewedAt và lớn hơn phiên bản cũ ít nhất 1 ms. Vì thế hai lượt AGAIN có thể trùng reviewedAt và nextDueAt nhưng chỉ biên nhận cuối có phiên bản hiện hành. Kiểm tra cả ID thẻ, ID review, rating, updatedAt và nextDueAt trước khi cho phép ôn sớm. PATCH sau đó làm mất quyền ôn sớm, giữ lịch đã ghi. Xem [hợp đồng phát lại](API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ).
+
 ### Hội thoại và tin nhắn
 
 [#27](../../backend/src/modules/tutor/tutor.service.ts) dùng lại Conversation, Message và AiUsageLog, không migration. Chỉ tạo liên kết với đúng một nguồn READY cùng owner, không cho chuyển tài liệu. Kiểm phiên và khóa user/session trước document, kiểm đoạn #24 dưới khóa, rồi khóa hội thoại và đối chiếu lại FK. Trong giao dịch dispatch, #26 đã khóa user trước guard. Không giữ khóa khi gọi HTTP.

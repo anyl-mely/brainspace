@@ -62,7 +62,7 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 function openDashboard(data: LearningOverview, role = 'STUDENT') {
-  const state = { data, reads: 0, identity: 'An', status: 200, pause: Promise.resolve() }
+  const state = { data, reads: 0, identity: 'An', status: 200, pause: Promise.resolve(), due: 0 }
   const user = () => ({
     role,
     id: state.identity,
@@ -96,6 +96,23 @@ function openDashboard(data: LearningOverview, role = 'STUDENT') {
       if (path === '/auth/refresh')
         return ok({ user: user(), accessToken: 'fixture-' + state.identity })
       if (path === '/users/me') return ok(user())
+      if (path === '/flashcards/due') {
+        if (state.due < 0) return fail(503)
+        const sample = {
+          id: id(8),
+          front: 'Q',
+          back: 'A',
+          updatedAt: asOf,
+          dueAt: asOf,
+          deck: { id: id(9), title: 'Thẻ' },
+          topic: { id: id(10), label: 'Chủ đề' },
+        }
+        return ok({
+          asOf,
+          items: state.due ? [sample] : [],
+          pagination: { page: 1, limit: 1, total: state.due },
+        })
+      }
       if (path === overviewPath) {
         state.reads++
         if (new Headers(init.headers).get('Authorization') !== 'Bearer fixture-' + state.identity)
@@ -115,6 +132,26 @@ function openDashboard(data: LearningOverview, role = 'STUDENT') {
   return { state, router, user: userEvent.setup() }
 }
 
+it('uses the full due count without enrollments and links directly to review', async () => {
+  const { state } = openDashboard(empty)
+  state.due = 38
+  await screen.findByText('38 thẻ')
+  expect(screen.getByRole('link', { name: 'Ôn tập' }).getAttribute('href')).toBe(
+    '/app/flashcards/review',
+  )
+  expect(screen.queryByText('A')).toBeNull()
+})
+it('keeps course actions available when due fails and retries only the count', async () => {
+  const { state, user } = openDashboard(started)
+  state.due = -1
+  const retry = await screen.findByRole('button', { name: 'Tải lại số thẻ' })
+  await screen.findByText('Kiểu số')
+  expect(screen.queryByText('0 thẻ')).toBeNull()
+  state.due = 0
+  await user.click(retry)
+  await screen.findByText('0 thẻ')
+  expect(state.reads).toBe(1)
+})
 it('waits for private data, preserves zero counts and directs a new instructor to the learner catalog', async () => {
   const { state } = openDashboard(empty, 'INSTRUCTOR')
   let resolve!: () => void

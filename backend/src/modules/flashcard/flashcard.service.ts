@@ -18,8 +18,12 @@ import {
 } from '../library/library-db.js'
 import type { AiService } from '../ai/index.js'
 import { confirmSource, draft, enabled } from './draft.js'
+import { nextDueAt } from './schedule.js'
 import type {
   AddCard,
+  DueQuery,
+  ReviewCard,
+  ReviewStatus,
   CreateDeck,
   EditCard,
   EditDeck,
@@ -28,6 +32,15 @@ import type {
   ListDecks,
 } from './flashcard.schemas.js'
 
+const reviewSelect = {
+  id: true,
+  flashcardId: true,
+  rating: true,
+  reviewedAt: true,
+  nextDueAt: true,
+  updatedAt: true,
+} as const
+const scheduleSelect = { updatedAt: true, dueAt: true } as const
 const deckSelect = {
   id: true,
   title: true,
@@ -86,10 +99,10 @@ async function lockCard(tx: Tx, ownerId: string, id: string) {
   await lockDeck(tx, ownerId, parent.deckId)
   const card = await tx.flashcard.findFirst({
     where: { ...where, deckId: parent.deckId },
-    select: { updatedAt: true },
+    select: scheduleSelect,
   })
   if (!card) throw missing()
-  return { where, updatedAt: card.updatedAt }
+  return { where, ...card }
 }
 async function topicFor(tx: Tx, ownerId: string, c: CreateDeck['cards'][number]) {
   const topicId = await resolveTopic(tx, ownerId, c)
@@ -97,16 +110,116 @@ async function topicFor(tx: Tx, ownerId: string, c: CreateDeck['cards'][number])
   return topicId
 }
 
-export function flashcardService(db: Database, secret: string, ai?: AiService, from?: Date) {
-  function scoped<T>(actor: AuthIdentity, run: (tx: Tx, ownerId: string) => Promise<T>) {
-    return write(db, actor, async (tx) => {
-      await lockIndexSession(tx, actor)
-      const result = await run(tx, actor.id)
-      await requireRole(tx, actor, roles)
-      return result
-    })
+export function flashcardService(
+  db: Database,
+  secret: string,
+  ai?: AiService,
+  from?: Date,
+  now = Date.now,
+) {
+  function scoped<T>(
+    actor: AuthIdentity,
+    run: (tx: Tx, ownerId: string) => Promise<T>,
+    isolation?: 'RepeatableRead',
+  ) {
+    return write(
+      db,
+      actor,
+      async (tx) => {
+        await lockIndexSession(tx, actor)
+        const result = await run(tx, actor.id)
+        await requireRole(tx, actor, roles)
+        return result
+      },
+      isolation,
+    )
   }
   return {
+    due(actor: AuthIdentity, query: DueQuery) {
+      return scoped(
+        actor,
+        async (tx, ownerId) => {
+          const asOf = new Date(now())
+          const where = { deck: { ownerId }, topic: { ownerId }, dueAt: { lte: asOf } }
+          const items = await tx.flashcard.findMany({
+            where,
+            ...pageArgs(query),
+            orderBy: [{ dueAt: 'asc' }, { id: 'asc' }],
+            select: { ...cardSelect, dueAt: true, deck: { select: { id: true, title: true } } },
+          })
+          const total = await tx.flashcard.count({ where })
+          return { asOf, items, pagination: { ...query, total } }
+        },
+        'RepeatableRead',
+      )
+    },
+    status(actor: AuthIdentity, { flashcardId, requestKey, expectedUpdatedAt }: ReviewStatus) {
+      return scoped(
+        actor,
+        async (tx, ownerId) => {
+          const card = await tx.flashcard.findFirst({
+            where: { id: flashcardId, deck: { ownerId }, topic: { ownerId } },
+            select: {
+              updatedAt: true,
+              reviews: { where: { requestKey }, select: { id: true }, take: 1 },
+            },
+          })
+          if (!card) return { state: 'UNAVAILABLE' }
+          // Absence alone can race a commit. Only a newer revision without a
+          // matching receipt rules out a future write with this precondition.
+          if (!card.reviews.length && card.updatedAt > expectedUpdatedAt)
+            return { state: 'SUPERSEDED' }
+          return { state: 'REPLAY' }
+        },
+        'RepeatableRead',
+      )
+    },
+    review(actor: AuthIdentity, flashcardId: string, input: ReviewCard) {
+      return scoped(actor, async (tx, ownerId) => {
+        const { where, ...current } = await lockCard(tx, ownerId, flashcardId)
+        const { requestKey, rating, expectedUpdatedAt, repeatOfReviewId } = input
+        const existing = await tx.flashcardReview.findUnique({
+          where: { flashcardId_requestKey: { flashcardId, requestKey } },
+          select: reviewSelect,
+        })
+        if (existing) {
+          if (existing.rating !== rating)
+            throw new AppError(409, 'REVIEW_KEY_CONFLICT', 'Key used for another rating.')
+          return { created: false, review: existing, current }
+        }
+        if (+current.updatedAt !== +expectedUpdatedAt)
+          throw new AppError(409, 'STALE_CARD', 'Card changed. Reload it.')
+        const reviewedAt = new Date(now())
+        if (repeatOfReviewId) {
+          // Reviews are immutable. Their revision matches the card only until the next edit or rating.
+          const latest = await tx.flashcardReview.findFirst({
+            where: {
+              id: repeatOfReviewId,
+              flashcardId,
+              rating: 'AGAIN',
+              updatedAt: current.updatedAt,
+              nextDueAt: current.dueAt,
+            },
+            select: { id: true },
+          })
+          if (!latest) throw new AppError(409, 'INVALID_REPEAT', 'Repeat is no longer valid.')
+        } else if (current.dueAt > reviewedAt) {
+          throw new AppError(409, 'CARD_NOT_DUE', 'Card is not due.')
+        }
+        const updatedAt = new Date(Math.max(+reviewedAt, +current.updatedAt + 1))
+        const dueAt = nextDueAt(reviewedAt, rating)
+        const review = await tx.flashcardReview.create({
+          data: { flashcardId, rating, requestKey, reviewedAt, nextDueAt: dueAt, updatedAt },
+          select: reviewSelect,
+        })
+        const saved = await tx.flashcard.update({
+          where,
+          data: { dueAt, updatedAt },
+          select: scheduleSelect,
+        })
+        return { created: true, review, current: saved }
+      })
+    },
     list(actor: AuthIdentity, query: ListDecks) {
       return scoped(actor, async (tx, ownerId) => {
         const { page, limit, search, receiptId } = query

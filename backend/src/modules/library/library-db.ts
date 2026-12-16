@@ -25,14 +25,19 @@ export const searchTitle = (value?: string) =>
 export function pageArgs({ page, limit }: { page: number; limit: number }) {
   return { skip: (page - 1) * limit, take: limit }
 }
-export async function write<T>(db: Database, actor: AuthIdentity, run: (tx: Tx) => Promise<T>) {
+export async function write<T>(
+  db: Database,
+  actor: AuthIdentity,
+  run: (tx: Tx) => Promise<T>,
+  isolationLevel: 'ReadCommitted' | 'RepeatableRead' = 'ReadCommitted',
+) {
   try {
     return await db.$transaction(
       async (tx) => {
         await requireRole(tx, actor, roles)
         return run(tx)
       },
-      { isolationLevel: 'ReadCommitted' },
+      { isolationLevel },
     )
   } catch (error) {
     if (error && typeof error === 'object' && 'code' in error) {

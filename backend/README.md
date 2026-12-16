@@ -6,18 +6,18 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 
 [server.ts](src/server.ts) đọc cấu hình, tạo Prisma Client và lắp session verifier, routers và DB probe vào [createApp](src/app.ts). App dùng request ID, CORS, JSON parser, Helmet và error handler chung. Routes nghiệp vụ xác thực và kiểm tra input. Services xử lý quyền trên tài nguyên, trạng thái và giao dịch.
 
-| Phạm vi                                    | Trách nhiệm                                                                                          |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
-| [Auth](src/modules/auth)                   | Xác thực Bearer, kiểm role, xác minh session và cung cấp `GET /api/v1/auth/session`                  |
-| [Account](src/modules/account)             | Đăng ký, OTP, login/refresh/logout, khôi phục hoặc đổi mật khẩu, hồ sơ, avatar và quản trị tài khoản |
-| [Course](src/modules/course)               | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                       |
-| [Learning Path](src/modules/learning-path) | Lộ trình và nhiệm vụ cá nhân, chủ đề theo người sở hữu, thứ tự và tiến độ                            |
-| [Library](src/modules/library)             | Tài liệu riêng tư, thẻ, grant tải xuống và phục hồi khi dọn tệp lỗi                                  |
-| [Notes](src/modules/notes)                 | CRUD ghi chú Markdown cá nhân và liên kết tùy chọn với tài liệu cùng chủ sở hữu                      |
-| [Tutor](src/modules/tutor)                 | Hội thoại riêng, hỏi đáp, lịch sử và kiểm lại trích dẫn                                              |
-| [Flashcards](src/modules/flashcard)        | Bộ thẻ riêng, chủ đề dùng chung với lộ trình, tạo và xác nhận bản nháp AI                            |
-| [Shared AI Service](src/modules/ai)        | Dịch vụ nội bộ cho generation, structured output, embedding và quota theo phiên đã xác thực          |
-| [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness               |
+| Phạm vi                                    | Trách nhiệm                                                                                                                                           |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Auth](src/modules/auth)                   | Xác thực Bearer, kiểm role, xác minh session và cung cấp `GET /api/v1/auth/session`                                                                   |
+| [Account](src/modules/account)             | Đăng ký, OTP, login/refresh/logout, khôi phục hoặc đổi mật khẩu, hồ sơ, avatar và quản trị tài khoản                                                  |
+| [Course](src/modules/course)               | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                                                                        |
+| [Learning Path](src/modules/learning-path) | Lộ trình và nhiệm vụ cá nhân, chủ đề theo người sở hữu, thứ tự và tiến độ                                                                             |
+| [Library](src/modules/library)             | Tài liệu riêng tư, thẻ, grant tải xuống và phục hồi khi dọn tệp lỗi                                                                                   |
+| [Notes](src/modules/notes)                 | CRUD ghi chú Markdown cá nhân và liên kết tùy chọn với tài liệu cùng chủ sở hữu                                                                       |
+| [Tutor](src/modules/tutor)                 | Hội thoại riêng, hỏi đáp, lịch sử và kiểm lại trích dẫn                                                                                               |
+| [Flashcards](src/modules/flashcard)        | Bộ thẻ riêng, chủ đề dùng chung với lộ trình, bản nháp AI và [lịch ôn cố định](../docs/design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) độc lập với AI |
+| [Shared AI Service](src/modules/ai)        | Dịch vụ nội bộ cho generation, structured output, embedding và quota theo phiên đã xác thực                                                           |
+| [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness                                                                |
 
 ## Shared AI Service
 

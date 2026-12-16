@@ -18,6 +18,7 @@ import {
 } from '../../components/ui/styles'
 import { useOwnProfile } from '../account/profile-data'
 import { useAuth } from '../auth/auth.context'
+import { DueEntry } from '../flashcard/DueEntry'
 import { learningLabels, learningStatus } from './course-data'
 import { useCourseQuery } from './course-hooks'
 import { CourseProgress } from './CourseProgress'
@@ -88,6 +89,11 @@ export function LearnerHome() {
         <>
           <NextLesson data={data} catalog={catalog} />
           <Statistics stats={data.stats} />
+        </>
+      )}
+      <DueEntry />
+      {data && (
+        <>
           {data.stats.unavailable > 0 && (
             <p className="text-sm text-slate-600">
               Có {data.stats.unavailable.toLocaleString('vi-VN')} khóa học tạm thời không khả dụng.

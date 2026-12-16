@@ -10,7 +10,7 @@ export const root = '/app/flashcards'
 export const endpoint = '/flashcard-decks'
 export const mutation = { retry: false, gcTime: 0, networkMode: 'always' } as const
 export const post = { method: 'POST', retryUnauthorized: false } as const
-const timestamp = z.iso.datetime({ precision: 3 })
+export const timestamp = z.iso.datetime({ precision: 3 })
 const text = (max: number) =>
   z
     .string()
@@ -68,6 +68,11 @@ export const card = z.object({
   topic: z.object({ id: z.uuid(), label: text(150) }),
 })
 export const detail = deck.extend({ cards: z.array(card), pagination })
+export const due = z.object({
+  asOf: timestamp,
+  items: z.array(card.extend({ deck: named, dueAt: timestamp })).max(100),
+  pagination,
+})
 export type Card = z.infer<typeof card>
 export function message(error: unknown) {
   if (error instanceof ApiError) {
@@ -121,6 +126,7 @@ export function useRead<T>(path: string, schema: z.ZodType<T>, enabled = true, p
     queryFn: ({ signal }) => account.request(path, schema, { signal }),
     staleTime: 0,
     refetchOnMount: 'always',
+    refetchOnWindowFocus: path.startsWith('/flashcards/due'),
     refetchInterval: poll ? 15000 : false,
   })
 }

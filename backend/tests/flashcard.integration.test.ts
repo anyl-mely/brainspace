@@ -44,7 +44,7 @@ const provider: AiProvider = {
 }
 const ai = (client: Database, timeout = 30000) =>
   createAiService(provider, createAiUsage(client), timeout)
-const app = (client = db, timeout = 30000, from?: Date) =>
+const app = (client = db, timeout = 30000, from?: Date, now = Date.now) =>
   createApp(readEnv({ NODE_ENV: 'test' }), {
     flashcardRouter: createFlashcardRouter(
       client,
@@ -52,6 +52,7 @@ const app = (client = db, timeout = 30000, from?: Date) =>
       secret,
       timeout ? ai(client, timeout) : undefined,
       from,
+      now,
     ),
     learningPathRouter: createLearningPathRouter(client, verify),
   })
@@ -144,7 +145,7 @@ function confirm(data: {
   }
 }
 describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
-  'FLASH-01 on isolated PostgreSQL',
+  'Flashcards on isolated PostgreSQL',
   () => {
     beforeAll(async () => {
       const u = new URL(process.env.DATABASE_URL ?? '')
@@ -209,6 +210,253 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
       } finally {
         await Promise.all([db?.$disconnect(), peer?.$disconnect()])
       }
+    })
+    describe('T18/T19 · FLASH-02/03 · AI off', () => {
+      const duePath = cardPath('due')
+      const start = Date.parse('2026-12-16T23:58:59.739Z')
+      let time: number
+      beforeEach(() => {
+        time = start
+      })
+      const server = (client = db) => app(client, 0, undefined, () => time)
+      const due = (query = '', bearer = 'owner') =>
+        request(server())
+          .get(duePath + query)
+          .set('Authorization', 'Bearer ' + bearer)
+      const rate = (id: string, input: object, bearer = 'owner', client = db) =>
+        post(cardPath(id) + '/reviews', input, bearer, server(client))
+      const body = (updatedAt: Date | string, rating = 'GOOD', repeatOfReviewId?: string) => ({
+        expectedUpdatedAt: updatedAt,
+        rating,
+        requestKey: randomUUID(),
+        repeatOfReviewId,
+      })
+      const read = (id: string) => db.flashcard.findUniqueOrThrow({ where: { id } })
+      const history = (flashcardId: string) =>
+        db.flashcardReview.findMany({ where: { flashcardId } })
+      async function seed(offsets = [0], bearer = 'owner') {
+        const { id: deckId } = (
+          await post(base, { ...manual(), cards: [one] }, bearer, server()).expect(201)
+        ).body.data
+        const first = await db.flashcard.findFirstOrThrow({ where: { deckId } })
+        return Promise.all(
+          offsets.map((ms, index) => {
+            const data = { dueAt: new Date(start + ms), updatedAt: new Date(start) }
+            return index === 0
+              ? db.flashcard.update({ where: { id: first.id }, data })
+              : db.flashcard.create({
+                  data: { ...data, deckId, topicId: first.topicId, front: 'Q' + index, back: 'A' },
+                })
+          }),
+        )
+      }
+      it('includes the boundary, orders ties, counts all pages and excludes future or mismatched topics', async () => {
+        expect((await due().expect(200)).body.data).toMatchObject({
+          items: [],
+          pagination: { page: 1, limit: 20, total: 0 },
+        })
+        const [a, b, early, future, bad] = await seed([0, 0, -1, 1, -10])
+        const [foreign] = await seed([0], 'foreign')
+        await db.flashcard.update({ where: { id: bad!.id }, data: { topicId: foreign!.topicId } })
+        const ids = [early!.id, ...[a!.id, b!.id].sort()]
+        const page = await due('?limit=2').expect(200)
+        expect(page.headers['cache-control']).toContain('no-store')
+        expect(page.body.data).toMatchObject({
+          asOf: new Date(time).toISOString(),
+          pagination: { page: 1, limit: 2, total: 3 },
+        })
+        expect(page.body.data.items.map((c: { id: string }) => c.id)).toEqual(ids.slice(0, 2))
+        expect(Object.keys(page.body.data.items[0]).sort()).toEqual([
+          'back',
+          'deck',
+          'dueAt',
+          'front',
+          'id',
+          'topic',
+          'updatedAt',
+        ])
+        expect((await due('?page=2&limit=2')).body.data.items).toMatchObject([{ id: ids[2] }])
+        expect((await due('?page=3&limit=2')).body.data).toMatchObject({
+          items: [],
+          pagination: { total: 3 },
+        })
+        expect((await due('', 'foreign')).body.data.items).toMatchObject([{ id: foreign!.id }])
+        await rate(bad!.id, body(bad!.updatedAt)).expect(404)
+        await rate(future!.id, body(future!.updatedAt)).expect(409)
+        expect(await history(future!.id)).toHaveLength(0)
+        await rate(foreign!.id, body(foreign!.updatedAt), 'foreign').expect(201)
+        expect((await due('', 'foreign')).body.data.pagination.total).toBe(0)
+      })
+      it('rejects untrusted filters, malformed reviews, unauthorized reads, writes and replays', async () => {
+        const [c] = await seed()
+        const id = c!.id
+        const input = body(c!.updatedAt)
+        for (const q of [
+          '?limit=101',
+          '?page=0',
+          '?ownerId=' + owner.id,
+          '?sort=createdAt:desc',
+          '?asOf=now',
+          '?limit=1&limit=1',
+        ])
+          await due(q).expect(400)
+        for (const invalid of [
+          { rating: 'OK' },
+          { requestKey: id.slice(0, 5) },
+          { requestKey: '10000000-0000-8000-8000-000000000001' },
+          { expectedUpdatedAt: undefined },
+          { reviewedAt: new Date() },
+          { repeatOfReviewId: 'bad' },
+        ])
+          await rate(id, { ...input, ...invalid }).expect(400)
+        await rate('bad', input).expect(400)
+        await post(cardPath(id) + '/reviews?x=1', input).expect(400)
+        await request(server()).get(duePath).expect(401)
+        await request(server())
+          .post(cardPath(id) + '/reviews')
+          .send(input)
+          .expect(401)
+        await due('', 'admin').expect(403)
+        await rate(id, input, 'admin').expect(403)
+        await rate(id, input, 'foreign').expect(404)
+        await rate(id, input).expect(201)
+        await rate(id, input, 'foreign').expect(404)
+        await db.session.update({ where: { id: owner.sessionId }, data: { revokedAt: new Date() } })
+        await due().expect(401)
+        await rate(id, input).expect(401)
+        expect(await history(id)).toHaveLength(1)
+      })
+      it.each([
+        ['AGAIN', 600],
+        ['HARD', 86400],
+        ['GOOD', 259200],
+        ['EASY', 604800],
+      ] as const)(
+        'persists %s and reopens exactly at its UTC boundary',
+        async (rating, seconds) => {
+          const [card] = await seed()
+          const { id, updatedAt, topicId } = card!
+          const topic = await db.topic.findUnique({ where: { id: topicId } })
+          const input = body(updatedAt, rating)
+          const result = await rate(id, input).expect(201)
+          expect(result.headers['cache-control']).toContain('no-store')
+          const { review, current } = result.body.data
+          const dueAt = new Date(time + seconds * 1000)
+          expect(review).toEqual({
+            id: expect.any(String),
+            flashcardId: id,
+            rating,
+            reviewedAt: new Date(time).toISOString(),
+            nextDueAt: dueAt.toISOString(),
+            updatedAt: new Date(time + 1).toISOString(),
+          })
+          expect(current).toEqual({ updatedAt: review.updatedAt, dueAt: review.nextDueAt })
+          expect(await read(id)).toEqual({ ...card, dueAt, updatedAt: new Date(review.updatedAt) })
+          const rows = await history(id)
+          expect(rows).toMatchObject([
+            { id: review.id, rating, nextDueAt: dueAt, requestKey: input.requestKey },
+          ])
+          expect(await db.topic.findUnique({ where: { id: topicId } })).toEqual(topic)
+          time = +dueAt - 1
+          expect((await due()).body.data.pagination.total).toBe(0)
+          await rate(id, body(current.updatedAt)).expect(409)
+          time++
+          expect((await due()).body.data.pagination.total).toBe(1)
+          await rate(id, body(current.updatedAt)).expect(201)
+          const replay = await rate(id, input).expect(200)
+          expect(replay.body.data.review).toEqual(review)
+          expect(replay.body.data.current.updatedAt).not.toBe(review.updatedAt)
+          expect(await history(id)).toHaveLength(2)
+        },
+      )
+      it.each([true, false])('serializes two API instances, same key = %s', async (same) => {
+        const [c] = await seed()
+        const { id, updatedAt } = c!
+        const input = body(updatedAt)
+        const other = same ? input : body(updatedAt, 'EASY')
+        const results = await Promise.all([rate(id, input), rate(id, other, 'owner', peer)])
+        expect(results.map((r) => r.status).sort()).toEqual(same ? [200, 201] : [201, 409])
+        const winner = results.find((r) => r.status === 201)!.body.data
+        const saved = await read(id)
+        const key = winner.review.rating === 'GOOD' ? input.requestKey : other.requestKey
+        const duplicate = { ...input, requestKey: key.toUpperCase(), rating: winner.review.rating }
+        expect((await rate(id.toUpperCase(), duplicate).expect(200)).body.data).toEqual(winner)
+        expect((await rate(id, { ...duplicate, rating: 'HARD' }).expect(409)).body.error.code).toBe(
+          'REVIEW_KEY_CONFLICT',
+        )
+        expect(await read(id)).toEqual(saved)
+        expect(await history(id)).toHaveLength(1)
+      })
+      it('binds rapid repeats to the latest AGAIN, rejects stale, wrong and edited receipts and cascades deletes', async () => {
+        const [a, b] = await seed([0, 0])
+        const id = a!.id
+        const first = body(a!.updatedAt, 'AGAIN')
+        const one = (await rate(id, first).expect(201)).body.data.review
+        const foreign = (await rate(b!.id, body(b!.updatedAt, 'AGAIN')).expect(201)).body.data
+          .review
+        await rate(id, body(one.updatedAt, 'GOOD', foreign.id)).expect(409)
+        await rate(id, body(a!.updatedAt, 'GOOD', one.id)).expect(409)
+        const again = body(one.updatedAt, 'AGAIN', one.id)
+        const two = (await rate(id, again).expect(201)).body.data.review
+        expect(two.updatedAt).not.toBe(one.updatedAt)
+        expect((await rate(id, again).expect(200)).body.data.review).toEqual(two)
+        await rate(id, body(two.updatedAt, 'GOOD', one.id)).expect(409)
+        const good = (await rate(id, body(two.updatedAt, 'GOOD', two.id)).expect(201)).body.data
+          .review
+        await rate(id, body(good.updatedAt, 'GOOD', two.id)).expect(409)
+        expect(await history(id)).toHaveLength(3)
+        const edit = (
+          await patch(cardPath(b!.id), {
+            expectedUpdatedAt: foreign.updatedAt,
+            front: 'Edited',
+          }).expect(200)
+        ).body.data
+        await rate(b!.id, body(edit.updatedAt, 'GOOD', foreign.id)).expect(409)
+        expect((await read(b!.id)).dueAt.toISOString()).toBe(foreign.nextDueAt)
+        expect(await history(b!.id)).toHaveLength(1)
+        await remove(cardPath(id)).expect(204)
+        await rate(id, first).expect(404)
+        expect(await history(id)).toHaveLength(0)
+        await remove(base + '/' + b!.deckId).expect(204)
+        expect(await history(b!.id)).toHaveLength(0)
+      })
+      it('only releases a missing receipt after the revision has moved or the card is unavailable', async () => {
+        const [c] = await seed()
+        const { id, updatedAt } = c!
+        const input = body(updatedAt)
+        const check = {
+          flashcardId: id,
+          expectedUpdatedAt: updatedAt,
+          requestKey: input.requestKey,
+        }
+        const path = cardPath('review-status')
+        const status = async (data = check, actor = 'owner') =>
+          (await post(path, data, actor, server()).expect(200)).body.data
+        await post(path, { ...check, ownerId: owner.id }).expect(400)
+        await post(path, check, 'admin').expect(403)
+        expect(await status(check, 'foreign')).toEqual({ state: 'UNAVAILABLE' })
+        expect(await status()).toEqual({ state: 'REPLAY' })
+        expect(await history(id)).toHaveLength(0)
+        await rate(id, input).expect(201)
+        expect(await status()).toEqual({ state: 'REPLAY' })
+        expect(await status({ ...check, requestKey: randomUUID() })).toEqual({
+          state: 'SUPERSEDED',
+        })
+        expect(await history(id)).toHaveLength(1)
+        await remove(cardPath(id)).expect(204)
+        expect(await status()).toEqual({ state: 'UNAVAILABLE' })
+      })
+      it('rolls back the inserted history if updating the schedule fails', async () => {
+        const [c] = await seed()
+        const fail = vi.fn(async () => {
+          throw Error('Injected update failure')
+        })
+        const broken = db.$extends({ query: { flashcard: { update: fail } } })
+        await rate(c!.id, body(c!.updatedAt), 'owner', broken as unknown as Database).expect(500)
+        expect(fail).toHaveBeenCalledOnce()
+        expect(await history(c!.id)).toHaveLength(0)
+        expect(await read(c!.id)).toEqual(c)
+      })
     })
     it('supports empty manual decks with AI off, strict fields, literal search and stale writes', async () => {
       const off = app(db, 0)

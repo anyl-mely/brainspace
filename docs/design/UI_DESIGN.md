@@ -279,7 +279,11 @@ Câu trả lời hiển thị dạng văn bản. Nút mở đoạn gốc gọi [
 - [Lớp dữ liệu](../../frontend/src/features/flashcard/flashcard-data.ts) tách cache theo tài khoản và vai trò. Rời trang khi còn sửa cần xác nhận. Khi tạo bộ hoặc thêm thẻ, `sessionStorage` chỉ giữ `requestKey` theo tài khoản, vai trò và bộ đích nếu có. Nếu trình duyệt chặn lưu trữ, mã chỉ còn trong bộ nhớ đến khi rời trang.
 - Khi mất phản hồi, chọn **Kiểm tra kết quả** để đối chiếu ID bằng GET. Nếu chưa thấy bản ghi, lần lưu trước có thể vẫn đang xử lý. Người dùng có thể kiểm tra lại hoặc chủ động gửi lại với cùng khóa. Tải lại trang, GET rỗng, lỗi GET hoặc lỗi của lần gửi sau (kể cả 429) đều giữ khóa đang đối soát. Chỉ kết thúc đối soát khi POST trả về đúng ID hoặc GET tìm thấy ID đó.
 
-Phiên ôn, thẻ đến hạn và rating trong wireframe dưới đây thuộc #33.
+**Ôn tập #33.** [Dashboard và danh sách bộ thẻ](../../frontend/src/features/flashcard/DueEntry.tsx) dùng tổng từ server, tách riêng trạng thái đang tải, lỗi có thể thử lại và số 0. Khi không có ghi danh, người học vẫn mở được phiên ôn. Giao diện theo dõi số thẻ khi mở, khi trở lại tab, sau thay đổi và định kỳ 15 giây.
+
+- [Phiên ôn](../../frontend/src/features/flashcard/Review.tsx) lấy tối đa 20 thẻ đầu theo hạn, giữ thứ tự trong bộ nhớ. Mỗi lượt bắt đầu ở câu hỏi. Chỉ sau khi lật mới chọn được Học lại, Khó, Tốt hoặc Dễ. Chỉ chuyển thẻ sau khi xác nhận biên nhận. Học lại xếp thẻ về cuối phiên với biên nhận mới, kể cả phiên chỉ có một thẻ. Ba mức còn lại tăng số thẻ hoàn thành.
+- Lịch Học lại dự phòng là 10 phút tính từ lúc đánh giá. Khó, Tốt và Dễ lần lượt là 1, 3 và 7 ngày. Thoát không ghi thêm. Phiên mới và **Ôn tiếp** lấy lại trang đầu từ server để tránh bỏ sót thẻ. Khi thẻ đã thay đổi hoặc không còn khả dụng, tải lại danh sách, không tự tính hoàn thành.
+- [Khôi phục](../../frontend/src/features/flashcard/review-data.ts) giữ ID thẻ, phiên bản, rating, khóa và ID lượt AGAIN nếu có trong sessionStorage theo tài khoản và vai trò. Không lưu mặt thẻ. Khi mất phản hồi, kể cả gặp 429 sau đó, người học gửi lại đúng đánh giá để xác nhận. Nếu thẻ có thể đã bị xóa hoặc sửa, chọn **Kiểm tra trạng thái thẻ** theo [hợp đồng](API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ). Khi trình duyệt chặn lưu trữ, chỉ giữ trong bộ nhớ đến lúc tải lại. Đóng tab có thể mất thông tin đối chiếu.
 
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/09-flashcards.svg).
 

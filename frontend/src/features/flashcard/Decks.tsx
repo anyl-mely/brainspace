@@ -19,6 +19,7 @@ import { useCourseNavigation } from '../course/course-navigation'
 import { CourseNavigationDialog } from '../course/CourseNavigationDialog'
 import { Back, CardFields, Receipt, Retry, Source, TitleField } from './Shared'
 import { FlashcardFace } from './FlashcardFace'
+import { DueEntry } from './DueEntry'
 import { useFilter } from './useFilter'
 import {
   card,
@@ -46,7 +47,6 @@ export function DeckList() {
   return <List key={useScope().join(':')} />
 }
 function List() {
-  useUpdates()
   const filter = useFilter()
   const query = useRead(endpoint + '?' + filter.params, listing)
   const data = query.data
@@ -61,6 +61,7 @@ function List() {
           + Tạo bộ thẻ
         </Link>
       </div>
+      <DueEntry />
       <Panel>
         {filter.field('Tìm theo tên bộ thẻ')}
         {query.isError ? (

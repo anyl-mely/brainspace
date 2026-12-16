@@ -1,11 +1,17 @@
-import { useId, useState } from 'react'
+import { useId, useState, type Ref } from 'react'
 import { LayoutIcon } from '../../components/layout/LayoutChrome'
 import { cx, focusRing } from '../../components/ui/styles'
 
-type Props = { number: number; front: string; back: string }
+type Props = {
+  number: number
+  front: string
+  back: string
+  study?: { flipped: boolean; flip: () => void; locked: boolean; ref: Ref<HTMLButtonElement> }
+}
 
-export function FlashcardFace({ number, front, back }: Props) {
-  const [flipped, setFlipped] = useState(false)
+export function FlashcardFace({ number, front, back, study }: Props) {
+  const [localFace, setLocalFace] = useState(false)
+  const flipped = study?.flipped ?? localFace
   const contentId = useId()
   const side = flipped ? 'Mặt sau' : 'Mặt trước'
   return (
@@ -13,10 +19,13 @@ export function FlashcardFace({ number, front, back }: Props) {
       type="button"
       aria-label={`Lật thẻ ${number} · ${side} · ${flipped ? 'Xem câu hỏi' : 'Xem đáp án'}`}
       aria-describedby={contentId}
-      onClick={() => setFlipped((value) => !value)}
+      ref={study?.ref}
+      disabled={study?.locked}
+      onClick={study?.flip ?? (() => setLocalFace((value) => !value))}
       className={cx(
         'group flex min-h-56 w-full flex-1 cursor-pointer flex-col items-center gap-5 rounded-t-xl px-4 py-4 text-center [overflow-wrap:anywhere] sm:min-h-60 sm:px-5 sm:py-5',
         'bg-linear-to-b to-white motion-safe:transition-colors',
+        study && 'scroll-mt-3 max-sm:min-h-48 max-sm:gap-3 max-sm:py-3',
         flipped ? 'from-teal-50 hover:from-teal-100' : 'from-indigo-50 hover:from-indigo-100',
         focusRing,
       )}

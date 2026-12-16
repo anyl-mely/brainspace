@@ -29,6 +29,21 @@ export const editCard = cardFields
 export const editDeck = z.strictObject({ title, expectedUpdatedAt: revision })
 export const listDecks = tagQuery.extend({ receiptId: idSchema.optional() })
 export const listCards = listDecks.omit({ search: true })
+export const dueQuery = tagQuery.pick({ page: true, limit: true })
+export const reviewCard = z.strictObject({
+  rating: z.enum(['AGAIN', 'HARD', 'GOOD', 'EASY']),
+  requestKey: key,
+  expectedUpdatedAt: revision,
+  repeatOfReviewId: idSchema.optional(),
+})
+export type DueQuery = z.output<typeof dueQuery>
+export type ReviewCard = z.output<typeof reviewCard>
+export const reviewStatus = z.strictObject({
+  flashcardId: idSchema,
+  requestKey: key,
+  expectedUpdatedAt: revision,
+})
+export type ReviewStatus = z.output<typeof reviewStatus>
 export const generateDraft = z.strictObject({
   documentId: idSchema,
   expectedUpdatedAt: revision,

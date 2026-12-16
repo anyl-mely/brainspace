@@ -17,6 +17,7 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 ## Chức năng đã triển khai
 
 - [Thẻ ghi nhớ](src/features/flashcard) tại `/app/flashcards` quản lý bộ thẻ riêng và chủ đề. Có thể soạn thủ công khi AI tắt, hoặc chọn tài liệu READY, xem nguồn, sửa bản nháp rồi lưu. [Kiểm thử #30](../docs/development/TESTING_GUIDE.md#thẻ-ghi-nhớ)
+- [Ôn tập](src/features/flashcard/Review.tsx) tại `/app/flashcards/review` mở từ Dashboard và danh sách bộ thẻ. Mỗi phiên tối đa 20 thẻ. Khi mất kết nối, gửi lại cùng đánh giá trong tab hiện tại để nhận biên nhận. [Kiểm thử #33](../docs/development/TESTING_GUIDE.md#ôn-tập-thẻ-ghi-nhớ)
 
 - [Gia sư AI](src/features/tutor) ở `/app/tutor` và `/app/tutor/:conversationId` dùng một tài liệu READY. Người học xác nhận riêng trước khi hỏi, mở nguồn đã kiểm tra và có thể xóa lịch sử độc lập. [Kiểm thử OFF và MOCK](../docs/development/TESTING_GUIDE.md#gia-sư-ai)
 

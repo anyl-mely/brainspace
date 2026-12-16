@@ -19,6 +19,9 @@ import {
   editDeck,
   listCards,
   listDecks,
+  dueQuery,
+  reviewCard,
+  reviewStatus,
   generateDraft,
 } from './flashcard.schemas.js'
 
@@ -28,9 +31,10 @@ export function createFlashcardRouter(
   secret: string,
   ai?: AiService,
   from?: Date,
+  now = Date.now,
 ) {
   const router = Router()
-  const service = flashcardService(db, secret, ai, from)
+  const service = flashcardService(db, secret, ai, from, now)
   const actor = (res: Response) => res.locals.auth as AuthIdentity
   const send = (res: Response, data: unknown, status = 200) =>
     res.status(status).json({ success: true, data })
@@ -57,6 +61,20 @@ export function createFlashcardRouter(
   router.use([decks, '/flashcards'], privateJson, (req, _res, next) => {
     if (req.method === 'GET' || req.method === 'DELETE') z.undefined().parse(req.body)
     next()
+  })
+  router.get('/flashcards/due', async (req, res) =>
+    send(res, await service.due(actor(res), dueQuery.parse(req.query))),
+  )
+  router.post('/flashcards/review-status', async (req, res) =>
+    send(res, await service.status(actor(res), reviewStatus.parse(req.body))),
+  )
+  router.post(card + '/reviews', async (req, res) => {
+    const { created, ...data } = await service.review(
+      actor(res),
+      idSchema.parse(req.params.id),
+      reviewCard.parse(req.body),
+    )
+    send(res, data, created ? 201 : 200)
   })
   router.get(decks, async (req, res) =>
     send(res, await service.list(actor(res), listDecks.parse(req.query))),
