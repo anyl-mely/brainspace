@@ -321,6 +321,14 @@ Phạm vi #29 gồm [danh sách và chi tiết](../../frontend/src/features/quiz
 
 ### 10 — Phân tích học tập
 
+#### Learning Analytics
+
+[Trang Analytics](../../frontend/src/features/analytics/Analytics.tsx) mở từ menu **Phân tích học tập** tại `/app/analytics` cho STUDENT và INSTRUCTOR. Giữ [Tổng quan học tập](#learner-dashboard-core) tại `/app`. Wireframe và bảng baseline phía dưới mô tả cả phần roadmap. #34 chỉ triển khai ANA-01/04.
+
+- Bốn thẻ hiển thị tiến độ lộ trình và khóa học kèm progress có tên, độ chính xác toàn lịch sử, số thẻ đến hạn. Hiển thị phần trăm theo vi-VN tối đa hai chữ số thập phân. Phân biệt chưa có dữ liệu với 0%, chưa có thẻ với không có thẻ đến hạn. Liên kết đến lộ trình, ghi danh, lịch sử làm bài và ôn tập hoặc danh sách thẻ.
+- Thông báo chưa đo thời gian học. Nhóm nút 7 ngày và 30 ngày dùng aria-pressed, điều khiển bằng Tab, Enter và Space. Chỉ danh sách hoạt động thay đổi theo bộ lọc. Hiển thị giờ địa phương, tên hành động và tài nguyên. Liên kết được tạo từ loại sự kiện và UUID trong [DTO](../../frontend/src/features/analytics/analytics-data.ts). Báo khi chỉ hiển thị 20 mục gần nhất.
+- URL hỗ trợ tải lại và Back/Forward. Tham số lạ hoặc trùng dùng mặc định 7 ngày ở UI. Khóa truy vấn tách theo tài khoản, role và days. Hủy yêu cầu cũ khi chuyển cửa sổ thời gian. Đọc mới khi vào trang hoặc trở lại cửa sổ. Không hiển thị dữ liệu cũ khi đang xác minh quyền, lỗi hay đổi bộ lọc. Không lưu vào web storage. Thử lại mạng bằng thao tác chủ động, 401 cần xác thực, 403 báo không có quyền.
+
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/10-analytics.svg).
 
 | Screen ID / Màn hình | Route Frontend đề xuất | Actor | Truy vết yêu cầu | Quy tắc / điều kiện bàn giao |

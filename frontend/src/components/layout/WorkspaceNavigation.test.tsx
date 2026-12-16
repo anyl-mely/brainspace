@@ -202,7 +202,7 @@ describe('Workspace navigation composition', () => {
     renderWorkspace('/profile', 'STUDENT')
     const nav = openNavigation('Không gian học tập')
     expect(nav.getByRole('link', { name: 'Gia sư AI' })).toBeTruthy()
-    expect(nav.getAllByText('Chưa mở')).toHaveLength(1)
+    expect(nav.queryByText('Chưa mở')).toBeNull()
     expect(nav.getByRole('link', { name: 'Thẻ ghi nhớ' }).hasAttribute('aria-description')).toBe(
       false,
     )
@@ -217,7 +217,10 @@ describe('Workspace navigation composition', () => {
     )
     expect(
       nav.getByRole('link', { name: 'Phân tích học tập' }).getAttribute('aria-description'),
-    ).toBe('Tính năng chưa khả dụng')
+    ).toBeNull()
+    expect(nav.getByRole('link', { name: 'Phân tích học tập' }).getAttribute('href')).toBe(
+      '/app/analytics',
+    )
     expect(
       nav.getByRole('link', { name: 'Lộ trình học tập' }).hasAttribute('aria-description'),
     ).toBe(false)

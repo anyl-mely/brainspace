@@ -56,9 +56,9 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 
 Dùng Tailwind CSS, UI primitives và layout dùng chung. `ActionMenu` và `ConfirmationDialog` chuẩn hóa điều hướng thao tác và xác nhận. Trạng thái tải, rỗng, lỗi và phản hồi người dùng dùng nhãn tiếng Việt. Kiểm riêng layout responsive và focus của dialog trên trình duyệt. [UI components](src/components/ui) · [Design System](../docs/development/DESIGN_SYSTEM.md)
 
-## Placeholder Modules
+## Phân tích học tập
 
-`/app/analytics` hiển thị `PagePlaceholder`. Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
+[Analytics](src/features/analytics/Analytics.tsx) tại `/app/analytics` cho STUDENT và INSTRUCTOR hiển thị bốn chỉ số và hoạt động 7/30 ngày. [Kiểm thử T20](../docs/development/TESTING_GUIDE.md#learning-analytics). Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
 
 ## Development và Testing
 
