@@ -360,12 +360,12 @@ it.each([
   expect(state.writes).toHaveLength(1)
 })
 it.each([
-  [429, 'RATE_LIMITED'],
-  [400, 'VALIDATION_ERROR'],
-  [409, 'SOURCE_CHANGED'],
+  [429, 'RATE_LIMITED', /Quá nhiều yêu cầu/],
+  [400, 'VALIDATION_ERROR', /Kiểm tra tên bài, chủ đề/],
+  [409, 'SOURCE_CHANGED', /Tài liệu đã thay đổi/],
 ] as const)(
   'F-01 keeps an unresolved receipt after GET error, empty lookup, %i and reload',
-  async (status, code) => {
+  async (status, code, errorText) => {
     const { state } = open()
     state.lost = true
     await manual()
@@ -380,7 +380,13 @@ it.each([
     state.failure = [status, code]
     fill('Tên bài kiểm tra', 'Đổi tên khi gửi lại')
     click('Lưu bài kiểm tra')
-    await screen.findByText(/Chưa xác định lần lưu trước/)
+    // The unresolved notice also appears while receiptId() is pending, before the retry POST.
+    await waitFor(() => {
+      expect(state.writes).toHaveLength(2)
+      expect(screen.getByText(errorText)).toBeTruthy()
+      expect(btn('Kiểm tra kết quả').matches(':disabled')).toBe(false)
+    })
+    expect(screen.getByText(/Chưa xác định lần lưu trước/)).toBeTruthy()
     const key = state.writes[0].body.requestKey
     expect(state.writes.map((w) => w.body.requestKey)).toEqual([key, key])
     expect(Object.values(sessionStorage)).toEqual([key])
