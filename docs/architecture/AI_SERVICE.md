@@ -1,6 +1,6 @@
 # Shared AI Service
 
-[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. [server.ts](../../backend/src/server.ts) nối Library #25, Tutor #27 và Flashcards #30 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
+[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. [server.ts](../../backend/src/server.ts) nối Library #25, Tutor #27, Quiz #29 và Flashcards #30 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
 
 ## Contract cho module sử dụng
 
@@ -56,7 +56,7 @@ const result = await retrieval.retrieve(identity, { documentId, question, topK: 
 
 ## Gia sư AI
 
-[Server](../../backend/src/server.ts) dùng [aiConsumers](../../backend/src/modules/ai/index.ts) để cấp một instance cho các module đã bật. `AI_TUTOR_ENABLED=0`, `AI_FLASHCARD_GENERATION_ENABLED=0` và `AI_DOCUMENT_INDEXING_ENABLED=0` độc lập. Khi Test, thiếu cấu hình #26 hoặc thiếu xác nhận của người vận hành, server không khởi tạo provider. Các suite Test inject provider giả. Tutor kiểm tra `DEV_DOCUMENT_PROCESSING_FROM` trên ngày tạo tài liệu trước khi gửi. Xác nhận của người học cho chat tách biệt với lập chỉ mục.
+[Server](../../backend/src/server.ts) dùng [aiConsumers](../../backend/src/modules/ai/index.ts) để cấp một instance cho các module đã bật. `AI_TUTOR_ENABLED=0`, `AI_QUIZ_GENERATION_ENABLED=0`, `AI_FLASHCARD_GENERATION_ENABLED=0` và `AI_DOCUMENT_INDEXING_ENABLED=0` độc lập. Khi Test, thiếu cấu hình #26 hoặc thiếu xác nhận của người vận hành, server không khởi tạo provider. Các suite Test inject provider giả. Tutor kiểm tra `DEV_DOCUMENT_PROCESSING_FROM` trên ngày tạo tài liệu trước khi gửi. Xác nhận của người học cho chat tách biệt với lập chỉ mục.
 
 [Service](../../backend/src/modules/tutor/tutor.service.ts) lấy nguồn từ hội thoại. Dùng cùng UUIDv4 cho EMBED của truy vấn và GENERATE_STRUCTURED. Unique theo user và operation giữ được cả lượt chỉ chạy embedding. Indexing vẫn tạo khóa riêng mỗi batch. Retrieval nhận kiểm tra nội bộ tùy chọn, dùng topK 3, ngưỡng 0,70 và trần JSON 12.288 byte của #25. `generateStructured(identity,request,schema,guard?)` chạy guard trong giao dịch dispatch như embed. Mọi lần gửi kiểm phiên, owner, liên kết, toàn bộ đoạn và chỉ mục, sau đó kiểm lại khi lưu. SUCCESS tại provider có thể không có cặp tin nhắn nếu quyền thay đổi hoặc DB lỗi.
 
@@ -73,6 +73,16 @@ Khi không có context, bỏ qua generation. Model trả `insufficient` phải �
 3. Mỗi lô tối đa năm thẻ, thực hiện tuần tự, tối đa mười lượt cho 50 thẻ. Khóa UUIDv4 từng lô lấy từ SHA-256 của namespace, khóa gốc và chỉ số lô. Lặp khóa gốc gặp cùng reservation đầu tiên dù đổi count. Quota 20 lượt generation/ngày UTC, hai slot đồng thời dùng chung, timeout 30 giây mỗi dispatch. Từng lô giữ giới hạn #26 về prompt, context, 24.576 byte input, 1.024 token và 16.384 byte output. Kiểm tra hủy và mốc 300 giây ở biên lô và trong guard. Lượt đang gửi có thể chạy hết timeout riêng. Không tự gửi lại, không hoàn lượt đã dispatch.
 4. Schema provider cho phép mảng rỗng khi thiếu căn cứ. Zod cục bộ yêu cầu đúng số thẻ, trường strict, chủ đề dạng nhãn, nguồn thuộc lô hiện tại và mặt trước duy nhất sau NFKC, gộp khoảng trắng, trim và chuyển chữ thường trên toàn bản nháp. Thiếu thẻ, trùng hay sai nguồn khiến lô FAILED trước khi ghi SUCCESS. Lô đã thành công vẫn giữ usage khi lô sau lỗi, tài liệu thay đổi hoặc người dùng hủy.
 5. Backend dựng trang và đoạn xem trước từ chunk thật. Đúng mã nguồn chỉ chứng minh có đoạn đối chiếu. Người học kiểm tra ý nghĩa và được phép sửa thẻ. Không yêu cầu model sao chép quote. Không ghi nội dung hay chữ ký vào log. Quy tắc quote nguyên văn của Tutor vẫn giữ nguyên.
+
+## Quiz Core
+
+[AI-06](../design/API_SPECIFICATION.md#quiz-core) dùng `AI_QUIZ_GENERATION_ENABLED=0` mặc định. Cờ độc lập với indexing, Tutor và Flashcards. CRUD không yêu cầu khóa. [Bộ tạo bản nháp](../../backend/src/modules/quiz/draft.ts) nhận xác nhận gửi đến Google Gemini cho mỗi lần tạo từ một tài liệu READY, không nhận prompt hay đoạn do client cung cấp.
+
+1. [Kiểm nguồn chung với Flashcards](../../backend/src/modules/library/draft-source.ts) khóa phiên, user và tài liệu, kiểm owner, revision, mốc DEV_DOCUMENT_PROCESSING_FROM và [toàn bộ index #25](../../backend/src/modules/library/index-source.ts). Kiểm lại snapshot trong giao dịch dispatch của từng lượt và sau mỗi phản hồi. Không giữ giao dịch trong lúc chờ mạng.
+2. Mỗi nhóm lấy mẫu tối đa bốn đoạn phân bố theo thứ tự tài liệu, có thể lặp đoạn với nguồn ngắn. Không gọi EMBED. Context chứa mã ngắn, nội dung và danh sách hữu hạn câu đã sinh để hạn chế lặp. Mẫu không bảo đảm bao quát toàn bộ tài liệu. Coi mọi context là dữ liệu không tin cậy.
+3. Tạo tuần tự tối đa hai câu mỗi lượt, tối đa mười lượt. Khóa UUIDv4 dẫn xuất theo `quiz-generation/v1`, khóa gốc và chỉ số nhóm từ 0. Mỗi dispatch tính một lượt trong 20 lượt mỗi người mỗi ngày UTC, tối đa hai thao tác đồng thời. Giữ prompt 8.192 byte, tám context, JSON đầu vào 24.576 byte, đầu ra 16.384 byte và 1.024 token. Timeout từng lượt 30 giây. Mốc dừng 300 giây trên server và 310 giây trên client. Dừng hoặc mất kết nối ngăn nhóm kế tiếp và loại kết quả muộn, không bảo đảm hủy lượt đã gửi hay hoàn hạn mức.
+4. [Zod strict](../../backend/src/modules/quiz/quiz.schemas.ts) chạy trong `generateStructured` trước SUCCESS. Sai số câu, trùng prompt kể cả giữa nhóm, đáp án lỗi, nhãn dạng UUID, mã nguồn ngoài nhóm hay trường lạ đều làm lượt thất bại. Dừng toàn bộ, không tự thử lại và không trả một phần. Chỉ server dựng trang và trích đoạn từ chunk thật. Không thay đổi quy tắc quote của Tutor.
+5. HMAC-SHA256 miền `quiz-source/v1` ràng buộc owner, ID và phiên bản tài liệu cùng danh sách ID chunk theo thứ tự. #24 dẫn xuất ID từ nội dung và vị trí, #25 kiểm lại theo văn bản gốc. Lúc xác nhận, so chữ ký bằng `timingSafeEqual` trong giao dịch lưu. Chữ ký chỉ xác nhận nguồn, không bảo đảm nội dung đã sửa hay tính đúng đắn ngữ nghĩa. Chưa đánh giá Gemini thật.
 
 ## Provider và giới hạn
 

@@ -94,6 +94,16 @@ erDiagram
 
 `topics` được tổ chức riêng theo từng người dùng để đơn giản hóa việc kiểm tra quyền sở hữu; phần phân tích học tập chỉ tổng hợp các topic ID của người dùng hiện tại. Nếu bổ sung hệ thống phân loại chủ đề dùng chung sau này, phải thực hiện migration rõ ràng. Tài liệu có thể liên kết gián tiếp với chủ đề thông qua câu hỏi, thẻ và các mục trong lộ trình; truy vấn đề xuất đối chiếu các tài nguyên đã tạo qua những topic ID này. Có thể bổ sung quan hệ ánh xạ trực tiếp giữa tài liệu và chủ đề nếu cần. Ban đầu, danh mục khóa học có thể dùng enum được kiểm tra hợp lệ thay vì một bảng riêng.
 
+## Quiz Core
+
+[#29](API_SPECIFICATION.md#quiz-core) dùng [schema hiện có](../../backend/prisma/schema.prisma) và [ràng buộc ban đầu](../../backend/prisma/migrations/20261207_init/migration.sql), không thêm migration. Quiz giữ nguồn tùy chọn và độ khó. Question giữ `optionsJson`, chỉ số đáp án, lời giải, chủ đề và thứ tự. CHECK của DB kiểm mảng dài bốn, khoảng chỉ số và thứ tự không âm. [Schema đầu vào](../../backend/src/modules/quiz/quiz.schemas.ts) bổ sung số câu, loại phần tử, giới hạn, tính duy nhất và quy tắc chủ đề.
+
+[CRUD](../../backend/src/modules/quiz/quiz.service.ts) khóa user và session trước tài liệu hoặc Quiz, kiểm lại quyền trước commit. POST tạo bài và toàn bộ câu trong một giao dịch. [resolveTopic](../../backend/src/modules/learning-path/learning-path.service.ts) dùng khóa duy nhất theo chủ sở hữu và tên chuẩn hóa, dùng chung với Path và Flashcards. Bản nháp chỉ phát sinh nhật ký sử dụng AI. Không tạo Topic, ghi đoạn gốc hay proof khi sinh nháp.
+
+PATCH khóa hàng Quiz của chủ sở hữu bằng `FOR UPDATE` rồi so phiên bản. ID cũ phải thuộc bài. Xóa câu bị bỏ, dịch thứ tự các câu giữ lại lên 20 để giải phóng dải 0–19, sau đó ghi theo vị trí mới và giữ ID. Phiên bản mới bằng thời điểm lớn hơn giữa giờ hiện tại và phiên bản cũ cộng 1 ms. Lỗi ở bất kỳ câu nào rollback cả bộ. #31 cần dùng cùng khóa trước khi tạo snapshot.
+
+Khi xóa tài liệu, DELETING chặn ngay việc dùng nguồn. FK SET NULL giữ bài và câu hỏi. DELETE Quiz cascade Question, giữ Topic, đặt `QuizAttempt.quizId` về null và bảo toàn `snapshotJson` cùng QuizAnswer. #29 không tạo hay cập nhật lượt làm bài qua API. [Kiểm thử PostgreSQL](../../backend/tests/quiz.integration.test.ts) dùng fixture lịch sử riêng.
+
 ## Chính sách toàn vẹn dữ liệu và xóa dữ liệu
 
 - Mặc định xử lý tài khoản bằng cách khóa; việc xóa hoặc xuất dữ liệu cần chính sách quyền riêng tư đã được thống nhất. Thu hồi các phiên khi tài khoản bị khóa. Không lưu mật khẩu dạng rõ.

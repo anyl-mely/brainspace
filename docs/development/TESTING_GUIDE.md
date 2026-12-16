@@ -664,6 +664,48 @@ node --env-file=../backend/.env.test-db tests/flashcard-review.browser.mjs "$PLA
 5. **R05** Mở phiên fixture mới. Nhấp đúp Học lại rồi reload, còn 2 thẻ đến hạn. Dùng matrix cho ca mất phản hồi, 429, đổi tài khoản và thu hồi phiên.
 6. **R06** Kiểm màn hình hẹp và rộng, quay lại quản lý, thêm và xóa thẻ, đối chiếu Dashboard. Không cần đợi nhiều ngày để xác minh lịch.
 
+## Quiz Core
+
+[#29](../design/API_SPECIFICATION.md#quiz-core) · AI-06, QUIZ-01/02, BR-06/07/10/12, T15. [Unit backend](../../backend/tests/quiz.test.ts), [PostgreSQL](../../backend/tests/quiz.integration.test.ts), [Vitest frontend](../../frontend/src/features/quiz/Quiz.test.tsx) và [Chrome](../../frontend/tests/quiz.browser.mjs) kiểm riêng CRUD, quyền, nguồn, consent và đối soát F-01. [CI](../../.github/workflows/ci.yml) thêm suite Quiz theo cùng opt-in với Flashcards.
+
+Từ gốc repo trong Git Bash, dùng Node 24.23.0 và npm 11.21.3. Cần PostgreSQL Test đã có schema, pgvector và `backend/.env.test-db` cho `brainspace_app@127.0.0.1:5434/brainspace_test`. Đặt `PLAYWRIGHT_CORE` trỏ tới `index.mjs` của Playwright Core bên ngoài repo. Runner kiểm URL, DB, role và pgvector trước khi tạo tài khoản ngẫu nhiên và lập chỉ mục PDF/TXT tổng hợp qua mock. Chỉ dọn dữ liệu theo ID fixture. Đóng cửa sổ Chrome hoặc nhấn Ctrl+C để kết thúc phiên thủ công.
+
+```bash
+unset DATABASE_URL MIGRATION_DATABASE_URL BRAINSPACE_RUN_DB_TESTS NODE_ENV
+export AI_API_KEY='' GEMINI_API_KEY='' GOOGLE_API_KEY='' AI_GEMINI_FREE_TIER_CONFIRMED=0
+export AI_DOCUMENT_INDEXING_ENABLED=0 AI_TUTOR_ENABLED=0 AI_FLASHCARD_GENERATION_ENABLED=0 AI_QUIZ_GENERATION_ENABLED=0
+(cd backend && npm run check && npm audit)
+(cd frontend && VITE_API_BASE_URL=http://localhost:3000/api/v1 npm run check && npm audit)
+export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+(cd backend && BRAINSPACE_LONG_INDEX_TEST=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism .integration.test.ts)
+cd frontend
+quiz_review() {
+  node --env-file=../backend/.env.test-db tests/quiz.browser.mjs "${PLAYWRIGHT_CORE:?Thiếu Playwright Core}" "$@"
+}
+quiz_review OFF --smoke
+quiz_review MOCK --matrix
+for fault in malformed timeout quota stale; do
+  quiz_review MOCK "--$fault" --smoke
+done
+```
+
+Bỏ `--smoke` để mở Chrome tương tác ở OFF hoặc các ca lỗi MOCK. Dùng `quiz_review MOCK` cho luồng tạo thành công. UI chạy trên loopback 15429, các ca tự động và mô phỏng lỗi dùng 15439, API dùng cổng loopback động. Đặt `QUIZ_SCREENSHOTS` trỏ tới thư mục đã tạo ngoài Git để chụp ảnh. Không cần bật Gemini.
+
+| Nhóm | Điều cần đối chiếu |
+|---|---|
+| Q01 | OFF vẫn tạo được bài thủ công. Xem, sửa, lọc, xóa và kiểm tra trả focus khi hủy xóa. |
+| Q02 | Từ chối 0/21 câu, lựa chọn trùng sau chuẩn hóa, đáp án sai kiểu, chủ đề khác chủ sở hữu. Ép vi phạm CHECK ở hàng thứ hai trong Test và kiểm rollback. |
+| Q03 | Hủy không gửi. Xác nhận 5 câu dùng 3 lượt, 20 câu dùng 10 lượt. So nguồn từ server, sửa và lưu bằng khóa khác. |
+| Q04 | Lỗi schema, timeout, quota, mất nguồn, đổi snapshot và hết phiên không tạo dữ liệu dở. Xóa nguồn giữ Quiz. |
+| Q05 | F-01 giữ POST đầu, GET rỗng, gửi lại cùng khóa gặp 429, reload rồi cho POST đầu commit. Kiểm đúng một bài, năm câu trên PostgreSQL và tài khoản khác không đọc được. Test thêm GET lỗi, 400/409, mất phản hồi sau commit, PATCH cạnh tranh và snapshot lịch sử. |
+| Q06 | Kiểm 320×568, 390×844, 768×1024, 1280×720, 1440×900, radio bằng bàn phím, focus, nguồn, nội dung xuống dòng, lời giải chỉ xuất hiện khi mở. |
+
+Ngày 16/12/2026 trên Windows, nhánh `feature/quiz-core` từ `6425f40`, PostgreSQL 17.12 và Chrome 159.0.8154.59. Hai lượt `npm run check` PASS. Backend 413 PASS, 260 SKIPPED theo opt-in. Chạy riêng 11 suite DB đạt 260 PASS gồm ca gia hạn 25 lease trong 192,879 giây. Frontend 408 PASS. Tổng 1.081 ca Vitest riêng biệt, gồm 26 unit backend, 42 PostgreSQL và 22 frontend cho #29. Hai lượt audit báo 0 lỗ hổng. Build frontend cảnh báo gói chính 756,15 kB sau minify.
+
+Một lượt kiểm tra bổ sung gặp lỗi chờ xác nhận ở `Review.test.tsx:205` (#33, gửi lại sau 401). Chạy riêng suite ôn thẻ ba lần đều PASS 16/16 và chạy lại toàn bộ frontend PASS 408/408. Chưa xác định nguyên nhân. Không cộng các lần chạy lại vào tổng.
+
+Chrome PASS cho OFF, MOCK năm viewport, bốn ca lỗi riêng và hồi quy #27, #30, #33, LearnerHome. Không migration, seed, reset hay ghi Development DB. Gemini thật, billing và GitHub Actions NOT RUN. Chất lượng ngữ nghĩa của model thật và nghiệm thu thủ công của Team Leader còn chờ. #31, #32 và Learning Analytics ngoài phạm vi.
+
 ## Smart Notes Core
 
 [#23](https://github.com/anyl-mely/brainspace/issues/23) · [API](../design/API_SPECIFICATION.md#smart-notes-core) · [Giao diện](../design/UI_DESIGN.md#06--ghi-chú-cá-nhân) · [Schema](../../backend/prisma/schema.prisma). Dùng Node 24.23.0, npm 11.21.3. Chạy `npm run check` và `npm audit` trong cả `backend/` và `frontend/`. Trên Windows, [quy tắc LF](../../.gitattributes) cho `notes.browser.mjs` khớp Prettier.
