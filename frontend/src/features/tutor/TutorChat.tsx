@@ -270,7 +270,14 @@ function Thread({
       } else {
         clearTurn(scope, requestKey)
         if (!mounted.current) return
-        setProblem(tutorError(error))
+        const retryHint = [
+          'AI_INVALID_RESPONSE',
+          'SERVICE_UNAVAILABLE',
+          'UPSTREAM_TIMEOUT',
+        ].includes(error.code)
+          ? ' Thử lại sẽ tạo lượt hỏi mới và có thể dùng thêm hạn mức.'
+          : ''
+        setProblem(tutorError(error) + retryHint)
         if ([401, 403, 404, 409].includes(error.status ?? 0) || error.code === 'AI_UNAVAILABLE')
           await refresh()
       }

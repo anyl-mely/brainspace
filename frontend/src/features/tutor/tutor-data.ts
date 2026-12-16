@@ -121,7 +121,7 @@ export function tutorError(error: unknown) {
   if (error instanceof ApiError) {
     switch (error.code) {
       case 'AI_UNAVAILABLE':
-        return 'Gia sư AI đang tắt. Bạn vẫn có thể đọc lịch sử.'
+        return 'Gia sư AI đang tắt hoặc chưa sẵn sàng. Bạn vẫn có thể đọc lịch sử.'
       case 'SOURCE_UNAVAILABLE':
       case 'INDEX_NOT_READY':
         return 'Nguồn không còn khả dụng. Hãy kiểm tra tài liệu trong Thư viện.'
@@ -130,7 +130,7 @@ export function tutorError(error: unknown) {
       case 'RATE_LIMITED':
         return 'Có quá nhiều yêu cầu cùng lúc. Hãy đợi một lát rồi thử lại.'
       case 'AI_INVALID_RESPONSE':
-        return 'Không thể xác minh câu trả lời. Bạn có thể thử lại.'
+        return 'BrainSpace không thể xác minh phản hồi của AI nên chưa lưu lượt hỏi này.'
       case 'UPSTREAM_TIMEOUT':
         return 'Gia sư phản hồi quá lâu. Bạn có thể thử lại.'
       case 'NETWORK_ERROR':
@@ -141,7 +141,8 @@ export function tutorError(error: unknown) {
     if (error.status === 401) return 'Phiên đã hết hạn. Kiểm tra lại phiên trước khi gửi.'
     if (error.status === 403) return 'Bạn không có quyền truy cập.'
     if (error.status === 404) return 'Không tìm thấy hội thoại hoặc nguồn của bạn.'
-    if (error.status === 503) return 'Gia sư tạm thời không khả dụng. Hãy thử lại sau.'
+    if (error.status === 503)
+      return 'Gia sư tạm thời không xử lý được yêu cầu. Hãy đợi một lát rồi thử lại.'
   }
   return 'Không thể hoàn tất yêu cầu. Hãy thử lại.'
 }

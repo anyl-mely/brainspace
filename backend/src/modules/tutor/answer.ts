@@ -49,22 +49,36 @@ export function answerSchema(sources: ReadonlyMap<string, Pick<RetrievedChunk, '
       answer: text(6000),
       citations: z.array(z.strictObject({ sourceId: z.string().max(2), quote })).max(sources.size),
     })
-    .refine(({ status, answer, citations }) => {
-      if (status === 'insufficient') return answer === '' && citations.length === 0
-      const plain = answer
-        .normalize('NFKC')
-        .replace(/\p{Cf}/gu, '')
-        .trim()
-      return (
-        !!plain &&
-        plain !== unsupported &&
-        !link.test(plain) &&
-        !attribution.some((pattern) => pattern.test(plain)) &&
-        citations.length > 0 &&
-        new Set(citations.map((c) => c.sourceId)).size === citations.length &&
-        citations.every((c) => sources.get(c.sourceId)?.content.includes(c.quote))
-      )
+    .refine(
+      ({ status, answer, citations }) => {
+        if (status === 'insufficient') return answer === '' && citations.length === 0
+        const plain = answer
+          .normalize('NFKC')
+          .replace(/\p{Cf}/gu, '')
+          .trim()
+        return (
+          !!plain &&
+          plain !== unsupported &&
+          !link.test(plain) &&
+          !attribution.some((pattern) => pattern.test(plain))
+        )
+      },
+      { params: { check: 'ANSWER' } },
+    )
+    .refine(
+      ({ status, citations }) =>
+        status === 'insufficient' ||
+        (citations.length > 0 &&
+          new Set(citations.map((c) => c.sourceId)).size === citations.length),
+      { params: { check: 'CITATIONS' } },
+    )
+    .refine(({ citations }) => citations.every((c) => sources.has(c.sourceId)), {
+      params: { check: 'SOURCE' },
     })
+    .refine(
+      ({ citations }) => citations.every((c) => sources.get(c.sourceId)?.content.includes(c.quote)),
+      { params: { check: 'QUOTE' } },
+    )
 }
 
 export async function answer(
