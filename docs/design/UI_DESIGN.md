@@ -257,6 +257,14 @@ Câu trả lời hiển thị dạng văn bản. Nút mở đoạn gốc gọi [
 
 ### 08 — Quiz: tạo, luyện tập và kết quả
 
+#### Quiz Core
+
+Phạm vi #29 gồm [danh sách và chi tiết](../../frontend/src/features/quiz/Quizzes.tsx) cùng [trình soạn](../../frontend/src/features/quiz/Editor.tsx) dưới LearnerLayout cho STUDENT và INSTRUCTOR. Người dùng có thể tìm theo tên, lọc độ khó, phân trang, tạo, sửa và xác nhận xóa. Chi tiết `/app/quizzes/:quizId` mở từng lời giải theo yêu cầu. Không có nút nộp bài, điểm số hay lịch sử trong #29. UI-QUIZ-03/04 bên dưới là kế hoạch #31/#32.
+
+- Tại `/app/quizzes/new`, chế độ thủ công luôn dùng được. [Chế độ AI](../../frontend/src/features/quiz/Generator.tsx) có tìm kiếm tài liệu READY, số câu, độ khó và xác nhận riêng trước khi gửi. Hủy trước xác nhận không tạo request. Xem lại trang PDF hoặc trích đoạn TXT, sửa từng câu và xác nhận lưu. Chọn lại nguồn khi có nháp cần xác nhận bỏ nháp cũ.
+- Trình soạn dùng bốn ô A–D, một nhóm radio chưa chọn sẵn khi thêm câu, lời giải và TopicPicker. Đổi chỗ lựa chọn giữ đúng chỉ số. Báo lỗi gần trường và đánh dấu câu cần sửa. Chặn rời trang khi còn thay đổi. Xung đột PATCH yêu cầu người dùng xác nhận trước khi tải bản mới.
+- Query theo user và role. Không lưu bản nháp, đoạn gốc hoặc proof trong bộ nhớ bền vững của trình duyệt. Chỉ lưu khóa tạo đang chờ theo người dùng, role và thao tác trong sessionStorage. Nếu storage bị chặn, đối soát chỉ khả dụng trong bộ nhớ của màn hình hiện tại. [Quy tắc đối soát](API_SPECIFICATION.md#quiz-core).
+
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/08-quiz.svg).
 
 | Screen ID / Màn hình | Route Frontend đề xuất | Actor | Truy vết yêu cầu | Quy tắc / điều kiện bàn giao |

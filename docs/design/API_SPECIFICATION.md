@@ -274,6 +274,30 @@ Lỗi input 400, phiên 401, role 403, sai chủ hoặc tài nguyên không tồ
 - Server ghi lịch từ reviewedAt trong cùng giao dịch. AGAIN cộng 10 phút, HARD cộng 24 giờ, GOOD cộng 72 giờ, EASY cộng 168 giờ. Trong phiên mở, AGAIN quay về cuối hàng đợi với phiên bản mới. Khi đóng phiên, lịch đã ghi vẫn có hiệu lực. Không gửi lại tự động khi mất phản hồi.
 - POST `/flashcards/review-status` chỉ đọc, nhận `{flashcardId,requestKey,expectedUpdatedAt}` trong JSON để tránh đưa khóa vào URL. Khi gửi lại gặp 404/409 sau khi mất phản hồi, người học có thể kiểm tra riêng trong phạm vi tài khoản. Trả 200 với `{state}`. `UNAVAILABLE` nghĩa là không có thẻ khả dụng của người gọi (kể cả ID ngoài quyền), không kết luận lịch sử trước khi xóa. `SUPERSEDED` nghĩa là phiên bản đã thay đổi và không có biên nhận cho khóa này trong cùng snapshot. Hai trạng thái này cho phép kết thúc đối chiếu mà không cộng tiến độ. `REPLAY` yêu cầu tiếp tục dùng đúng thao tác cũ, kể cả khi server chưa thấy khóa và phiên bản vẫn khớp.
 
+## Quiz Core
+
+[#29](https://github.com/anyl-mely/brainspace/issues/29) · QUIZ-01/02, AI-06 · [Router](../../backend/src/modules/quiz/quiz.routes.ts) · [Zod](../../backend/src/modules/quiz/quiz.schemas.ts) · [Service](../../backend/src/modules/quiz/quiz.service.ts) · [Kiểm thử T15](../development/TESTING_GUIDE.md#quiz-core)
+
+Các đường dẫn dưới đây dùng tiền tố `/api/v1`, Bearer và phiên còn hiệu lực của STUDENT hoặc INSTRUCTOR. Phản hồi riêng tư dùng `Cache-Control: private, no-store`. Chủ sở hữu lấy từ phiên. Đối tượng ngoài quyền và đối tượng không tồn tại cùng trả 404. Tất cả JSON và query được kiểm chặt. GET và DELETE không nhận body. Chỉ GET danh sách nhận query. Độ dài URL tối đa 4.096. Giới hạn 480 KiB dành riêng cho POST tạo và PATCH, đủ cho 20 câu với ký tự escape JSON. Generate dùng giới hạn 100 KiB.
+
+| Phương thức và đường dẫn | Đầu vào | Kết quả trong `data` |
+|---|---|---|
+| GET `/quizzes` | `page` 1–100000, `limit` 1–100, mặc định 1 và 20. `search` tối đa 150, tìm chuỗi con của tên, `difficulty` tùy chọn | 200, `items` tóm tắt theo `createdAt DESC, id DESC`, `pagination {page,limit,total}`, `generationEnabled`, thêm `generationFrom` nếu AI bật và có mốc giới hạn |
+| POST `/quizzes` | `mode`, `requestKey`, `title`, `difficulty`, `questions` và trường nguồn theo chế độ | 201, tóm tắt của bài đã lưu |
+| POST `/quizzes/generate` | `documentId`, `expectedUpdatedAt` của tài liệu, `count` nguyên 1–20, `difficulty`, `requestKey`, `confirmProviderTransfer: true` | 200, bản nháp gồm `title`, `difficulty`, `documentId`, `expectedUpdatedAt`, `proof`, `questions` với `topicLabel` và `source {sourceId,page,excerpt}`. Trang TXT là null |
+| GET `/quizzes/:id` | ID UUID của bài | 200, tóm tắt kèm `questions` theo thứ tự, mỗi câu có `id`, nội dung và `topic {id,label}` |
+| PATCH `/quizzes/:id` | `expectedUpdatedAt` của Quiz, `title`, `difficulty`, toàn bộ `questions`. Chỉ PATCH nhận `id` của câu cũ | 200, tóm tắt phiên bản mới |
+| DELETE `/quizzes/:id` | ID UUID của bài | 204 rỗng, giữ snapshot lịch sử |
+
+Tóm tắt gồm `id, title, difficulty, questionCount, createdAt, updatedAt, document`. Nguồn là `{id,title}` hoặc null khi không có liên kết, đã mất hoặc DELETING. Danh sách không chứa đáp án. Chi tiết dành riêng cho quản lý, có cả đáp án và lời giải. #31 phải dùng DTO riêng cho người làm bài. Các endpoint attempt và kết quả ở phần thiết kế lịch sử chưa được mount.
+
+- Mọi phiên bản là ISO UTC chính xác đến mili giây. `difficulty` nhận BEGINNER, INTERMEDIATE hoặc ADVANCED. Tên bài dài 1–150. Mỗi bài có 1–20 câu. Mỗi câu có `prompt` 1–500, `options` đúng bốn chuỗi dài 1–300, `correctIndex` nguyên 0–3, `explanation` 1–2.000 và đúng một trong `topicId` UUID hoặc `topicLabel` 1–150.
+- Đếm đơn vị UTF-16 sau trim, loại NUL và surrogate lỗi. Nhãn phải hợp lệ cả sau chuẩn hóa. So trùng prompt trong bài và lựa chọn trong câu bằng NFKC, gộp khoảng trắng và chữ thường. Giữ nguyên khoảng trắng nội bộ của nội dung hiển thị. Server gán thứ tự theo mảng. PATCH bỏ câu vắng mặt, từ chối ID trùng hoặc ngoài bài, không đổi nguồn.
+- `mode: manual` có thể thêm `documentId` thuộc người dùng, chưa DELETING. `mode: ai` yêu cầu ID, phiên bản tài liệu và proof 64 ký tự hex từ [bản nháp đã kiểm nguồn](../architecture/AI_SERVICE.md#quiz-core). Người dùng được sửa mọi nội dung và số câu. Khi lưu bỏ `source`, gửi khóa tạo riêng và kiểm lại toàn bộ nguồn trong giao dịch.
+- Mỗi thao tác tạo dùng một UUIDv4. ID bài là UUIDv8 từ 16 byte đầu SHA-256 của `JSON.stringify(["quiz-create/v1",ownerId,requestKey])` với bit phiên bản và variant RFC. Cùng khóa đã tồn tại trả tóm tắt hiện có, kể cả khi đổi nội dung hợp lệ. Cạnh tranh khóa có thể trả 409. Sau mất phản hồi chỉ đối soát GET đúng ID. GET 404, lỗi GET hoặc POST sau bị từ chối đều chưa loại trừ lần ghi trước. [Client](../../frontend/src/features/quiz/quiz-data.ts) giữ khóa tới khi nhận đúng biên nhận. Xóa Quiz cũng xóa biên nhận, không có tombstone.
+
+Lỗi gồm 400 VALIDATION_ERROR, 401 UNAUTHENTICATED, 403 FORBIDDEN, 404 NOT_FOUND, 405 METHOD_NOT_ALLOWED, 409 CONFLICT/SOURCE_CHANGED/INDEX_NOT_READY/INVALID_STATE, 413 PAYLOAD_TOO_LARGE, 415 UNSUPPORTED_MEDIA_TYPE, 429 AI_QUOTA_EXCEEDED/RATE_LIMITED, 502 AI_INVALID_RESPONSE, 503 AI_UNAVAILABLE/SERVICE_UNAVAILABLE và 504 UPSTREAM_TIMEOUT. [Ánh xạ Shared AI](../../backend/src/modules/ai/ai-error.ts) không trả lỗi thô của nhà cung cấp.
+
 ## Thiết kế ban đầu và lịch sử hợp đồng
 
 Các mục dưới đây giữ baseline và ví dụ thiết kế của BrainSpace 1.0. Xem [Learning Path Core](#learning-path-core) cho hợp đồng thủ công hiện hành. Tham khảo [Module Status](../development/MODULE_STATUS.md) trước khi dùng một endpoint trong mục này.

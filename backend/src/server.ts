@@ -1,3 +1,4 @@
+import { createQuizRouter } from './modules/quiz/quiz.routes.js'
 import { createDatabase, readDatabaseConfig } from './database/client.js'
 import { createSessionVerifier } from './modules/auth/session-verifier.js'
 import { createApp } from './app.js'
@@ -30,6 +31,13 @@ function main(): void {
     libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
     notesRouter: createNotesRouter(db, verifySession),
     tutorRouter: createTutorRouter(db, verifySession, ai.tutor, config.documentProcessingFrom),
+    quizRouter: createQuizRouter(
+      db,
+      verifySession,
+      databaseConfig.jwtSecret,
+      ai.quizzes,
+      config.documentProcessingFrom,
+    ),
     flashcardRouter: createFlashcardRouter(
       db,
       verifySession,

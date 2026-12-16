@@ -1,3 +1,4 @@
+import { DocumentSource } from '../library/DocumentSource'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { useMutation } from '@tanstack/react-query'
@@ -129,40 +130,6 @@ export function DeckDetail() {
       <Back />
       <Alert tone="error">Đường dẫn bộ thẻ không hợp lệ.</Alert>
     </>
-  )
-}
-function DeckSource({ doc }: { doc: { id: string; title: string } | null }) {
-  const content = (
-    <>
-      <LayoutIcon
-        name="file"
-        className={cx('size-5', doc ? 'text-indigo-600' : 'text-slate-400')}
-      />
-      <span className="flex min-w-0 flex-1 flex-col gap-x-3 sm:flex-row sm:items-baseline">
-        <span className="shrink-0 text-sm text-slate-600">Tài liệu nguồn</span>{' '}
-        {doc ? (
-          <span className="font-semibold text-indigo-700 group-hover:underline">{doc.title}</span>
-        ) : (
-          <span>Không có nguồn liên kết</span>
-        )}
-      </span>
-      {doc && <LayoutIcon name="openLink" className="size-4 text-indigo-600" />}
-    </>
-  )
-  const row = 'flex min-h-11 items-center gap-3 rounded-lg border px-3 py-2 text-sm'
-  return doc ? (
-    <Link
-      to={'/app/library/' + doc.id}
-      className={cx(
-        row,
-        'group border-indigo-100 bg-indigo-50/60 hover:border-indigo-300',
-        focusRing,
-      )}
-    >
-      {content}
-    </Link>
-  ) : (
-    <div className={cx(row, 'border-slate-200 bg-slate-50 text-slate-600')}>{content}</div>
   )
 }
 type Editing = { original?: Card; value: Editable }
@@ -319,7 +286,7 @@ function Reader({ id }: { id: string }) {
                 </div>
               </div>
             </div>
-            <DeckSource doc={data.document} />
+            <DocumentSource doc={data.document} />
           </Panel>
           <Receipt action={add} />
           {edit && (

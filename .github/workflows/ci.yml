@@ -107,6 +107,7 @@ jobs:
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/tutor.integration.test.ts
           # FLASH-01 CRUD/AI and FLASH-02/03 review, including concurrent T18/T19.
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/flashcard.integration.test.ts
+          BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/quiz.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/ai.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/notes.integration.test.ts
 

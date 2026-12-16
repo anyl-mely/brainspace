@@ -15,21 +15,23 @@ export function indexingAi(db: Database, env: NodeJS.ProcessEnv = process.env) {
 export function aiConsumers(
   db: Database,
   env: NodeJS.ProcessEnv = process.env,
-): { indexing?: AiService; tutor?: AiService; flashcards?: AiService } {
+): { indexing?: AiService; tutor?: AiService; flashcards?: AiService; quizzes?: AiService } {
   const indexing = env.AI_DOCUMENT_INDEXING_ENABLED === '1'
   const tutor = env.AI_TUTOR_ENABLED === '1'
+  const quizzes = env.AI_QUIZ_GENERATION_ENABLED === '1'
   const flashcards = env.AI_FLASHCARD_GENERATION_ENABLED === '1'
-  if ((!indexing && !tutor && !flashcards) || env.NODE_ENV === 'test') return {}
+  if ((!indexing && !tutor && !flashcards && !quizzes) || env.NODE_ENV === 'test') return {}
   try {
     const ai = createSharedAiService(db, env)
     return {
       ...(indexing && { indexing: ai }),
       ...(tutor && { tutor: ai }),
       ...(flashcards && { flashcards: ai }),
+      ...(quizzes && { quizzes: ai }),
     }
   } catch {
     console.warn(
-      indexing && !tutor && !flashcards
+      indexing && !tutor && !flashcards && !quizzes
         ? 'document_indexing_unavailable'
         : 'ai_service_unavailable',
     )

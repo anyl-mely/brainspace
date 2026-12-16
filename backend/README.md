@@ -15,17 +15,18 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 | [Library](src/modules/library)             | Tài liệu riêng tư, thẻ, grant tải xuống và phục hồi khi dọn tệp lỗi                                                                                   |
 | [Notes](src/modules/notes)                 | CRUD ghi chú Markdown cá nhân và liên kết tùy chọn với tài liệu cùng chủ sở hữu                                                                       |
 | [Tutor](src/modules/tutor)                 | Hội thoại riêng, hỏi đáp, lịch sử và kiểm lại trích dẫn                                                                                               |
+| [Quiz](src/modules/quiz)                   | Soạn bài riêng 1–20 câu và xác nhận [bản nháp AI](../docs/design/API_SPECIFICATION.md#quiz-core) từ tài liệu READY. Chưa có API làm bài hoặc kết quả  |
 | [Flashcards](src/modules/flashcard)        | Bộ thẻ riêng, chủ đề dùng chung với lộ trình, bản nháp AI và [lịch ôn cố định](../docs/design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) độc lập với AI |
 | [Shared AI Service](src/modules/ai)        | Dịch vụ nội bộ cho generation, structured output, embedding và quota theo phiên đã xác thực                                                           |
 | [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness                                                                |
 
 ## Shared AI Service
 
-Chỉ khởi tạo [createSharedAiService](src/modules/ai/index.ts) khi có module sử dụng AI. Truyền service qua dependency injection và lấy `AuthIdentity` từ phiên đã xác minh. [Server](src/server.ts) cấp chung một instance theo từng cờ độc lập cho [Tutor](../docs/architecture/AI_SERVICE.md#gia-sư-ai), [Flashcards](../docs/architecture/AI_SERVICE.md#tạo-thẻ-ghi-nhớ) và [indexer](src/modules/library/document-indexer.ts) nếu cấu hình cho phép. CRUD khởi động độc lập với cấu hình AI.
+Chỉ khởi tạo [createSharedAiService](src/modules/ai/index.ts) khi có module sử dụng AI. Truyền service qua dependency injection và lấy `AuthIdentity` từ phiên đã xác minh. [Server](src/server.ts) cấp chung một instance theo từng cờ độc lập cho [Quiz](../docs/architecture/AI_SERVICE.md#quiz-core), [Tutor](../docs/architecture/AI_SERVICE.md#gia-sư-ai), [Flashcards](../docs/architecture/AI_SERVICE.md#tạo-thẻ-ghi-nhớ) và [indexer](src/modules/library/document-indexer.ts) nếu cấu hình cho phép. CRUD khởi động độc lập với cấu hình AI.
 
 Quota Policy v1.0 tính 20 lượt generation theo `dispatchedAt` mỗi user mỗi ngày UTC. Reservation giữ một trong hai chỗ đồng thời dùng chung với embedding. [Migration bổ sung](prisma/migrations/20261215_ai_usage_dispatch/migration.sql) giữ NULL cho dữ liệu lịch sử. Chỉ chạy service trên DB đã áp dụng migration này.
 
-Giữ `AI_DOCUMENT_INDEXING_ENABLED=0`, `AI_TUTOR_ENABLED=0`, `AI_FLASHCARD_GENERATION_ENABLED=0`, `AI_GEMINI_FREE_TIER_CONFIRMED=0` và để trống `AI_API_KEY` khi chạy local, CI và automated tests. Mock HTTP dùng SDK thật với khóa giả. Xem [contract, giới hạn và quyền riêng tư](../docs/architecture/AI_SERVICE.md), [biến môi trường](.env.example) và [kiểm thử AI-03](../docs/development/TESTING_GUIDE.md#shared-ai-service).
+Giữ `AI_DOCUMENT_INDEXING_ENABLED=0`, `AI_TUTOR_ENABLED=0`, `AI_FLASHCARD_GENERATION_ENABLED=0`, `AI_QUIZ_GENERATION_ENABLED=0`, `AI_GEMINI_FREE_TIER_CONFIRMED=0` và để trống `AI_API_KEY` khi chạy local, CI và automated tests. Mock HTTP dùng SDK thật với khóa giả. Xem [contract, giới hạn và quyền riêng tư](../docs/architecture/AI_SERVICE.md), [biến môi trường](.env.example) và [kiểm thử AI-03](../docs/development/TESTING_GUIDE.md#shared-ai-service).
 
 ## Auth, Account và email OTP
 
@@ -88,4 +89,4 @@ Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest
 | `npm run test -- tests/otp.test.ts` | Chạy unit tests của OTP                                       |
 | `npm run check`                     | Prisma validate, format check, lint, typecheck, test và build |
 
-API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course, Learning Path, Library, Document Processing, Embedding, Tutor, Flashcards, Notes và AI cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
+API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course, Learning Path, Library, Document Processing, Embedding, Tutor, Flashcards, Quiz, Notes và AI cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)

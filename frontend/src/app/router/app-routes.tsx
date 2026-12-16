@@ -111,7 +111,28 @@ export function createAppRoutes() {
           <Route path="notes/:noteId" element={<NoteEditor />} />
           <Route path="tutor" element={<TutorList />} />
           <Route path="tutor/:conversationId" element={<TutorChat />} />
-          <Route path="quizzes" element={<PagePlaceholder title="Bài kiểm tra" />} />
+          <Route
+            path="quizzes"
+            lazy={async () => ({
+              Component: (await import('../../features/quiz/Quizzes')).QuizList,
+            })}
+          />
+          <Route
+            path="quizzes/new"
+            lazy={async () => ({ Component: (await import('../../features/quiz/Editor')).NewQuiz })}
+          />
+          <Route
+            path="quizzes/:quizId"
+            lazy={async () => ({
+              Component: (await import('../../features/quiz/Quizzes')).QuizDetail,
+            })}
+          />
+          <Route
+            path="quizzes/:quizId/edit"
+            lazy={async () => ({
+              Component: (await import('../../features/quiz/Editor')).EditQuiz,
+            })}
+          />
           <Route path="flashcards" element={<DeckList />} />
           <Route path="flashcards/new" element={<NewDeck />} />
           <Route path="flashcards/review" element={<Review />} />

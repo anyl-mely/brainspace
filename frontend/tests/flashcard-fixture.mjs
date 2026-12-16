@@ -1,3 +1,4 @@
+import { createQuizRouter } from '../../backend/dist/modules/quiz/quiz.routes.js'
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
@@ -19,7 +20,7 @@ import { createAiService } from '../../backend/dist/modules/ai/ai.service.js'
 import { createAiUsage } from '../../backend/dist/modules/ai/ai-usage.service.js'
 import { createLocalObjectStorage } from '../../backend/dist/storage/object-storage.js'
 
-export async function startFlashcardFixture(t, uiPort, mode, now = Date.now) {
+export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, quizMock) {
   const url = new URL(process.env.DATABASE_URL)
   if (
     process.env.NODE_ENV !== 'test' ||
@@ -61,6 +62,7 @@ export async function startFlashcardFixture(t, uiPort, mode, now = Date.now) {
       dispatch(async () => ({ value: inputs.map(() => [1, ...Array(767).fill(0)]) })),
     generate: (input, _, dispatch) =>
       dispatch(async () => {
+        if (quizMock && input.jsonSchema.properties.questions) return quizMock(input, mock)
         const n = input.jsonSchema.properties.cards.maxItems
         const sources = input.context.map((s) => JSON.parse(s)).filter((s) => s.sourceId)
         const batch = mock.calls++
@@ -89,6 +91,9 @@ export async function startFlashcardFixture(t, uiPort, mode, now = Date.now) {
     courseRouter: createCourseRouter(db, verifySession),
     libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
     learningPathRouter: createLearningPathRouter(db, verifySession),
+    ...(quizMock && {
+      quizRouter: createQuizRouter(db, verifySession, secret, mode === 'MOCK' ? ai : undefined),
+    }),
     flashcardRouter: createFlashcardRouter(
       db,
       verifySession,
