@@ -27,19 +27,18 @@ export function AdminUserActions({
     )
   const items: ActionMenuItem[] = [{ id: 'details', label: 'Xem chi tiết', onSelect: onDetails }]
   if (manageable) {
-    items.push(
-      {
+    if (user.role === 'INSTRUCTOR')
+      items.push({
         id: 'role',
-        label: user.role === 'STUDENT' ? 'Cấp quyền giảng viên' : 'Chuyển về học viên',
-        onSelect: () => onChange({ role: user.role === 'STUDENT' ? 'INSTRUCTOR' : 'STUDENT' }),
-      },
-      {
-        id: 'status',
-        label: user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
-        tone: user.status === 'ACTIVE' ? 'danger' : 'default',
-        onSelect: () => onChange({ status: user.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE' }),
-      },
-    )
+        label: 'Chuyển về học viên',
+        onSelect: () => onChange({ role: 'STUDENT' }),
+      })
+    items.push({
+      id: 'status',
+      label: user.status === 'ACTIVE' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
+      tone: user.status === 'ACTIVE' ? 'danger' : 'default',
+      onSelect: () => onChange({ status: user.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE' }),
+    })
   }
   return (
     <div className="inline-flex justify-center">

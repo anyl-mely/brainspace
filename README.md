@@ -71,3 +71,9 @@ Chưa có URL public demo được xác minh trong tài liệu này.
 ## License
 
 Repository BrainSpace hiện được công khai trên GitHub. Dự án chưa có file `LICENSE` chính thức. Việc công khai repository tự nó không cấp quyền sử dụng hoặc phân phối mã nguồn. Nhóm sẽ quyết định giấy phép trước khi phát hành.
+
+## Hồ sơ giảng viên
+
+[#79](https://github.com/anyl-mely/brainspace/issues/79) bổ sung xét duyệt nội bộ. Học viên vào **Đăng ký giảng viên**, lưu bản nháp, thêm minh chứng và xác nhận gửi. Quản trị viên xem hồ sơ đã nộp trong **Duyệt hồ sơ giảng viên**. Khi được duyệt, người nộp cần đăng nhập lại. Tài khoản Giảng viên hiện có tiếp tục sử dụng cả hai không gian. Xem [quyền và giới hạn](docs/design/API_SPECIFICATION.md#instructor-application), [migration và lưu trữ](docs/design/DATABASE_DESIGN.md#instructor-application) và [nghiệm thu IA01–IA06](docs/development/TESTING_GUIDE.md#instructor-application).
+
+Phạm vi hiện tại chỉ kiểm chứng trên Test. Trước khi dùng dữ liệu thật phải xác nhận kho riêng tư bền vững, sao lưu, quyền truy cập và tác vụ xóa trên nền tảng miễn phí. Không có dịch vụ trả phí hay xác thực chứng chỉ bên ngoài.

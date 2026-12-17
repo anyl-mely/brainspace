@@ -81,6 +81,55 @@ async function assertActive(tx: Prisma.TransactionClient, identity: AuthIdentity
   return session.user
 }
 
+type AccountState = Prisma.UserGetPayload<{ select: { id: true; role: true; status: true } }>
+export async function applyAccountChange(
+  tx: Prisma.TransactionClient,
+  identity: AuthIdentity,
+  target: AccountState,
+  role: AccountState['role'],
+  status: AccountState['status'],
+) {
+  const { id } = target
+  const action = classifyAdminChange(target, { role, status })
+  if (!action)
+    return {
+      user: await tx.user.findUniqueOrThrow({ where: { id }, select: adminSelect }),
+      auditId: null,
+    }
+  const updated = await tx.user.update({
+    where: { id },
+    data: { role, status },
+    select: adminSelect,
+  })
+  if (role !== target.role || status === 'LOCKED')
+    await tx.session.updateMany({
+      where: { userId: id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    })
+  if (status === 'LOCKED')
+    await tx.accountEmailToken.updateMany({
+      where: { userId: id, consumedAt: null },
+      data: { consumedAt: new Date() },
+    })
+  if (status === 'LOCKED' || role !== target.role) {
+    await tx.registrationRequest.deleteMany({ where: { email: updated.email } })
+  }
+  const audit = await tx.adminAuditLog.create({
+    select: { id: true },
+    data: {
+      actorId: identity.id,
+      targetId: id,
+      action,
+      beforeRole: target.role,
+      afterRole: role,
+      beforeStatus: target.status,
+      afterStatus: status,
+    },
+  })
+
+  return { user: updated, auditId: audit.id }
+}
+
 export function createAccountService(
   db: Database,
   secret: string,
@@ -118,6 +167,8 @@ export function createAccountService(
       const refresh = newRefresh()
       const expiresAt = new Date(Date.now() + options.sessionDays * 86400000)
       const result = await serial(db, async (tx) => {
+        // Order session issuance against promotions and account locks.
+        await tx.$queryRaw`SELECT id FROM users WHERE id=${candidate.id}::uuid FOR SHARE`
         const user = await tx.user.findUnique({
           where: { id: candidate.id },
           select: { id: true, status: true, passwordHash: true, emailVerifiedAt: true },
@@ -313,38 +364,13 @@ export function createAccountService(
               'At least one active administrator is required.',
             )
         }
-        const action = classifyAdminChange(target, { role, status })
-        if (!action) return tx.user.findUniqueOrThrow({ where: { id }, select: adminSelect })
-        const updated = await tx.user.update({
-          where: { id },
-          data: { role, status },
-          select: adminSelect,
-        })
-        if (role !== target.role || status === 'LOCKED')
-          await tx.session.updateMany({
-            where: { userId: id, revokedAt: null },
-            data: { revokedAt: new Date() },
-          })
-        if (status === 'LOCKED')
-          await tx.accountEmailToken.updateMany({
-            where: { userId: id, consumedAt: null },
-            data: { consumedAt: new Date() },
-          })
-        if (status === 'LOCKED' || role !== target.role) {
-          await tx.registrationRequest.deleteMany({ where: { email: updated.email } })
-        }
-        await tx.adminAuditLog.create({
-          data: {
-            actorId: identity.id,
-            targetId: id,
-            action,
-            beforeRole: target.role,
-            afterRole: role,
-            beforeStatus: target.status,
-            afterStatus: status,
-          },
-        })
-        return updated
+        if (target.role === 'STUDENT' && role === 'INSTRUCTOR')
+          throw new AppError(
+            409,
+            'INSTRUCTOR_APPLICATION_REQUIRED',
+            'Approve a submitted instructor application first.',
+          )
+        return (await applyAccountChange(tx, identity, target, role, status)).user
       })
     },
     async listAudit(identity: AuthIdentity, input: z.infer<typeof listAuditSchema>) {

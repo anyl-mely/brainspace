@@ -15,6 +15,7 @@ import { apiRouter } from './routes.js'
 
 export interface AppDependencies {
   verifySession?: VerifySession
+  applicationRouter?: Router
   accountRouter?: Router
   courseRouter?: Router
   learningPathRouter?: Router
@@ -41,7 +42,14 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
 
   app.use(helmet())
   app.use(
-    ['/api/v1/learning-paths', '/api/v1/analytics', '/api/v1/quiz-attempts', '/api/v1/quizzes'],
+    [
+      '/api/v1/instructor-applications',
+      '/api/v1/admin/instructor-applications',
+      '/api/v1/learning-paths',
+      '/api/v1/analytics',
+      '/api/v1/quiz-attempts',
+      '/api/v1/quizzes',
+    ],
     (_req, res, next) => {
       res.set('Cache-Control', 'private, no-store')
       next()
@@ -70,6 +78,7 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
     }),
   )
 
+  if (dependencies.applicationRouter) app.use('/api/v1', dependencies.applicationRouter)
   if (dependencies.learningPathRouter) app.use('/api/v1', dependencies.learningPathRouter)
   // Notes validates the original UTF-8 bytes before decoding JSON.
   if (dependencies.notesRouter) app.use('/api/v1/notes', dependencies.notesRouter)

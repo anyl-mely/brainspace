@@ -31,6 +31,10 @@ const returnRoutes = [
   '/courses/:courseId',
   '/profile',
   '/app',
+  '/app/instructor-application',
+  '/app/instructor-application/:applicationId',
+  '/admin/instructor-applications',
+  '/admin/instructor-applications/:applicationId',
   '/app/paths',
   '/app/paths/new',
   '/app/paths/:pathId',
@@ -118,6 +122,7 @@ export function authReturnState(state: unknown) {
   )
     return
   const url = new URL(target, 'https://brainspace.invalid')
+  if (/^\/(app|admin)\/instructor-application/.test(path) && (url.search || url.hash)) return
   if (url.pathname !== path || (url.hash && !/^#[\w-]+$/.test(url.hash))) return
   for (const [key, value] of url.searchParams) {
     if (
@@ -135,6 +140,8 @@ export function authReturnState(state: unknown) {
 export function getPostLoginPath(role: UserRole, state: unknown): string {
   const target = authReturnState(state)?.returnTo
   if (!target) return getHomePath(role)
+  if (role === 'INSTRUCTOR' && target.startsWith('/app/instructor-application'))
+    return getHomePath(role)
   const path = target.split(/[?#]/, 1)[0] ?? ''
   if (path.startsWith('/courses/')) return target
   const workspace = Object.entries(WORKSPACE_ROLES).find(

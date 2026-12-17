@@ -99,6 +99,7 @@ jobs:
           npm run db:seed
           npm run db:verify
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/account.integration.test.ts
+          BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/instructor-application.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/course.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/learning-path.integration.test.ts
           BRAINSPACE_RUN_DB_TESTS=1 npm run test -- tests/library.integration.test.ts

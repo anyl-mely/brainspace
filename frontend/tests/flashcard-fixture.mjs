@@ -1,3 +1,4 @@
+import { createApplicationRouter } from '../../backend/dist/modules/instructor-application/routes.js'
 import { createAnalyticsRouter } from '../../backend/dist/modules/analytics/analytics.routes.js'
 import {
   createQuizRouter,
@@ -85,13 +86,16 @@ export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, qui
   }
   // #30 exercises mock document indexing even when generation is disabled.
   const ai =
-    mode === 'REVIEW' || mode === 'ATTEMPT' || mode === 'ANALYTICS'
+    mode === 'REVIEW' || mode === 'ATTEMPT' || mode === 'ANALYTICS' || mode === 'APPLICATION'
       ? undefined
       : createAiService(provider, createAiUsage(db), 30000)
   const indexer = createDocumentIndexer(db, ai)
   t.after(() => indexer.stop())
   const app = createApp(config, {
     verifySession,
+    ...(mode === 'APPLICATION' && {
+      applicationRouter: createApplicationRouter(db, verifySession, storage, now),
+    }),
     accountRouter: createAccountRouter(db, secret, verifySession, config, async () => {
       throw new Error('Mail disabled')
     }),

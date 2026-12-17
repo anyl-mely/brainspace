@@ -891,3 +891,34 @@ NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=../backend/.env.test-db 
 - RR03 kiểm lượt gốc đã mất Quiz, xác nhận luyện lại, nộp và thấy HTTP 1/6. Mở đúng bộ thẻ và tài liệu. Khi nguồn retry trỏ sang chủ khác trong fixture lỗi, chỉ bài hiện có đúng chủ mới được chọn thay thế.
 - RR04–05 kiểm lọc không đổi phạm vi, hai chủ cùng nhãn khác ID, B trống rồi chỉ có thẻ, quyền bị thu hồi, tài liệu bị xóa sau GET và 503 phục hồi bằng Thử lại. Kiểm top 5 và tổng trong PostgreSQL, UI test và Chrome với 6 chủ đề đồng hạng của B.
 - RR06 kiểm phím Enter, tiêu đề Unicode dài, không tràn chiều ngang và không tạo giao dịch học trước khi xác nhận. Hồi quy T20 và các luồng đích riêng.
+
+## Instructor Application
+
+AUTH-07 dùng Node 24.23.0, npm 11.21.3, PostgreSQL 17 và vector. [Workflow](../../.github/workflows/ci.yml) đưa [suite #79](../../backend/tests/instructor-application.integration.test.ts) vào bước DB opt-in. Không dùng cấu hình mặc định của Development. Chỉ trên Test đã xác minh `127.0.0.1:5434/brainspace_test`, kiểm cả current_database, current_user và extension trước khi ghi. Dùng `brainspace_migrator` cho migration, `brainspace_app` cho test. Xóa biến kết nối kế thừa khỏi shell, đặt NODE_ENV=test và DOTENV_CONFIG_PATH=.env.test-db, tắt AI, không nạp khóa hay SMTP.
+
+Trên Test đã cấp quyền di trú, kiểm trạng thái migration trước. Nếu chỉ còn [migration #79](../../backend/prisma/migrations/20261217_instructor_applications/migration.sql), chạy `npm run db:deploy` rồi `node --env-file=.env.test-db scripts/grant-local.mjs --instructor-applications-only` tại backend. Không cấp lại quyền toàn schema trên DB nâng cấp. Fresh Test trong CI dùng grant đầy đủ theo workflow. So sánh dữ liệu cũ, hai bảng mới rỗng, quyền CRUD, index ia_one_open và `npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code`. Chỉ dùng Test độc lập để thử cài mới và nâng cấp có fixture. Không reset DB dùng chung.
+
+```bash
+# Trong backend với môi trường Test đã xác minh
+npm run check
+BRAINSPACE_RUN_DB_TESTS=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run tests/instructor-application.integration.test.ts
+BRAINSPACE_RUN_DB_TESTS=1 BRAINSPACE_LONG_INDEX_TEST=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism integration.test.ts
+# Trong frontend với CI=true và VITE_API_BASE_URL của Test
+npm run check
+npm run test -- src/features/instructor-application src/features/account src/features/auth src/features/course src/features/quiz src/features/flashcard src/components/layout/WorkspaceNavigation.test.tsx src/components/layout/LayoutChrome.test.tsx src/app/router/AppRouter.test.tsx
+```
+
+Lặp độc lập lệnh nhóm 20 lần và `npm run test` toàn Frontend 3 lần với worker mặc định. [Kiểm thử UI](../../frontend/src/features/instructor-application/Applications.test.tsx) chặn phản hồi để phân biệt dispatch với hoàn thành và giữ receipt sau 404 rồi 400/409/429. [Kiểm thử tệp](../../backend/tests/instructor-application.test.ts) dùng dữ liệu tổng hợp.
+
+[Runner Chrome](../../frontend/tests/instructor-application.browser.mjs) dùng backend đã build, Chrome và Playwright Core bên ngoài repo. Git Bash trong gói bàn giao chạy `bash review.sh --smoke`, `bash review.sh --matrix` hoặc `bash review.sh` cho thủ công. Chỉ dùng tài khoản và tệp TEST. Không lưu mật khẩu vào log. Đóng trang A hoặc Ctrl+C rồi kiểm tra dòng Cleanup PASS.
+
+| Ca | Bằng chứng cần kiểm |
+| --- | --- |
+| IA01 | Lưu và sửa nháp, tệp lỗi, tải lại, B và ADMIN không xem được nháp |
+| IA02 | Đồng ý trước gửi, PENDING khóa dữ liệu, giữ STUDENT |
+| IA03 | Từ chối có lý do, giữ phiên, tạo ID mới, bảo toàn lịch sử |
+| IA04 | Duyệt, một ROLE_CHANGED, thu hồi mọi phiên cũ, đăng nhập lại và tạo khóa học DRAFT |
+| IA05 | Mất phản hồi trong Chrome. Suite DB chặn giao dịch đồng thời, kiểm rollback, xung đột, kho lỗi và ghi muộn |
+| IA06 | Bàn phím và không tràn ngang ở 320, 390, 768, 1280, 1440. Kiểm quyền tải, thu hồi và hết hạn bằng đồng hồ kiểm thử |
+
+Chạy tự động và nghiệm thu thủ công là hai kết quả riêng. Không suy diễn độ bền của kho thật hay tính xác thực chứng chỉ từ fixture.

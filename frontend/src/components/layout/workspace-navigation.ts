@@ -79,6 +79,7 @@ const adminSections: readonly SectionDefinition[] = [
     title: 'Quản trị hệ thống',
     items: [
       { label: 'Người dùng', path: '/admin/users', icon: 'users' },
+      { label: 'Duyệt hồ sơ giảng viên', path: '/admin/instructor-applications', icon: 'shield' },
       { label: 'Kiểm duyệt khóa học', path: '/admin/courses', icon: 'shield' },
       { label: 'Nhật ký quản trị', path: '/admin/audit-logs', icon: 'shield' },
     ],
@@ -134,7 +135,21 @@ export function getWorkspaceModel(role: UserRole, pathname: string, search = '')
       : kind === 'instructor'
         ? instructorSections
         : adminSections
-  const sections: NavigationSection[] = [...definitions, accountSection].map((section) => ({
+  const account: SectionDefinition =
+    kind === 'learner'
+      ? {
+          ...accountSection,
+          items: [
+            {
+              label: role === 'STUDENT' ? 'Đăng ký giảng viên' : 'Hồ sơ giảng viên',
+              path: '/app/instructor-application',
+              icon: 'users',
+            },
+            ...accountSection.items,
+          ],
+        }
+      : accountSection
+  const sections: NavigationSection[] = [...definitions, account].map((section) => ({
     ...section,
     items: section.items.map((item) => ({
       ...item,

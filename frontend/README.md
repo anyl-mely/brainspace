@@ -90,3 +90,7 @@ cd frontend && VITE_API_BASE_URL=http://localhost:3000/api/v1 npm run dev -- --h
 ```
 
 Mở [Dashboard qua localhost](http://localhost:5173/app) hoặc [Dashboard qua IPv4](http://127.0.0.1:5173/app). Dùng cùng một địa chỉ trong suốt phiên vì hai hostname có cookie riêng. Vite gọi trực tiếp API. Với hai địa chỉ HTTP local này, [cấu hình Frontend](src/lib/env.ts) chọn hostname API theo trang đang mở khi chạy development. Backend kiểm tra chính xác từng origin trong `CLIENT_URL` cho cả CORS và các thao tác xác thực. Sau khi đăng nhập, tải lại `/app` để kiểm tra khôi phục phiên.
+
+## Instructor Application
+
+[Tính năng hồ sơ](src/features/instructor-application) dùng AccountContext, route tải theo nhu cầu và cache theo ID, role, đường dẫn. Học viên tạo hồ sơ tại `/app/instructor-application`, Giảng viên có quyền đọc lịch sử của mình. Quản trị viên duyệt tại `/admin/instructor-applications`. Sau phê duyệt cần đăng nhập lại để nhận quyền mới. [UX](../docs/design/UI_DESIGN.md#instructor-application) · [Kiểm thử Chrome bằng Test DB và kho tạm](../docs/development/TESTING_GUIDE.md#instructor-application). Không lưu tệp, nhận xét hoặc nội dung đơn trong Web Storage.
