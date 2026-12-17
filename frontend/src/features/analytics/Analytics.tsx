@@ -1,18 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router'
 import { LayoutIcon } from '../../components/layout/LayoutChrome'
-import {
-  Alert,
-  Button,
-  EmptyState,
-  LoadingState,
-  PageHeader,
-  Panel,
-} from '../../components/ui/primitives'
+import { EmptyState, LoadingState, PageHeader, Panel } from '../../components/ui/primitives'
 import { cx, focusRing, learningProgressClass } from '../../components/ui/styles'
 import { ApiError } from '../../lib/api/api-error'
 import { useAccount } from '../auth/account.context'
 import { useAuth } from '../auth/auth.context'
+import { AnalyticsFailure } from './AnalyticsFailure'
+import { TopicStatsPanel } from './TopicStatsPanel'
 import { overviewSchema, type ActivityItem, type Overview } from './analytics-data'
 
 const localTime = new Intl.DateTimeFormat('vi-VN', { dateStyle: 'short', timeStyle: 'short' })
@@ -231,35 +226,6 @@ function Feed({ activity }: { activity: Overview['activity'] }) {
     </>
   )
 }
-function Failure({ error, reload }: { error: unknown; reload: () => void }) {
-  const status = error instanceof ApiError ? error.status : null
-  const message =
-    status === 401
-      ? 'Phiên đã hết hạn. Vui lòng đăng nhập lại.'
-      : status === 403
-        ? 'Bạn không có quyền xem dữ liệu này.'
-        : status === 409 || (error instanceof ApiError && error.code === 'INVALID_RESPONSE')
-          ? 'Dữ liệu học tập chưa nhất quán. Vui lòng thử lại hoặc liên hệ hỗ trợ.'
-          : status === 429
-            ? 'Quá nhiều yêu cầu. Vui lòng đợi rồi thử lại.'
-            : 'Chưa thể tải dữ liệu học tập. Hãy kiểm tra kết nối.'
-  return (
-    <Alert tone="error">
-      {message}{' '}
-      {status === 401 ? (
-        <Button variant="secondary" onClick={() => window.location.reload()}>
-          Xác thực lại
-        </Button>
-      ) : (
-        status !== 403 && (
-          <Button variant="secondary" onClick={reload}>
-            Thử lại
-          </Button>
-        )
-      )}
-    </Alert>
-  )
-}
 export function Analytics() {
   const { user } = useAuth()
   const account = useAccount()
@@ -337,6 +303,10 @@ export function Analytics() {
           </p>
         </div>
       )}
+      {user &&
+        !(query.error instanceof ApiError && [401, 403].includes(query.error.status ?? 0)) && (
+          <TopicStatsPanel key={user.id + user.role} />
+        )}
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -374,7 +344,7 @@ export function Analytics() {
             label={query.isFetched ? 'Đang cập nhật dữ liệu học tập…' : 'Đang tải dữ liệu học tập…'}
           />
         ) : query.isError ? (
-          <Failure error={query.error} reload={() => void query.refetch()} />
+          <AnalyticsFailure error={query.error} reload={() => void query.refetch()} />
         ) : (
           data && <Feed activity={data.activity} />
         )}

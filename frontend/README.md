@@ -58,7 +58,7 @@ Dùng Tailwind CSS, UI primitives và layout dùng chung. `ActionMenu` và `Conf
 
 ## Phân tích học tập
 
-[Analytics](src/features/analytics/Analytics.tsx) tại `/app/analytics` cho STUDENT và INSTRUCTOR hiển thị bốn chỉ số và hoạt động 7/30 ngày. [Kiểm thử T20](../docs/development/TESTING_GUIDE.md#learning-analytics). Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
+[Analytics](src/features/analytics/Analytics.tsx) tại `/app/analytics` cho STUDENT và INSTRUCTOR hiển thị bốn chỉ số, [kết quả theo chủ đề](src/features/analytics/TopicStatsPanel.tsx) và hoạt động 7/30 ngày. Hai bộ lọc thời gian hoạt động độc lập. [Kiểm thử T20](../docs/development/TESTING_GUIDE.md#learning-analytics). Tiến độ theo khóa học thuộc Course và các bộ đếm Admin thuộc Dashboard quản trị. RAG spike chạy độc lập với frontend sản phẩm. [Module Status](../docs/development/MODULE_STATUS.md)
 
 ## Development và Testing
 

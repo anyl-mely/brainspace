@@ -110,6 +110,15 @@ Theo BR-09, độ chính xác toàn lịch sử là số câu đã trả lời �
 
 Feed dùng UNION ALL năm nguồn, lọc theo quyền và thời gian trước khi cắt trang. Bỏ hoàn thành bài học, mất quyền học hay xóa thẻ có thể làm hoạt động biến mất. Đây là bản xem dữ liệu còn tồn tại. Dùng index enrollment theo user/course, log vòng đời theo course/time, lộ trình theo owner/time, lượt nộp theo user/time và các khóa quan hệ hiện có. Kiểm tra toàn lịch sử Quiz có chi phí tăng theo số câu. [T20](../development/TESTING_GUIDE.md#learning-analytics) chạy EXPLAIN ANALYZE trên fixture Test, không đặt ngưỡng hiệu năng dựa vào máy cá nhân.
 
+### Topic Analytics
+
+[Truy vấn #35](../../backend/src/modules/analytics/topics.service.ts) dùng lại [kiểm tra snapshot v1](../../backend/src/modules/analytics/quiz-totals.ts) và transaction RepeatableRead của cùng kiến trúc. Từng request kiểm quyền, khóa chia sẻ phiên và lấy một mốc server. Một câu SQL tham số hóa trả metadata và tối đa limit hàng, kể cả khi trang rỗng. Không cần migration, bảng cache hay dịch vụ nền.
+
+- BR-10 lấy mọi Topic thuộc owner theo [resolver #20](../../backend/src/modules/learning-path/learning-path.service.ts), gồm cả chủ đề chỉ có ở lộ trình hoặc thẻ. Ghép QuizAnswer theo cặp attemptId và snapshotQuestionKey của từng câu. Topic ID trong snapshot phải khớp UUID thuộc owner, dùng label hiện tại để hiển thị. Không ghép bằng tên hay câu hỏi nguồn. Sửa câu, xóa Quiz hoặc tài liệu không chuyển nhóm lịch sử. Một lần luyện lại đã nộp là một lượt độc lập.
+- BR-09 đếm selectedIndex khác null và isCorrect đã lưu sau khi đối chiếu. Kiểm score, thời gian, khóa câu, nội dung và cardinality trên mọi lượt trong kỳ trước LIMIT. Câu bỏ trống vẫn phải có Topic hợp lệ. Dữ liệu hỏng ở trang khác cũng làm cả yêu cầu thất bại. Không backfill.
+- Chỉ SUBMITTED của caller. Tương lai bị loại. Lượt thiếu submittedAt không thể xác định kỳ nên luôn trả 409. Không xác minh dữ liệu ngoài kỳ có timestamp hợp lệ. Với cùng dữ liệu hợp lệ đã phát sinh tại asOf, tổng correct/answered qua mọi trang không lọc khớp overview. Hai endpoint không chia sẻ snapshot. Giữ nguyên cách đọc toàn lịch sử của #34.
+- Sử dụng khóa hiện có trên user và submittedAt, cặp lượt và khóa câu, owner và normalizedName. UUID snapshot được đối chiếu dưới dạng text để không ép kiểu đầu vào lỗi. Đếm trong PostgreSQL, kiểm tra số nguyên an toàn ở API. Chi phí tăng theo tổng số câu trong kỳ. [Test kế hoạch thực thi](../../backend/tests/analytics.integration.test.ts) đo trên 121 Topic và 121 lượt × 4 câu, không suy diễn SLA production.
+
 ## Quiz Attempts
 
 [Service #31](../../backend/src/modules/quiz/attempt.service.ts) dùng lại QuizAttempt, QuizAnswer và [các ràng buộc](../../backend/prisma/migrations/20261207_init/migration.sql). Không cần migration, backfill, Redis hay worker.
@@ -245,7 +254,7 @@ Trên Development, giữ [mốc bảo vệ tài liệu cũ](../../backend/README
 
 [FLASH-01](../../backend/src/modules/flashcard/flashcard.service.ts) tái sử dụng schema hiện tại. Khóa user/session, kiểm tra quyền và khi cần khóa tài liệu hoặc bộ thẻ trước khi ghi. Khi sửa thẻ, đọc deckId theo owner rồi khóa bộ và kiểm lại quan hệ. PATCH so sánh updatedAt dưới khóa. Sửa nội dung giữ ID thẻ, deckId, dueAt và review. Chỉ thay topicId khi người dùng chọn chủ đề khác. Thẻ mới nhận dueAt mặc định từ DB.
 
-[Resolver #20](../../backend/src/modules/learning-path/learning-path.service.ts) kiểm tra topicId thuộc cùng owner hoặc chuẩn hóa nhãn NFKC, trim, gộp khoảng trắng và hạ chữ để tìm khóa unique theo owner. Insert bỏ qua xung đột rồi đọc lại trong ReadCommitted. Tạo chủ đề, bộ và các thẻ trong một transaction. Lỗi ở bất kỳ thẻ nào rollback cả chủ đề mới. Xóa bộ hoặc thẻ cascade review theo FK, không xóa Topic. #33 dùng ID thẻ và dueAt đã có. #34 có thể tổng hợp theo topicId thuộc owner.
+[Resolver #20](../../backend/src/modules/learning-path/learning-path.service.ts) kiểm tra topicId thuộc cùng owner hoặc chuẩn hóa nhãn NFKC, trim, gộp khoảng trắng và hạ chữ để tìm khóa unique theo owner. Insert bỏ qua xung đột rồi đọc lại trong ReadCommitted. Tạo chủ đề, bộ và các thẻ trong một transaction. Lỗi ở bất kỳ thẻ nào rollback cả chủ đề mới. Xóa bộ hoặc thẻ cascade review theo FK, không xóa Topic. #33 dùng ID thẻ và dueAt đã có. #34 đếm thẻ đến hạn, #35 liệt kê cả chủ đề chỉ có thẻ với 0 mẫu Quiz.
 
 Khi tạo, ID là UUIDv8 từ 16 byte đầu SHA-256 của JSON `["flashcard-create/v1", ownerId, deckIdHoặcNull, requestKey]`, đặt version và variant RFC. Khóa chính bảo vệ tạo đồng thời. Không có bảng biên nhận riêng nên khi tài nguyên đã bị xóa không còn bằng chứng chống phát lại khóa cũ. Không dùng lại khóa đã hoàn tất.
 

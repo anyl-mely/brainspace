@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { attemptService } from '../../backend/dist/modules/quiz/attempt.service.js'
+import { reviewTopics } from './topic-review.mjs'
 import { startFlashcardFixture } from './flashcard-fixture.mjs'
 
 const { hash } = createRequire(new URL('../../backend/package.json', import.meta.url))('bcryptjs')
@@ -25,7 +26,8 @@ if (
 )
   throw Error('AI must be OFF')
 const manual = mode === '--manual'
-const port = manual ? 15481 : 15482
+const topics = process.argv[4] === '--topics'
+const port = topics ? (manual ? 15491 : 15492) : manual ? 15481 : 15482
 const origin = 'http://127.0.0.1:' + port
 const overview = '/api/v1/analytics/overview'
 const day = 86400000
@@ -336,6 +338,9 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
         const context = await browser.newContext({ viewport, hasTouch: width < 768 })
         const page = await context.newPage()
         const main = page.getByRole('main')
+        const accuracy = main
+          .getByRole('region', { name: 'Chỉ số học tập' })
+          .getByText('80%', { exact: true })
         const text = (value) => main.getByText(value, { exact: true })
         const button = (n) => main.getByRole('button', { name: n + ' ngày', exact: true })
         const errors = []
@@ -368,11 +373,54 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
         await main.getByRole('heading', { name: 'Tổng quan học tập', exact: true }).waitFor()
         await text('Bạn chưa ghi danh khóa học nào.').waitFor()
         const fixture = await populate(db, a, b, width === 320)
+        async function openSecond() {
+          const other = await browser.newContext({ viewport })
+          const blank = await other.newPage()
+          const empty = waitRead(blank, 7)
+          await login(blank, b, '/app/analytics')
+          await checkResponse(await empty, 7, true)
+          await blank.getByText('Chưa có lộ trình').waitFor()
+          if (topics) await blank.getByText('0 / 0', { exact: true }).waitFor()
+          await page.bringToFront()
+          console.log(
+            topics
+              ? 'TA01–06 • A Minh An 10 chủ đề • B Ngọc Anh React State 0/0 • Đóng A để dọn Test.'
+              : 'A Minh An • 20%, 50%, 80%, 3/5. B Ngọc Anh • mới. Đóng cửa sổ A để dọn Test.',
+          )
+          await new Promise((resolve) => {
+            browser.once('disconnected', resolve)
+            page.once('close', resolve)
+          })
+          return
+        }
+        async function openAnalytics() {
+          if (width < 1024) await page.locator('button[data-nav-toggle]').click()
+          await page.getByRole('link', { name: 'Phân tích học tập', exact: true }).click()
+        }
+        if (topics) {
+          await reviewTopics({
+            page,
+            db,
+            a,
+            b,
+            now,
+            manual,
+            width,
+            capture,
+            login,
+            openAnalytics,
+            waitRead,
+            openSecond,
+            attemptId: fixture.attemptId,
+          })
+          assert.deepEqual(errors, [])
+          if (!manual) await context.close()
+          return
+        }
         const read = waitRead(page, 7)
-        if (width < 1024) await page.locator('button[data-nav-toggle]').click()
-        await page.getByRole('link', { name: 'Phân tích học tập', exact: true }).click()
+        await openAnalytics()
         const week = await checkResponse(await read, 7)
-        await text('80%').waitFor()
+        await accuracy.waitFor()
         const link = main.locator('a[href="/app/quiz-attempts/' + fixture.attemptId + '/result"]')
         await link.waitFor()
         assert.equal(
@@ -387,23 +435,7 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
           await main.getByRole('progressbar', { name: 'Tiến độ khóa học' }).getAttribute('value'),
           '50',
         )
-        if (manual) {
-          const other = await browser.newContext({ viewport })
-          const blank = await other.newPage()
-          const empty = waitRead(blank, 7)
-          await login(blank, b, '/app/analytics')
-          await checkResponse(await empty, 7, true)
-          await blank.getByText('Chưa có lộ trình').waitFor()
-          await page.bringToFront()
-          console.log(
-            'A Minh An • 20%, 50%, 80%, 3/5. B Ngọc Anh • mới. Đóng cửa sổ A để dọn Test.',
-          )
-          await new Promise((resolve) => {
-            browser.once('disconnected', resolve)
-            page.once('close', resolve)
-          })
-          return
-        }
+        if (manual) return openSecond()
         await capture('analytics-7')
         const month = waitRead(page, 30)
         await button(30).focus()
@@ -421,7 +453,7 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
         await button(7).focus()
         await page.keyboard.press('Space')
         await checkResponse(await seven, 7)
-        await text('80%').waitFor()
+        await accuracy.waitFor()
         const back = waitRead(page, 30)
         await page.goBack()
         await checkResponse(await back, 30)
@@ -435,7 +467,7 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
         const again = waitRead(page, 7)
         await page.goBack()
         await checkResponse(await again, 7)
-        await text('80%').waitFor()
+        await accuracy.waitFor()
         await page.route(
           '**/analytics/overview?days=30',
           (route) =>
@@ -447,7 +479,7 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
         )
         await button(30).click()
         await main.getByRole('alert').waitFor()
-        assert.equal(await text('80%').count(), 0)
+        assert.equal(await accuracy.count(), 0)
         await capture('error')
         const recover = waitRead(page, 30)
         await main.getByRole('button', { name: 'Thử lại', exact: true }).click()
