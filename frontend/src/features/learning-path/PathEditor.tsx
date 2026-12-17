@@ -1,4 +1,7 @@
-import { useState } from 'react'
+import { AiPathEditor, CreationMode } from './AiPathEditor'
+import { storedReceipt } from './use-draft'
+import type { Fields } from './draft-data'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import {
   Alert,
@@ -25,16 +28,50 @@ export function PathEditor() {
   ) : (
     <div className="space-y-4">
       <BackToPaths />
-      <PathForm key={user?.id} />
+      {user && (
+        <NewPath
+          key={user.id + user.role}
+          name={JSON.stringify(['learning-path', user.id, user.role, 'create'])}
+        />
+      )}
     </div>
   )
 }
 
-function PathForm({ path: initial }: { path?: LearningPath }) {
+function NewPath({ name }: { name: string }) {
+  const [ai, select] = useState(() => !!storedReceipt(name))
+  const [initial, setInitial] = useState<Fields>({
+    goal: '',
+    title: '',
+    level: 'BEGINNER',
+    targetDays: 30,
+    minutesPerDay: 30,
+  })
+  function switchMode(fields: Fields) {
+    setInitial(fields)
+    select(!ai)
+  }
+  return ai ? (
+    <AiPathEditor name={name} initial={initial} manual={switchMode} />
+  ) : (
+    <PathForm defaults={initial} chooseAi={switchMode} />
+  )
+}
+
+function PathForm({
+  path: initial,
+  defaults,
+  chooseAi,
+}: {
+  path?: LearningPath
+  defaults?: Fields
+  chooseAi?: (fields: Fields) => void
+}) {
+  const form = useRef<HTMLFormElement>(null)
   const [path] = useState(initial)
   const { detail, list } = usePathLinks()
   const save = usePathMutation()
-  const [dirty, setDirty] = useState(false)
+  const [dirty, setDirty] = useState(!!defaults?.goal || !!defaults?.title)
   const [invalid, setInvalid] = useState(false)
   const { blocker, navigateAfterSave } = useCourseNavigation(dirty, save.isPending)
   return (
@@ -47,8 +84,25 @@ function PathForm({ path: initial }: { path?: LearningPath }) {
             : 'Bạn có thể thêm nhiệm vụ sau khi tạo lộ trình.'
         }
       />
+      {chooseAi && (
+        <CreationMode
+          ai={false}
+          disabled={save.isPending}
+          change={() => {
+            const data = new FormData(form.current!)
+            chooseAi({
+              title: String(data.get('title')),
+              goal: String(data.get('goal')),
+              level: data.get('level') as Fields['level'],
+              targetDays: Number(data.get('targetDays')),
+              minutesPerDay: Number(data.get('minutesPerDay')),
+            })
+          }}
+        />
+      )}
       <Panel>
         <form
+          ref={form}
           noValidate
           onChange={() => {
             setDirty(true)
@@ -85,7 +139,7 @@ function PathForm({ path: initial }: { path?: LearningPath }) {
               Tiêu đề
               <TextInput
                 name="title"
-                defaultValue={path?.title}
+                defaultValue={path?.title ?? defaults?.title}
                 required
                 maxLength={150}
                 placeholder="Ví dụ: Học React trong 30 ngày"
@@ -98,14 +152,17 @@ function PathForm({ path: initial }: { path?: LearningPath }) {
                 rows={4}
                 required
                 maxLength={10000}
-                defaultValue={path?.goal}
+                defaultValue={path?.goal ?? defaults?.goal}
                 placeholder="Bạn muốn làm được gì sau lộ trình này?"
               />
             </label>
             <div className="grid gap-4 sm:grid-cols-3">
               <label>
                 Trình độ
-                <SelectInput name="level" defaultValue={path?.level ?? 'BEGINNER'}>
+                <SelectInput
+                  name="level"
+                  defaultValue={path?.level ?? defaults?.level ?? 'BEGINNER'}
+                >
                   <Levels />
                 </SelectInput>
               </label>
@@ -117,7 +174,7 @@ function PathForm({ path: initial }: { path?: LearningPath }) {
                   required
                   min={1}
                   max={365}
-                  defaultValue={path?.targetDays ?? 30}
+                  defaultValue={path?.targetDays ?? defaults?.targetDays ?? 30}
                 />
               </label>
               <label>
@@ -128,7 +185,7 @@ function PathForm({ path: initial }: { path?: LearningPath }) {
                   required
                   min={15}
                   max={480}
-                  defaultValue={path?.minutesPerDay ?? 30}
+                  defaultValue={path?.minutesPerDay ?? defaults?.minutesPerDay ?? 30}
                 />
               </label>
             </div>

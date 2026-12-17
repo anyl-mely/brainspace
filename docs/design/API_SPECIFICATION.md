@@ -128,8 +128,10 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 
 | Endpoint | Đầu vào | Kết quả |
 |---|---|---|
-| GET `/learning-paths` | `search,level,status,page,limit,sort` | 200 trang Path |
+| GET `/learning-paths` | `search,level,status,page,limit,sort` | 200 trang Path và boolean `generationEnabled` |
 | POST `/learning-paths` | `title,goal,level,targetDays,minutesPerDay` | 201 Path, chưa có nhiệm vụ |
+| POST `/learning-paths/generate` | Bốn ràng buộc, consent và khóa sinh | 200 bản nháp [PATH-02](#ai-learning-path) |
+| POST `/learning-paths` với `mode: "ai"` | Bản đã sửa và khóa lưu | 201 Path kèm tiến độ |
 | GET `/learning-paths/:id` | UUID lộ trình | 200 Path kèm `items` theo `sortOrder` tăng dần |
 | PATCH `/learning-paths/:id` | Một hoặc nhiều trường như khi tạo | 200 Path |
 | DELETE `/learning-paths/:id` | UUID lộ trình | 204, xóa kèm nhiệm vụ và giữ các chủ đề |
@@ -147,7 +149,18 @@ Xem [routes](../../backend/src/modules/course/course.routes.ts), [schemas](../..
 - Theo [Database Design](DATABASE_DESIGN.md), lộ trình có ít nhất một nhiệm vụ và tất cả hoàn thành là `COMPLETED`. Có nhiệm vụ đang học hoặc hoàn thành và vẫn còn nhiệm vụ chưa hoàn thành là `IN_PROGRESS`. Còn lại là `NOT_STARTED`, kể cả lộ trình trống. `progress` bằng `completed / total × 100`, trả 0 khi trống. Backend tính trên dữ liệu cùng snapshot, không lưu trạng thái lộ trình hay phần trăm.
 - Mỗi giao dịch sửa lộ trình hoặc nhiệm vụ khóa dòng lộ trình của người sở hữu trước khi ghi. Reorder yêu cầu toàn bộ ID hiện tại đúng một lần. Trùng UUID trả 400. Thiếu, thừa, sai parent hoặc hết vùng tạm Int32 trả 409 `CONFLICT`. Hai bước cập nhật chuyển sang vùng tạm rồi đánh số từ 0, cùng commit hoặc rollback. Nếu hai lần reorder đều hợp lệ trên cùng tập ID, lần ghi sau quyết định thứ tự. Khi gặp 409, đọc lại danh sách trước khi thử lại.
 
-[Routes](../../backend/src/modules/learning-path/learning-path.routes.ts) · [Validation](../../backend/src/modules/learning-path/learning-path.schemas.ts) · [Service](../../backend/src/modules/learning-path/learning-path.service.ts) · [Frontend DTO](../../frontend/src/features/learning-path/path-data.ts) · [Kiểm thử](../development/TESTING_GUIDE.md#learning-path-core). PATH-02 và POST `/learning-paths/generate` chỉ thuộc thiết kế.
+[Routes](../../backend/src/modules/learning-path/learning-path.routes.ts) · [Validation](../../backend/src/modules/learning-path/learning-path.schemas.ts) · [Service](../../backend/src/modules/learning-path/learning-path.service.ts) · [Frontend DTO](../../frontend/src/features/learning-path/path-data.ts) · [Kiểm thử](../development/TESTING_GUIDE.md#learning-path-core).
+
+### AI Learning Path
+
+PATH-02 #28 đã có trong [router](../../backend/src/modules/learning-path/learning-path.routes.ts). Chỉ nhận JSON UTF-8 không nén, tối đa 100 KiB. Các POST sinh và xác nhận không nhận query hoặc trường dư. Cùng policy Bearer, owner và `private, no-store` với Core. Xem [ví dụ](#3-ví-dụ-dữ-liệu-gửi-và-nhận).
+
+1. **Sinh** — `POST /learning-paths/generate` yêu cầu `goal,level,targetDays,minutesPerDay,requestKey,confirmProviderTransfer`. Mục tiêu sau trim dài 1–1.000 đơn vị UTF-16, tối đa 2.800 byte UTF-8. Giữ enum và số nguyên BR-02 ở trên. Khóa UUIDv4 mới, xác nhận đúng `true` cho mỗi lần gửi. Chỉ bốn ràng buộc học tập đi vào context. Không nhận ID tài liệu, owner, prompt hoặc model từ client.
+2. **Xem trước** — 200 trả `data` gồm bốn ràng buộc đã kiểm tra, `title` và `items` có thứ tự. Tiêu đề lộ trình và nhiệm vụ dài 1–100, mô tả 1–160, nhãn chủ đề 1–80 sau chuẩn hóa, không dùng UUID làm nhãn từ model. 1–8 nhiệm vụ, mỗi `estimatedMinutes` là số nguyên dương. Tổng không vượt `targetDays × minutesPerDay`. Một nhiệm vụ có thể kéo dài nhiều ngày. Không ghi Path, Item hoặc Topic. Lượt AI được ghi theo [quota #26](../architecture/AI_SERVICE.md#ai-learning-path).
+3. **Lưu** — `POST /learning-paths` nhận body thủ công cũ hoặc toàn bộ bản nháp đã chỉnh sửa có `mode: "ai"` và UUIDv4 riêng cho lần lưu. Với nhánh này, áp dụng giới hạn Path Core và 1–50 nhiệm vụ, mỗi nhiệm vụ có `title` 1–150, `description` bắt buộc 0–1.000, `estimatedMinutes` nguyên dương và đúng một trong `topicId` của owner hoặc `topicLabel` theo BR-10. Vẫn kiểm tổng phút. Server cấp ID, thứ tự, trạng thái và tiến độ. Ghi nguyên tử, trả 201 Path sau commit. Không cần provider hay bằng chứng nguồn AI.
+4. **Đối soát** — [receipt UUIDv8](DATABASE_DESIGN.md#ai-learning-path) dùng chung giữa browser và API. Khi lặp cùng owner/key với body hợp lệ, trả 201 cùng ID và tóm tắt hiện có, giữ nguyên dữ liệu đã lưu. Mất phản hồi thì đọc `GET /learning-paths/:receiptId`. 404 có thể đến trước commit. Giữ khóa cho lần kiểm tra hoặc gửi lại chủ động, kể cả khi yêu cầu sau bị từ chối. Bảo đảm này kết thúc khi xóa lộ trình.
+
+Lỗi dùng envelope chung. 400 sai JSON, input hoặc consent, 401 mất phiên, 403 sai vai trò, 404 Topic hoặc Path ngoài quyền, 405 sai method generate, 409 xung đột hoặc trùng khóa sinh, 413 quá dung lượng, 415 sai media type hoặc encoding, 429 quota hay giới hạn tần suất, 502 phản hồi AI không hợp lệ, 503 tắt hoặc dịch vụ không sẵn sàng, 504 quá hạn. Không tự phát lại POST.
 
 ### Knowledge Library Core
 
@@ -473,7 +486,7 @@ Danh sách sử dụng `?page=1&limit=20&search=react&sort=createdAt:desc` cùng
 | GET | /admin/analytics | Admin, chỉ xem số lượng và mức sử dụng tổng hợp |
 | GET/POST | /learning-paths | Người học, xem danh sách/tạo mới |
 | GET/PATCH/DELETE | /learning-paths/:id | Người sở hữu |
-| POST | /learning-paths/generate | Người học, trả bản nháp và chưa lưu dữ liệu |
+| POST | /learning-paths/generate | Người học, trả bản nháp, chưa ghi lộ trình hoặc chủ đề |
 | POST | /learning-paths/:id/items | Người sở hữu, tạo mục theo topic |
 | PATCH/DELETE | /learning-path-items/:id | Người sở hữu, sửa/cập nhật trạng thái/xóa |
 | GET | /courses | Công khai, danh sách khóa học đã xuất bản |
@@ -528,13 +541,29 @@ Người học (Learner) gồm Student hoặc Instructor. Route guard ở Fronte
 
 ## 3. Ví dụ dữ liệu gửi và nhận
 
-`POST /learning-paths/generate`:
+Ví dụ PATH-02 dùng `POST /learning-paths/generate`
 
 ```json
-{"goal":"Learn ReactJS","level":"BEGINNER","targetDays":30,"minutesPerDay":120}
+{"goal":"Học ReactJS","level":"BEGINNER","targetDays":30,"minutesPerDay":120,"requestKey":"fc7e5132-7218-4364-bd46-ce0d208efdb9","confirmProviderTransfer":true}
 ```
 
-Trả tiêu đề bản nháp và danh sách mục theo thứ tự, gồm nhãn topic, tiêu đề, mô tả và số phút ước tính. Khi xác nhận, gửi các trường/mục đã được kiểm tra hợp lệ tới `POST /learning-paths`; server xác định topic ID chuẩn thuộc người sở hữu và lưu trong transaction. Không chấp nhận topic ID tùy ý thuộc người khác.
+Phản hồi 200 minh họa với hai chặng trong ngân sách 3.600 phút
+
+```json
+{"success":true,"data":{"goal":"Học ReactJS","level":"BEGINNER","targetDays":30,"minutesPerDay":120,"title":"ReactJS cơ bản","items":[{"title":"Tạo component","description":"Thực hành JSX và props.","topicLabel":"React","estimatedMinutes":1200},{"title":"Xây ứng dụng","description":"Quản lý danh sách bằng state.","topicLabel":"State","estimatedMinutes":2400}]}}
+```
+
+Sau khi người học chỉnh sửa và xác nhận, gửi `POST /learning-paths`
+
+```json
+{"mode":"ai","requestKey":"87585c36-0e26-44ed-a714-e43fbec43704","goal":"Học ReactJS","level":"BEGINNER","targetDays":30,"minutesPerDay":120,"title":"Ứng dụng ReactJS đầu tiên","items":[{"title":"Tạo component","description":"Thực hành JSX và props.","topicLabel":"React","estimatedMinutes":1200},{"title":"Làm danh sách việc cần làm","description":"Thêm và lọc việc bằng state.","topicLabel":"State","estimatedMinutes":2100}]}
+```
+
+Tạo thủ công vẫn dùng `POST /learning-paths` với năm trường ban đầu
+
+```json
+{"title":"ReactJS","goal":"Learn ReactJS","level":"BEGINNER","targetDays":30,"minutesPerDay":120}
+```
 
 `POST /documents`: multipart gồm `file`, `title`
 và `tagIds` tùy chọn (chuỗi JSON chứa mảng UUID).

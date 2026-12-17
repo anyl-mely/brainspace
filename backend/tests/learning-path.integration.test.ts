@@ -1,3 +1,4 @@
+import { testPathAI } from './path-ai.integration.js'
 import { randomUUID, randomBytes } from 'node:crypto'
 import { hash } from 'bcryptjs'
 import request from 'supertest'
@@ -55,6 +56,7 @@ const idsOf = (items: { id: string }[]) => items.map((i) => i.id)
 describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
   'Learning Path on isolated PostgreSQL',
   () => {
+    testPathAI(() => db)
     beforeAll(async () => {
       const url = new URL(process.env.DATABASE_URL ?? '')
       if (
@@ -121,10 +123,11 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
         await db.$disconnect()
       }
     })
-    it('protects every route before parsing input, rejects spoofing and excludes generation', async () => {
+    it('protects every route before parsing input, rejects spoofing including generation', async () => {
       for (const [method, url] of [
         ['get', '/learning-paths'],
         ['post', '/learning-paths'],
+        ['post', '/learning-paths/generate'],
         ['get', '/learning-paths/id'],
         ['patch', '/learning-paths/id'],
         ['delete', '/learning-paths/id'],
@@ -138,7 +141,7 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
         await api(method, url, '').expect(401)
         await api(method, url, admin).expect(403)
       }
-      await api('post', '/learning-paths/generate').send(path).expect(404)
+      await api('post', '/learning-paths/generate').send(path).expect(400)
       await api('post', '/learning-paths')
         .send({ ...path, ownerId: users[1] })
         .expect(400)

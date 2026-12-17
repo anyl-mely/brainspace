@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
+import { pathReceipt } from './draft-data'
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeAll, it, expect, vi } from 'vitest'
@@ -72,10 +73,15 @@ beforeAll(() => {
 })
 afterEach(() => {
   cleanup()
+  sessionStorage.removeItem(storageName)
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
 })
-function open(initial: string, role = 'STUDENT') {
+function open(
+  initial: string,
+  role = 'STUDENT',
+  handler?: (resource: string, init: RequestInit) => Promise<Response>,
+) {
   const state = {
     data: structuredClone(path),
     reads: 0,
@@ -108,6 +114,7 @@ function open(initial: string, role = 'STUDENT') {
       if (resource === '/auth/refresh') return ok({ user: account, accessToken: 'test' })
       if (resource === '/users/me') return ok(account)
       if (new Headers(init.headers).get('authorization') !== 'Bearer test') return fail(401)
+      if (handler) return handler(resource, init)
       const method = init.method ?? 'GET'
       if (method !== 'GET') {
         const json = init.body ? JSON.parse(String(init.body)) : undefined
@@ -324,4 +331,276 @@ it('never deletes on cancel and navigates to the filtered list on confirmed 204'
   await waitFor(() => expect(router.state.location.search).toBe('?search=React'))
   expect(state.writes).toEqual([{ method: 'DELETE', path: api }])
   expect(state.reads).toBe(1)
+})
+const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto')
+const storageName = JSON.stringify(['learning-path', id(1), 'STUDENT', 'create'])
+const preview = {
+  ...fields,
+  minutesPerDay: 120,
+  items: ['Một', 'Hai'].map((title) => ({
+    title,
+    topicLabel: 'React',
+    description: 'Thực hành',
+    estimatedMinutes: 1800,
+  })),
+}
+const createRoute = '/app/paths/new'
+function deferred() {
+  let done!: () => void
+  const promise = new Promise<void>((resolve) => {
+    done = resolve
+  })
+  return { promise, release: () => act(async () => done()) }
+}
+function openAI(enabled = true, role = 'STUDENT') {
+  vi.stubGlobal('crypto', webcrypto)
+  const postKeys: string[] = []
+  const generations: string[] = []
+  const responses = {
+    generate: (async () => ok(preview)) as (signal: AbortSignal) => Promise<Response>,
+    save: (async () => fail(503)) as (id: string) => Promise<Response>,
+    lookup: (async () => fail(404)) as (id: string) => Promise<Response>,
+  }
+  const lookups: string[] = []
+  const app = open(createRoute, role, async (resource, init) => {
+    if (resource === '/learning-paths' && init.method !== 'POST')
+      return ok({ generationEnabled: enabled })
+    if (resource === '/topics') return page([topic])
+    if (resource.startsWith('/learning-paths/') && resource !== '/learning-paths/generate') {
+      const saved = resource.split('/').at(-1)!
+      lookups.push(saved)
+      return responses.lookup(saved)
+    }
+    const data = JSON.parse(String(init.body))
+    if (resource === '/learning-paths/generate') {
+      generations.push(data.requestKey)
+      return responses.generate(init.signal!)
+    }
+    postKeys.push(data.requestKey)
+    return responses.save(await pathReceipt(id(1), data.requestKey))
+  })
+  return { ...app, responses, postKeys, generations, lookups }
+}
+async function prepare() {
+  fireEvent.click(await screen.findByRole('button', { name: 'Tạo bằng AI' }))
+  await screen.findByText('Dùng ví dụ ReactJS')
+  change('Mục tiêu học tập', fields.goal)
+  change(/Phút\/ngày/, '120')
+  fireEvent.click(button('Tạo bản nháp'))
+  await screen.findByRole('dialog')
+}
+async function generate() {
+  await prepare()
+  fireEvent.click(button('Đồng ý gửi'))
+  await screen.findByText('Bản nháp do AI tạo — chưa lưu')
+}
+function confirm(retry = false) {
+  fireEvent.click(button(retry ? 'Gửi lại yêu cầu lưu' : 'Lưu lộ trình'))
+  fireEvent.click(button('Xác nhận lưu'))
+}
+it('LP01 offers manual creation when AI is disabled and preserves typed fields', async () => {
+  const { generations } = openAI(false)
+  await screen.findByLabelText('Tiêu đề')
+  change('Mục tiêu học tập', fields.goal)
+  fireEvent.click(button('Tạo bằng AI'))
+  await screen.findByText('AI hiện không khả dụng')
+  fireEvent.click(button('Chuyển sang thủ công'))
+  expect(screen.getByDisplayValue(fields.goal)).toBeTruthy()
+  expect(generations).toHaveLength(0)
+})
+it('LP02 checks exact generation boundaries, consent and one dispatch despite double click', async () => {
+  const { generations, responses, postKeys } = openAI()
+  const gate = deferred()
+  responses.generate = async () => {
+    await gate.promise
+    return ok(preview)
+  }
+  await prepare()
+  const dialog = screen.getByRole('dialog')
+  expect(dialog.textContent).toContain(fields.goal)
+  expect(dialog.textContent).toContain('120 phút/ngày')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Hủy' }))
+  expect(generations).toHaveLength(0)
+  fireEvent.click(button('Dùng ví dụ ReactJS'))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Hủy' }))
+  expect(screen.getByDisplayValue(fields.goal)).toBeTruthy()
+  fireEvent.click(button('Dùng ví dụ ReactJS'))
+  fireEvent.click(button('Thay thông tin'))
+  expect(screen.getByDisplayValue(/Học ReactJS từ cơ bản/)).toBeTruthy()
+  expect(generations).toHaveLength(0)
+  for (const goal of ['a'.repeat(1001), 'ệ'.repeat(934), ' ']) {
+    change('Mục tiêu học tập', goal)
+    expect((button('Tạo bản nháp') as HTMLButtonElement).disabled).toBe(true)
+  }
+  change('Mục tiêu học tập', fields.goal)
+  fireEvent.click(button('Tạo bản nháp'))
+  const send = button('Đồng ý gửi')
+  fireEvent.click(send)
+  fireEvent.click(send)
+  await waitFor(() => expect(generations).toHaveLength(1))
+  await screen.findByText('Đang tạo bản nháp…')
+  expect(postKeys).toHaveLength(0)
+  await gate.release()
+  await screen.findByText('Bản nháp do AI tạo — chưa lưu')
+  expect(sessionStorage.getItem(storageName)).toBeNull()
+  expect(screen.getByText(/60 giờ/)).toBeTruthy()
+})
+it('LP03 edits locally, validates time and zero items, keeps edits after failed regeneration', async () => {
+  const { generations, responses, postKeys } = openAI()
+  await generate()
+  change('Tiêu đề lộ trình', 'Đã sửa')
+  fireEvent.click(button('Sửa nhiệm vụ 1'))
+  change('Thời lượng (phút)', '1801')
+  expect(screen.getByText(/Tổng thời lượng vượt/)).toBeTruthy()
+  expect((button('Lưu lộ trình') as HTMLButtonElement).disabled).toBe(true)
+  change('Thời lượng (phút)', '1000')
+  change('Tên nhiệm vụ', 'Đổi tên')
+  fireEvent.click(button('Đưa nhiệm vụ 1 xuống'))
+  expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
+    'Hai',
+    'Đổi tên',
+  ])
+  responses.generate = async () => fail(504)
+  fireEvent.click(button('Tạo lại bản nháp'))
+  fireEvent.click(button('Đồng ý gửi'))
+  await screen.findByText(/AI phản hồi quá lâu/)
+  expect(new Set(generations).size).toBe(2)
+  expect(screen.getByDisplayValue('Đã sửa')).toBeTruthy()
+  for (let i = 0; i < 2; i++) {
+    fireEvent.click(button('Xóa nhiệm vụ 1'))
+    fireEvent.click(button('Xóa nhiệm vụ'))
+  }
+  expect(screen.getByText(/Thêm ít nhất một nhiệm vụ/)).toBeTruthy()
+  fireEvent.click(button('+ Thêm nhiệm vụ'))
+  expect(screen.getByLabelText('Tên nhiệm vụ')).toBeTruthy()
+  expect(postKeys).toHaveLength(0)
+})
+it('LP04 shares the UUIDv8 vector and navigates only after a matching receipt', async () => {
+  const { responses, postKeys, router } = openAI()
+  expect(await pathReceipt(id(1), id(2))).toBe('b7a566fe-4252-87af-960b-25bba2622d1d')
+  responses.save = responses.lookup = async (id) => ok({ ...path, id })
+  await generate()
+  confirm()
+  await screen.findByRole('heading', { name: fields.title })
+  expect(router.state.location.pathname).toBe(
+    '/app/paths/' + (await pathReceipt(id(1), postKeys[0]!)),
+  )
+  expect(sessionStorage.getItem(storageName)).toBeNull()
+  expect(postKeys).toHaveLength(1)
+})
+it.each([400, 409, 429, 401])(
+  'LP05 F-01 retains one unresolved key through failed GET, early 404, deferred retry %i and reload',
+  async (status) => {
+    const { responses, postKeys, lookups } = openAI()
+    responses.save = async () => {
+      throw Error('response lost')
+    }
+    await generate()
+    confirm()
+    await screen.findByText('Chưa xác nhận được lần lưu trước')
+    const key = postKeys[0]!
+    expect(sessionStorage.getItem(storageName)).toBe(key)
+    expect(JSON.stringify(sessionStorage)).not.toContain(fields.goal)
+    responses.lookup = async () => fail(503)
+    fireEvent.click(button('Kiểm tra kết quả'))
+    await screen.findByText(/Chưa thể kiểm tra kết quả/)
+    responses.lookup = async () => fail(404)
+    fireEvent.click(button('Kiểm tra kết quả'))
+    await screen.findByText(/Chưa tìm thấy lộ trình/)
+    expect(lookups).toEqual([await pathReceipt(id(1), key), await pathReceipt(id(1), key)])
+    change('Tiêu đề lộ trình', 'Chỉnh sửa khi chưa rõ kết quả')
+    const gate = deferred()
+    responses.save = async () => {
+      await gate.promise
+      return fail(status)
+    }
+    confirm(true)
+    await waitFor(() => expect(postKeys).toHaveLength(2))
+    await screen.findByText('Đang lưu…')
+    await gate.release()
+    await screen.findByText(
+      status === 400
+        ? /Dữ liệu chưa hợp lệ/
+        : status === 409
+          ? /Yêu cầu bị xung đột/
+          : status === 429
+            ? /Quá nhiều yêu cầu/
+            : /Phiên đã hết hạn/,
+    )
+    if (status === 401) expect(screen.queryByLabelText('Tiêu đề lộ trình')).toBeNull()
+    else {
+      expect(document.activeElement).toBe(screen.getByRole('alert').parentElement)
+      expect((button('Kiểm tra kết quả') as HTMLButtonElement).disabled).toBe(false)
+    }
+    expect(postKeys).toEqual([key, key])
+    expect(sessionStorage.getItem(storageName)).toBe(key)
+    cleanup()
+    const reload = openAI(false)
+    reload.responses.lookup = async (id) => ok({ ...path, id })
+    await screen.findByText('Chưa xác nhận được lần lưu trước')
+    expect(screen.queryByDisplayValue(fields.goal)).toBeNull()
+    fireEvent.click(button('Kiểm tra kết quả'))
+    await screen.findByRole('heading', { name: fields.title })
+    expect(reload.postKeys).toEqual([])
+    expect(reload.generations).toEqual([])
+    expect(sessionStorage.getItem(storageName)).toBeNull()
+  },
+)
+it.each([502, 503, 504, 429, 'schema', 'network'])(
+  'LP05 keeps the original settings and manual exit on %s without replay',
+  async (mode) => {
+    const { responses, generations, postKeys } = openAI()
+    responses.generate = async () => {
+      if (mode === 'network') throw Error('lost')
+      if (mode === 'schema') return ok({ ...preview, ownerId: id(1) })
+      return fail(Number(mode))
+    }
+    await prepare()
+    fireEvent.click(button('Đồng ý gửi'))
+    await screen.findByRole('alert')
+    expect(screen.queryByText(/private debug/)).toBeNull()
+    expect(generations).toHaveLength(1)
+    expect(postKeys).toHaveLength(0)
+    fireEvent.click(button('Tạo thủ công'))
+    expect(screen.getByDisplayValue(fields.goal)).toBeTruthy()
+    expect(screen.getByDisplayValue('120')).toBeTruthy()
+  },
+)
+it('LP05 rejects mismatched receipts and uses memory when sessionStorage is unavailable', async () => {
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw Error('blocked')
+  })
+  try {
+    const { responses, postKeys } = openAI()
+    responses.save = async () => ok(path)
+    await generate()
+    confirm()
+    await screen.findByText('Chưa xác nhận được lần lưu trước')
+    expect(screen.getByText(/Trình duyệt chặn/)).toBeTruthy()
+    responses.lookup = async () => ok(path)
+    fireEvent.click(button('Kiểm tra kết quả'))
+    await screen.findByText(/Chưa thể kiểm tra kết quả/)
+    expect(postKeys).toHaveLength(1)
+  } finally {
+    spy.mockRestore()
+  }
+})
+it('LP06 aborts generation on unmount and isolates pending receipts by role', async () => {
+  sessionStorage.setItem(storageName, id(2))
+  const { responses } = openAI(true, 'INSTRUCTOR')
+  const gate = deferred()
+  let request: AbortSignal | undefined
+  responses.generate = async (signal) => {
+    request = signal
+    await gate.promise
+    return ok(preview)
+  }
+  await prepare()
+  fireEvent.click(button('Đồng ý gửi'))
+  await waitFor(() => expect(request).toBeDefined())
+  cleanup()
+  expect(request?.aborted).toBe(true)
+  await gate.release()
+  expect(sessionStorage.getItem(storageName)).toBe(id(2))
+  expect(screen.queryByText('Bản nháp do AI tạo — chưa lưu')).toBeNull()
 })

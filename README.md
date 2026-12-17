@@ -19,6 +19,7 @@ BrainSpace là một không gian học tập cá nhân dành cho sinh viên và 
 | [Bài kiểm tra #29](docs/design/API_SPECIFICATION.md#quiz-core) | Soạn bộ 1–20 câu hỏi riêng, sửa và xóa. Tạo bản nháp từ tài liệu READY cần xác nhận gửi, đối chiếu nguồn và lưu riêng. AI tắt mặc định. [Kiểm thử T15](docs/development/TESTING_GUIDE.md#quiz-core) |
 | [Làm bài #31](docs/design/API_SPECIFICATION.md#quiz-attempts) | Chụp bộ câu hỏi lúc bắt đầu, chấm trên server và xem điểm sau nộp. [Kiểm thử T16](docs/development/TESTING_GUIDE.md#quiz-attempts) |
 | [Kết quả #32](docs/design/API_SPECIFICATION.md#quiz-results) | Xem lịch sử riêng và lời giải, luyện lại câu sai và bỏ trống kể cả sau khi xóa Quiz. [Kiểm thử T17](docs/development/TESTING_GUIDE.md#quiz-results) |
+| [Lộ trình AI #28](docs/design/API_SPECIFICATION.md#ai-learning-path) | Xác nhận trước khi gửi mục tiêu, xem và sửa nhiệm vụ trong ngân sách, lưu một lần. AI mặc định tắt, vẫn tạo thủ công. [Nghiệm thu LP01–LP06](docs/development/TESTING_GUIDE.md#ai-learning-path) |
 | [Thẻ ghi nhớ #30](docs/design/API_SPECIFICATION.md#thẻ-ghi-nhớ) | Soạn và sửa bộ thẻ riêng, dùng chung chủ đề với lộ trình. Bản nháp AI từ tài liệu READY cần xác nhận trước khi gửi và khi lưu. [Kiểm thử](docs/development/TESTING_GUIDE.md#thẻ-ghi-nhớ) |
 | [Ôn thẻ #33](docs/design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) | Mở Ôn tập từ Dashboard hoặc danh sách bộ thẻ. Lật từng thẻ, tự đánh giá theo BR-08 và xem số thẻ đến hạn từ server. [Kiểm thử T18/T19](docs/development/TESTING_GUIDE.md#ôn-tập-thẻ-ghi-nhớ) |
 | [Phân tích học tập #34–35](docs/design/API_SPECIFICATION.md#learning-analytics) | Tổng hợp tiến độ, độ chính xác và thẻ đến hạn theo tài khoản. Hoạt động trong 7 hoặc 30 ngày. [Kết quả theo chủ đề](docs/design/API_SPECIFICATION.md#topic-analytics) có bộ lọc riêng theo thời điểm nộp. [Kiểm thử T20](docs/development/TESTING_GUIDE.md#learning-analytics) |
@@ -26,7 +27,6 @@ BrainSpace là một không gian học tập cá nhân dành cho sinh viên và 
 
 ## Module chưa triển khai đầy đủ
 
-- **Chưa triển khai** gồm tạo lộ trình bằng AI (PATH-02).
 - **Planned:** Knowledge Graph, Gamification & Community và Notification & Learning Reminder. Phạm vi theo baseline được ghi trong [Functional Specification](FUNCTIONAL_SPECIFICATION.md).
 - **Spike:** Quy trình RAG với Gemini, PDF/TXT và trích dẫn được thử nghiệm riêng. [RAG Provider Spike](docs/design/RAG_PROVIDER_SPIKE.md)
 

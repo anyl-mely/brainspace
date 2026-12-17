@@ -66,3 +66,58 @@ export type PathInput = z.infer<typeof pathSchema>
 export type ItemInput = z.infer<typeof itemSchema>
 export type PathPatch = z.infer<typeof pathPatchSchema>
 export type ItemPatch = z.infer<typeof itemPatchSchema>
+
+// PATH-02 caps apply only to the preview/confirm flow.
+const requestKey = z.uuidv4().toLowerCase()
+const aiText = (max: number, min = 1) => text(max, min).refine((s) => !/\p{Surrogate}/u.test(s))
+export const generatePath = z.strictObject({
+  goal: aiText(1000).refine((value) => Buffer.byteLength(value) <= 2800),
+  level,
+  targetDays: pathSchema.shape.targetDays,
+  minutesPerDay: pathSchema.shape.minutesPerDay,
+  requestKey,
+  confirmProviderTransfer: z.literal(true),
+})
+export type GeneratePath = z.output<typeof generatePath>
+
+const modelText = (max: number) =>
+  aiText(max).refine((value) => !/<\/?[a-z!][^>]*>|https?:\/\/|www\./iu.test(value))
+const duration = z
+  .int()
+  .positive()
+  .max(365 * 480)
+const minutes = (items: { estimatedMinutes: number }[]) =>
+  items.reduce((sum, item) => sum + item.estimatedMinutes, 0)
+export function modelDraft(budget: number) {
+  const task = z.strictObject({
+    title: modelText(100),
+    description: modelText(160),
+    topicLabel: modelText(80)
+      .transform(normalizeLabel)
+      .pipe(modelText(80).refine((v) => !z.uuid().safeParse(v).success)),
+    estimatedMinutes: duration.max(budget),
+  })
+  return z
+    .strictObject({ title: modelText(100), items: z.array(task).min(1).max(8) })
+    .refine((plan) => minutes(plan.items) <= budget)
+}
+
+const confirmedItem = z
+  .strictObject({
+    title: aiText(150),
+    description: aiText(1000, 0),
+    estimatedMinutes: duration,
+    topicId: idSchema.optional(),
+    topicLabel: label.refine((s) => !/\p{Surrogate}/u.test(s)).optional(),
+  })
+  .refine((item) => !!item.topicId !== !!item.topicLabel)
+export const confirmPath = pathSchema
+  .extend({
+    mode: z.literal('ai'),
+    requestKey,
+    title: aiText(150),
+    goal: aiText(10000),
+    items: z.array(confirmedItem).min(1).max(50),
+  })
+  .refine((plan) => minutes(plan.items) <= plan.targetDays * plan.minutesPerDay)
+export type ConfirmPath = z.output<typeof confirmPath>

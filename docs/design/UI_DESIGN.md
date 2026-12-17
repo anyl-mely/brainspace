@@ -37,7 +37,13 @@ STUDENT và INSTRUCTOR mở **Lộ trình học tập** từ sidebar hoặc **L�
 | [UI-PATH-04](../../frontend/src/features/learning-path/PathDetail.tsx) · `/app/paths/:pathId` | Hiển thị mục tiêu, lịch học, số nhiệm vụ và phần trăm từ API với cùng thanh tiến độ như Dashboard. Chọn trạng thái trên từng hàng. Dùng Tab rồi Enter hoặc Space ở nút lên hoặc xuống. Trình đọc màn hình nhận vị trí mới. |
 | [Biểu mẫu nhiệm vụ](../../frontend/src/features/learning-path/ItemEditor.tsx) | Nhập tiêu đề, mô tả, số phút, trạng thái. Tìm chủ đề cá nhân và chọn gợi ý bằng ID hoặc nhập nhãn để tạo khi lưu. Hủy thay đổi cần xác nhận. |
 
-Danh sách và chi tiết tải lại sau khi ghi. Lỗi đọc có nút **Thử lại**. Lỗi lưu giữ nội dung biểu mẫu khi tài nguyên còn truy cập được. Xóa lộ trình hoặc nhiệm vụ dùng hộp thoại xác nhận, mặc định focus vào **Hủy**. Trên màn hình hẹp, các trường và thao tác xuống dòng. [Hợp đồng API](API_SPECIFICATION.md#learning-path-core) · [T04, T05, T23](../development/TESTING_GUIDE.md#learning-path-core). UI-PATH-03 và sinh bản nháp bằng AI vẫn thuộc thiết kế.
+Danh sách và chi tiết tải lại sau khi ghi. Lỗi đọc có nút **Thử lại**. Lỗi lưu giữ nội dung biểu mẫu khi tài nguyên còn truy cập được. Xóa lộ trình hoặc nhiệm vụ dùng hộp thoại xác nhận, mặc định focus vào **Hủy**. Trên màn hình hẹp, các trường và thao tác xuống dòng. [Hợp đồng API](API_SPECIFICATION.md#learning-path-core) · [T04, T05, T23](../development/TESTING_GUIDE.md#learning-path-core).
+
+### AI Learning Path
+
+- **UI-PATH-02** tại `/app/paths/new` mặc định **Tạo thủ công**. [Tạo bằng AI](../../frontend/src/features/learning-path/AiPathEditor.tsx) kiểm khả năng sử dụng, hiển thị ngân sách theo ngày và phút. Ví dụ ReactJS 30 × 120 cho 3.600 phút (60 giờ). Hộp thoại mỗi lần gửi cho biết mục tiêu, trình độ, thời gian, bên nhận, rủi ro dữ liệu và hạn mức. **Hủy** không gửi. Khi tắt hoặc lỗi có thể quay lại thủ công với thông tin đã nhập.
+- **UI-PATH-03** tại cùng URL hiển thị bản chưa lưu. Sửa thông tin lộ trình, [thêm, xóa, sắp xếp bằng bàn phím](../../frontend/src/features/learning-path/DraftTasks.tsx), tra cứu Topic và chỉnh phút. Chặn lưu khi trống, sai dữ liệu hoặc vượt ngân sách. Tạo lại chỉ thay nhiệm vụ khi thành công. Chuyển thủ công khi đã có nhiệm vụ cần xác nhận bỏ nháp. Rời trang có cảnh báo. Xác nhận lưu riêng mở chi tiết với tiến độ ban đầu 0%.
+- [Đối soát](../../frontend/src/features/learning-path/use-draft.ts) chỉ lưu UUID của lần lưu trong sessionStorage theo owner, role và thao tác. Khi mất phản hồi, kiểm tra qua GET. Nếu 404, có thể gửi lại cùng khóa khi có nội dung và xác nhận. Không tự gửi. Tải lại mất nội dung, vẫn có thể đối soát. Nếu storage bị chặn, giữ khóa trong bộ nhớ khi còn mở bước AI và cảnh báo người học. Mất quyền thì ẩn nội dung, bỏ kết quả muộn. Xem [LP01–LP06](../development/TESTING_GUIDE.md#ai-learning-path).
 
 ## 1. Mục tiêu và phạm vi
 
@@ -175,7 +181,7 @@ Wireframe **low-fidelity** sử dụng cấu trúc, nhãn, thứ bậc và hành
 | --- | --- | --- | --- | --- |
 | UI-PATH-01 — Danh sách lộ trình | `/app/paths` | STUDENT / INSTRUCTOR | PATH-01/05 | Tất cả tài nguyên theo owner; xác nhận xóa, giữ filter khi quay lại. |
 | UI-PATH-02 — Form tạo / sửa lộ trình | `/app/paths/new` · `/app/paths/:pathId/edit` | STUDENT / INSTRUCTOR | PATH-01/02; BR-02 | Không tự lưu khi chọn AI; kiểm tra title, độ dài, giới hạn theo BR-02. |
-| UI-PATH-03 — Xem và sửa bản nháp AI | `/app/paths/new (bước preview)` | STUDENT / INSTRUCTOR | PATH-02/03; NFR-05 | Dùng draft local trong form; xác nhận lưu path + items nguyên tử theo contract #4, không tự lưu bản nháp. |
+| UI-PATH-03 — Xem và sửa bản nháp AI | `/app/paths/new (bước preview)` | STUDENT / INSTRUCTOR | PATH-02/03; NFR-05 | Dùng draft local trong form; xác nhận lưu path + items nguyên tử theo [PATH-02](API_SPECIFICATION.md#ai-learning-path), không tự lưu bản nháp. |
 | UI-PATH-04 — Chi tiết và tiến độ | `/app/paths/:pathId` | STUDENT / INSTRUCTOR | PATH-03/04; BR-09/10 | Số % do server tính; topic dùng ID thống nhất; reorder/confirm API chờ #4 chốt; không tự tạo endpoint. |
 
 ### 04 — Ghi danh và học khóa học
