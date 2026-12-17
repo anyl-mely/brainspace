@@ -1,6 +1,10 @@
 * text=auto
 *.js text eol=lf
 backend/scripts/*.mjs text eol=lf
+spikes/rag-provider/probe.mjs text eol=lf
+spikes/rag-provider/scripts/create-fixtures.mjs text eol=lf
+frontend/tests/e2e-journeys.browser.mjs text eol=lf
+frontend/tests/journey-fixture.mjs text eol=lf
 frontend/tests/library.browser.mjs text eol=lf
 frontend/tests/flashcard*.mjs text eol=lf
 frontend/tests/instructor-application.browser.mjs text eol=lf

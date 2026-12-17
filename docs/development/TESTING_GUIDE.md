@@ -1,15 +1,15 @@
 # Hướng dẫn kiểm thử và chất lượng
 
-**Đối chiếu tại `1cd243d`.** Ma trận T01–T26 bên dưới là kế hoạch nghiệm thu sản phẩm. Source M1–M2 đã có unit, component và integration tests. Tài liệu ghi cấu hình và coverage quan sát từ assertions. Kết quả chạy phải có run ID/checkout và bằng chứng. Trạng thái phân biệt PASS, FAIL, BLOCKED, SKIPPED và NOT RUN. Xem [Đặc tả chức năng](../../FUNCTIONAL_SPECIFICATION.md).
+**Đối chiếu CI và hành trình tích hợp tại `6ae22bb`.** Các số liệu từng đợt trước giữ theo mốc ghi tại mỗi mục. Ma trận T01–T26 bên dưới là kế hoạch nghiệm thu sản phẩm. Source M1–M2 đã có unit, component và integration tests. Tài liệu ghi cấu hình và coverage quan sát từ assertions. Kết quả chạy phải có run ID/checkout và bằng chứng. Trạng thái phân biệt PASS, FAIL, BLOCKED, SKIPPED và NOT RUN. Xem [Đặc tả chức năng](../../FUNCTIONAL_SPECIFICATION.md).
 
 ## 1. Các lớp kiểm thử
 
 - **Unit test:** tiến độ, chấm điểm, ngày đến hạn ôn tập, ngưỡng đánh giá topic và validation.
 - **Integration test:** API kết nối DB kiểm thử riêng, xác thực/ownership, transaction và ràng buộc unique.
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
-- **E2E thủ công hoặc Playwright:** login → upload → Tutor → Quiz → Analytics → ôn tập Flashcards; luồng kiểm duyệt khóa học là luồng phụ.
+- **E2E thủ công hoặc Playwright:** [E01–E07](#hành-trình-tích-hợp-e01e07) bao gồm hành trình học và đăng ký giảng viên, duyệt khóa học, ghi danh, tiến độ.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
-- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng tám suite Account, Course, Learning Path, Library, Document Processing, Embedding, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
+- **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng 13 suite Account, Instructor Application, Course, Learning Path, Library, Document Processing, Embedding, Tutor, Flashcard, Quiz, Analytics, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
 | Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
@@ -377,7 +377,7 @@ git diff --check
 
 [Runner Chrome](../../frontend/tests/library.browser.mjs) khởi động Vite trên loopback 15324 và Express cổng tự cấp, dùng storage tạm, xác thực thật và provider giả qua #26. Có thể đặt `LIBRARY_SCREENSHOTS` ngoài repo. Tự động kiểm cả hai cấu hình. Khi AI tắt, đọc và tải tệp vẫn hoạt động. Khi bật mock, hủy xác nhận không phát request AI, chấp nhận trả 202, hiện đang lập chỉ mục và chỉ hiện READY sau GET. Hai viewport còn thử provider lỗi, retry rồi xác nhận lại. Không bật mock ở server Development. Cả năm viewport đều nhấn đúp xác nhận, giữ batch đầu, tải lại giữa job, kiểm chỉ có một POST và đủ số lần gọi theo số chunk. Đợi runner kết thúc để đóng Chrome, Vite, Express, xóa storage tạm và dọn bản ghi theo ID fixture. Không chạy server Development cho các bước này.
 
-Ca dài chỉ chạy khi bật riêng `BRAINSPACE_LONG_INDEX_TEST=1`. Sau khi xác minh kết nối như trên, có thể chạy ngay sau tám suite trong cùng subshell, trước khi chuyển từ `backend` sang `frontend`.
+Ca dài chỉ chạy khi bật riêng `BRAINSPACE_LONG_INDEX_TEST=1`. Sau khi xác minh kết nối như trên, có thể chạy ngay sau 13 suite trong cùng subshell, trước khi chuyển từ `backend` sang `frontend`.
 
 ```bash
 BRAINSPACE_LONG_INDEX_TEST=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run \
@@ -922,3 +922,41 @@ Lặp độc lập lệnh nhóm 20 lần và `npm run test` toàn Frontend 3 l�
 | IA06 | Bàn phím và không tràn ngang ở 320, 390, 768, 1280, 1440. Kiểm quyền tải, thu hồi và hết hạn bằng đồng hồ kiểm thử |
 
 Chạy tự động và nghiệm thu thủ công là hai kết quả riêng. Không suy diễn độ bền của kho thật hay tính xác thực chứng chỉ từ fixture.
+
+## Hành trình tích hợp E01–E07
+
+[Issue #37](https://github.com/anyl-mely/brainspace/issues/37) · [Kết quả và giới hạn](E2E_TEST_REPORT.md) · [Runner](../../frontend/tests/e2e-journeys.browser.mjs) · [Cấu hình và dọn fixture](../../frontend/tests/journey-fixture.mjs)
+
+Dùng Node 24.23.0, npm 11.21.3, Chrome, Playwright Core ngoài repo và dependencies theo lockfile. Build Backend trước. Runner build lại Frontend với Vite production trong thư mục tạm, không lấy cấu hình Development. Chạy từng phiên riêng. Dành cổng loopback 15562 cho tự động hoặc 15561 cho thủ công. Express dùng cổng tự cấp. Không dừng tiến trình khác để lấy cổng.
+
+Kiểm tra Test theo [hướng dẫn xác minh](#embedding-và-retrieval). Chỉ dùng PostgreSQL 17 có vector, schema và grant #79 sẵn có trên `127.0.0.1:5434/brainspace_test`. Tệp `backend/.env.test-db` cung cấp URL của `brainspace_app`. Bỏ các biến URL, storage, SMTP, khóa và cờ AI kế thừa. Chỉ chạy từ shell Test sạch. Không migrate, reset hoặc seed lại. Với `PLAYWRIGHT_CORE` trỏ đến `index.mjs` và DB đã xác minh, chạy từ gốc repository trong Git Bash.
+
+```bash
+(cd backend && npm run build)
+(
+  set -eu
+  cd frontend
+  unset DATABASE_URL MIGRATION_DATABASE_URL
+  export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 DOTENV_CONFIG_PATH=.env.test-db
+  run_journey() {
+    node --env-file=../backend/.env.test-db tests/e2e-journeys.browser.mjs "${PLAYWRIGHT_CORE:?}" "$@"
+  }
+  run_journey OFF --smoke
+  run_journey MOCK --smoke
+  run_journey MOCK --matrix
+)
+```
+
+Đặt `JOURNEY_SCREENSHOTS` thành thư mục mới **ngoài repo** cho từng lượt nếu cần ảnh. Dùng `MOCK --manual` thay cho lệnh tự động để Team Leader thao tác. Bản bàn giao cũng có `review.sh`, hai PDF TEST và hướng dẫn. A và B tự đăng ký qua giao diện, OTP chỉ trong bộ nhớ. Admin và người học ngoài nhóm là tài khoản Test tạm. Không lưu thông tin đăng nhập, nội dung riêng, HAR hoặc dump. OFF không có AI. MOCK chỉ thay provider ở biên dịch vụ, giữ nguyên policy, quyền, xử lý tài liệu, pgvector, chấm điểm và ghi dữ liệu thật vào Test.
+
+| Bước | Điều cần kiểm |
+|---|---|
+| E01 | Đăng ký, lỗi mật khẩu, đăng nhập lại, phiên cũ và trạng thái trống. |
+| E02 | Lộ trình React 30 × 120, một Topic, 2/4. Tải PDF React, xử lý nền, ghi chú và kiểm quyền. |
+| E03 | MOCK dùng lại tài liệu READY, kiểm trang 3, thiếu ngữ cảnh và lỗi provider. Cả hai chế độ làm bài 5 câu, đúng 2, xem lịch sử. |
+| E04 | Kiểm 7/30 ngày, 40%, 3 thẻ. GOOD giảm còn 2, cộng 72 giờ. Luyện lại đúng 3/3, tổng 5/8, lịch sử cũ còn nguyên. |
+| E05 | B bị từ chối, nộp hồ sơ mới, được duyệt, đăng nhập lại. Tạo khóa học, từ chối và duyệt lại. A ghi danh, hoàn thành 1/2. |
+| E06 | Hỏng kết nối, mất phản hồi, chuyển tài khoản, bàn phím và 5 kích thước ở các màn hình đại diện. |
+| E07 | Đóng trang A hoặc Ctrl+C, chờ thoát và kiểm dòng dọn dữ liệu. Không chuyển bài giữa chương trong phiên này vì nhật ký chuyển bài chỉ cho ghi thêm. |
+
+Giữ tách biệt số ca bị bỏ qua ở lệnh mặc định và kết quả [13 suite trong CI](../../.github/workflows/ci.yml). Với Test đã xác minh và biến môi trường như trên, từ `backend` dùng `BRAINSPACE_LONG_INDEX_TEST=1 node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism tests/*.integration.test.ts` để tính cả ca gia hạn lease dài. Chạy riêng khỏi các nhóm Chrome và Vitest tải cao. Không cộng các lần chạy lặp thành số ca khác nhau.
