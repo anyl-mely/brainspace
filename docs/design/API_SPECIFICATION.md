@@ -318,7 +318,49 @@ Các bộ đếm là số nguyên không âm. Phần trăm nằm trong [0, 100].
 
 Mỗi hoạt động có `type, id, occurredAt, title`. id là UUID bản ghi sự kiện. PATH_CREATED và QUIZ_SUBMITTED dùng trực tiếp id của lộ trình và lượt làm bài. COURSE_ENROLLED thêm courseId, LESSON_COMPLETED thêm courseId và lessonId, FLASHCARD_REVIEWED thêm deckId. Không có URL tự do, nội dung thẻ, đáp án, lời giải, snapshot thô hoặc thông tin tài khoản. Mở chi tiết vẫn phải kiểm quyền tại API đích.
 
-400 cho query không hợp lệ, trùng, trường lạ hoặc GET có body. 401 cho phiên thiếu, hết hạn hoặc thu hồi. 403 khi bị từ chối quyền, gồm ADMIN. 405 khi sai phương thức, OPTIONS theo CORS chung. 409 `INVALID_ATTEMPT` khi dữ liệu lượt nộp không thể xác minh, `INVALID_ANALYTICS` khi kết quả tổng hợp không hợp lệ hoặc `CONFLICT` khi transaction xung đột. Dùng error envelope hiện có. Không thay lỗi bằng dữ liệu rỗng. Các mục phân tích theo chủ đề và gợi ý trong baseline chưa được mount trong #34.
+400 cho query không hợp lệ, trùng, trường lạ hoặc GET có body. 401 cho phiên thiếu, hết hạn hoặc thu hồi. 403 khi bị từ chối quyền, gồm ADMIN. 405 khi sai phương thức, OPTIONS theo CORS chung. 409 `INVALID_ATTEMPT` khi dữ liệu lượt nộp không thể xác minh, `INVALID_ANALYTICS` khi kết quả tổng hợp không hợp lệ hoặc `CONFLICT` khi transaction xung đột. Dùng error envelope hiện có. Không thay lỗi bằng dữ liệu rỗng. Xem thêm [kết quả theo chủ đề #35](#topic-analytics).
+
+### Topic Analytics
+
+[#35](https://github.com/anyl-mely/brainspace/issues/35) · ANA-02 · [Schema](../../backend/src/modules/analytics/topics.schemas.ts) · [Nguồn](DATABASE_DESIGN.md#topic-analytics) · [T20](../development/TESTING_GUIDE.md#topic-analytics).
+
+`GET /api/v1/analytics/topics` dùng xác thực và lỗi của overview, gồm `Cache-Control: private, no-store`. STUDENT và INSTRUCTOR chỉ xem dữ liệu học của mình. Không nhận bộ chọn tài khoản. Query chỉ gồm các giá trị đơn sau.
+
+| Tham số | Quy tắc |
+|---|---|
+| days | Bỏ qua để xem toàn lịch sử đến asOf. Chỉ chấp nhận 7 hoặc 30 nếu có. Lọc submittedAt trong khoảng UTC đóng từ asOf − days × 24 giờ đến asOf. |
+| page | Số nguyên thập phân 1–100000, mặc định 1 |
+| limit | Số nguyên thập phân 1–100, mặc định 20 |
+
+Không nhận số có dấu, số 0 ở đầu, tham số trống, lặp, array, trường khác hoặc body. Ví dụ dữ liệu trả về cho một chủ đề trong toàn lịch sử.
+
+```json
+{
+  "success": true,
+  "data": {
+    "asOf": "2026-12-17T04:00:00.000Z",
+    "days": null,
+    "from": null,
+    "items": [
+      {
+        "topicId": "11111111-1111-4111-8111-111111111111",
+        "label": "React Hooks",
+        "correctCount": 3,
+        "answeredCount": 5,
+        "accuracy": 60,
+        "classification": "PRACTICE_MORE"
+      }
+    ],
+    "pagination": { "page": 1, "limit": 20, "total": 1 }
+  }
+}
+```
+
+Khi lọc, days là số và from là ISO UTC chính xác tới mili giây. Mỗi yêu cầu có snapshot riêng. Sắp xếp theo normalizedName với collation C, sau đó theo UUID tăng dần. total tính trước khi phân trang và gồm cả chủ đề chưa có mẫu. Trang vượt phạm vi trả mảng rỗng và tổng thực.
+
+Mẫu là số câu có lựa chọn trong các lượt đã nộp. accuracy = correctCount / answeredCount × 100, bằng null khi mẫu bằng 0. Dưới 5 mẫu trả INSUFFICIENT_DATA dù tỷ lệ là 0% hay 100%. Từ 5 mẫu, so sánh tỷ lệ chính xác trước khi làm tròn. Dưới 60% trả REINFORCE, từ 60% đến dưới 80% trả PRACTICE_MORE, từ 80% trả GOOD.
+
+Lỗi 409 INVALID_ATTEMPT khi không xác minh được lượt thuộc phạm vi, thiếu submittedAt hoặc có tham chiếu Topic thiếu/sai chủ sở hữu. Không trả số liệu một phần, nội dung câu hỏi, câu trả lời, snapshot, ID tài khoản hoặc URL. Bộ lọc của endpoint này độc lập với overview. Chưa triển khai đề xuất ôn tập #36.
 
 ## Quiz Attempts
 
@@ -639,7 +681,7 @@ Response 200 chứa danh sách đã sắp xếp.
 - Instructor courses: search, status.
 - Documents: search title, tagId, type, status.
 - Notes: search title, documentId (đề xuất lịch sử, ngoài [MVP #23](#smart-notes-core)).
-- Analytics: days=7 hoặc days=30.
+- Analytics hỗ trợ days=7 hoặc days=30. Khi bỏ days, overview mặc định 7 ngày cho hoạt động, topics mặc định toàn bộ lịch sử.
 
 ### Error codes
 

@@ -7,6 +7,8 @@ import { readEnv } from '../src/config/env.js'
 import { Prisma, type CourseStatus } from '../src/generated/prisma/client.js'
 import { createAnalyticsRouter } from '../src/modules/analytics/analytics.routes.js'
 import { progressSql, activitySql } from '../src/modules/analytics/analytics.service.js'
+import { topicCountsSql } from '../src/modules/analytics/topics.service.js'
+import { topicStatsSchema } from '../src/modules/analytics/topics.schemas.js'
 import { quizTotalsSql } from '../src/modules/analytics/quiz-totals.js'
 import { overviewSchema } from '../src/modules/analytics/analytics.schemas.js'
 import { canLearnCourse } from '../src/modules/course/course.service.js'
@@ -35,6 +37,18 @@ const overview = async (query = '', user = 'owner') => {
     /ownerId|userId|session|snapshot|prompt|correctIndex|selectedIndex|explanation|isCorrect|secret|front|back|token|activeSeconds":0/i,
   )
   return overviewSchema.parse(res.body.data)
+}
+const topicUrl = '/api/v1/analytics/topics'
+const getTopics = (q = '', user = 'owner', server = app()) =>
+  request(server)
+    .get(topicUrl + q)
+    .set('Authorization', 'Bearer ' + user)
+const topics = async (q = '', user = 'owner') => {
+  const res = await getTopics(q, user).expect(200).expect('Cache-Control', 'private, no-store')
+  expect(res.text).not.toMatch(
+    /ownerId|userId|session|snapshot|prompt|correctIndex|selectedIndex|explanation|isCorrect|secret|token|options|email|url/i,
+  )
+  return topicStatsSchema.parse(res.body.data)
 }
 const other = () => actors.get('foreign')!.id
 const topic = async (ownerId = owner.id) =>
@@ -103,8 +117,8 @@ async function course(status: CourseStatus, n: number, done: number, enroll = tr
     })
   return { id: row.id, status, enrollmentId, lessons }
 }
-async function quiz(choices: (number | null)[] = [0, 0, 2, null]) {
-  const { id: topicId } = await topic()
+async function quiz(choices: (number | null)[] = [0, 0, 2, null], ids?: string[]) {
+  const topicId = ids ? ids[0]! : (await topic()).id
   const source = await db.quiz.create({
     data: {
       ownerId: owner.id,
@@ -112,7 +126,7 @@ async function quiz(choices: (number | null)[] = [0, 0, 2, null]) {
       difficulty: 'BEGINNER',
       questions: {
         create: choices.map((_, sortOrder) => ({
-          topicId,
+          topicId: ids?.[sortOrder] ?? topicId,
           sortOrder,
           prompt: 'Câu ' + sortOrder,
           optionsJson: ['A', 'B', 'C', 'D'],
@@ -215,6 +229,7 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL
       db.quizAttempt.deleteMany({ where: { userId: ids } }),
       db.quiz.deleteMany({ where: { ownerId: ids } }),
       db.flashcardDeck.deleteMany({ where: { ownerId: ids } }),
+      db.document.deleteMany({ where: { ownerId: ids } }),
       db.topic.deleteMany({ where: { ownerId: ids } }),
     ])
   })
@@ -388,6 +403,18 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL
     )
     await db.quiz.delete({ where: { id: source.id } })
     expect(await overview()).toEqual(before)
+    expect((await topics()).items).toMatchObject([
+      { correctCount: 4, answeredCount: 5, accuracy: 80, classification: 'GOOD' },
+    ])
+    expect(
+      (
+        await db.quizAttempt.findMany({
+          where: { id: { in: [id, answer.id] } },
+          select: { score: true },
+          orderBy: { score: 'asc' },
+        })
+      ).map((r) => r.score),
+    ).toEqual([50, 100])
     expect((await overview('', 'foreign')).quizzes.accuracyPercent).toBeNull()
   })
   it('BE-04 distinguishes all blank from zero correct and ignores in-progress attempts', async () => {
@@ -479,6 +506,11 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL
     })
     const response = await get().expect(409).expect('Cache-Control', 'private, no-store')
     expect(response.body.error.code).toBe('INVALID_ATTEMPT')
+    const invalid = await getTopics().expect(409)
+    expect(invalid.body.error.code).toBe('INVALID_ATTEMPT')
+    expect(invalid.text).not.toMatch(/secret|prompt|snapshot|Câu/i)
+    if (field === 'timestamp') await getTopics('?days=7').expect(409)
+    else expect((await topics('?days=30')).items[0]?.answeredCount).toBe(0)
     expect(response.text).not.toMatch(/secret|prompt|snapshot|Câu/i)
     expect(
       await db.quizAttempt.findUnique({
@@ -665,7 +697,12 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL
       totalQuestions: 484,
     })
     expect(result.activity.items).toHaveLength(20)
+    await db.topic.createMany({
+      data: ids.map((id) => ({ ownerId: owner.id, label: 'Topic', normalizedName: id })),
+    })
+    expect((await topics('?page=2')).pagination.total).toBe(121)
     for (const [name, sql] of [
+      ['topics', topicCountsSql(owner.id, at(), null, 2, 20)],
       ['progress', progressSql(owner.id, at())],
       ['quiz', quizTotalsSql(owner.id)],
       ['feed', activitySql(owner.id, at(7 * day), at())],
@@ -674,8 +711,266 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL
         { 'QUERY PLAN': { Plan: { 'Actual Rows': number }; 'Execution Time': number }[] }[]
       >(Prisma.sql`EXPLAIN (ANALYZE,FORMAT JSON) ${sql}`)
       const info = plan!['QUERY PLAN'][0]!
-      expect(info.Plan['Actual Rows']).toBe(name === 'feed' ? 21 : 1)
+      expect(info.Plan['Actual Rows']).toBe(name === 'topics' ? 20 : name === 'feed' ? 21 : 1)
       console.info('T20 PLAN', name, 'rows', info.Plan['Actual Rows'], 'ms', info['Execution Time'])
     }
+  })
+  describe('ANA-02 • topic results', () => {
+    it('BE-01 counts canonical path, card, unused and blank-only topics without inventing samples', async () => {
+      expect(await topics()).toEqual({
+        asOf: at().toISOString(),
+        days: null,
+        from: null,
+        items: [],
+        pagination: { page: 1, limit: 20, total: 0 },
+      })
+      await path(2)
+      await card()
+      await topic()
+      await quiz([null, null])
+      const data = await topics()
+      expect(data.pagination.total).toBe(4)
+      for (const row of data.items)
+        expect(row).toMatchObject({
+          correctCount: 0,
+          answeredCount: 0,
+          accuracy: null,
+          classification: 'INSUFFICIENT_DATA',
+        })
+      expect(await db.topic.count({ where: { ownerId: owner.id } })).toBe(4)
+    })
+    it('BE-02/03 measures weighted samples across attempts and multiple topics in one quiz', async () => {
+      const matrix = [
+        [0, 1, 'INSUFFICIENT_DATA'],
+        [0, 2, 'INSUFFICIENT_DATA'],
+        [2, 2, 'INSUFFICIENT_DATA'],
+        [1, 3, 'INSUFFICIENT_DATA'],
+        [0, 4, 'INSUFFICIENT_DATA'],
+        [0, 5, 'REINFORCE'],
+        [2, 5, 'REINFORCE'],
+        [3, 5, 'PRACTICE_MORE'],
+        [4, 5, 'GOOD'],
+        [5, 5, 'GOOD'],
+      ] as const
+      const ids = await Promise.all(matrix.map(async () => (await topic()).id))
+      for (let round = 0; round < 5; round++) {
+        const { service, source } = await quiz(
+          matrix.map(([c, n], i) => (round >= n ? null : round < c ? i % 4 : (i + 1) % 4)),
+          ids,
+        )
+        if (!round) await service.start(owner, source.id, randomUUID())
+      }
+      const { items } = await topics()
+      expect(items).toHaveLength(matrix.length)
+      matrix.forEach(([correctCount, answeredCount, classification], i) => {
+        expect(items.find((x) => x.topicId === ids[i])).toMatchObject({
+          correctCount,
+          answeredCount,
+          accuracy: (correctCount / answeredCount) * 100,
+          classification,
+        })
+      })
+    })
+    it('BE-04 follows snapshot topic identity through source reassignment, document and quiz deletion', async () => {
+      const old = await topic(),
+        current = await topic()
+      const { source } = await quiz([0, 1, 2, null], [old.id, current.id, current.id, old.id])
+      const doc = await db.document.create({
+        data: {
+          ownerId: owner.id,
+          objectKey: randomUUID(),
+          title: 'Test',
+          originalName: 'file.txt',
+          mimeType: 'text/plain',
+          sizeBytes: 1,
+        },
+      })
+      await db.quiz.update({
+        where: { id: source.id },
+        data: {
+          documentId: doc.id,
+          questions: {
+            updateMany: {
+              where: { sortOrder: 0 },
+              data: { topicId: current.id, sortOrder: 8, prompt: 'Edited' },
+            },
+          },
+        },
+      })
+      await db.topic.update({ where: { id: old.id }, data: { label: 'Renamed' } })
+      const before = await topics()
+      expect(before.items.find((i) => i.topicId === old.id)).toMatchObject({
+        label: 'Renamed',
+        correctCount: 1,
+        answeredCount: 1,
+      })
+      expect(before.items.find((i) => i.topicId === current.id)?.answeredCount).toBe(2)
+      await db.document.delete({ where: { id: doc.id } })
+      await db.quiz.delete({ where: { id: source.id } })
+      expect(await topics()).toEqual(before)
+    })
+    it('BE-05 isolates equal labels and rejects spoofing, guest, admin, locked, unverified and revoked sessions', async () => {
+      const local = await topic(),
+        foreign = await topic(other())
+      await quiz([0], [local.id])
+      const res = await getTopics().set('X-Owner-Id', other()).expect(200)
+      expect(res.body.data.items).toMatchObject([{ topicId: local.id, correctCount: 1 }])
+      expect(res.text).not.toContain(foreign.id)
+      expect((await topics('', 'foreign')).items).toMatchObject([
+        { topicId: foreign.id, answeredCount: 0 },
+      ])
+      await request(app()).get(topicUrl).expect(401).expect('Cache-Control', 'private, no-store')
+      await getTopics('', 'admin').expect(403).expect('Cache-Control', 'private, no-store')
+      await getTopics('', 'invalid').expect(401)
+      const where = { id: owner.id }
+      await db.user.update({ where, data: { status: 'LOCKED' } })
+      await getTopics().expect(401)
+      await db.user.update({ where, data: { status: 'ACTIVE', emailVerifiedAt: null } })
+      await getTopics().expect(401)
+      await db.user.update({ where, data: { emailVerifiedAt: new Date(), role: 'ADMIN' } })
+      await getTopics().expect(403)
+      await db.user.update({ where, data: { role: 'STUDENT' } })
+      await db.session.update({ where: { id: owner.sessionId }, data: { revokedAt: new Date() } })
+      await getTopics().expect(401).expect('Cache-Control', 'private, no-store')
+    })
+    it.each(['missing', 'foreign', 'scalar', 'duplicate key', 'bad array'])(
+      'BE-06 rejects %s topic facts even off-page and on blanks',
+      async (mode) => {
+        const { id } = await quiz()
+        const foreign = await topic(other())
+        const row = await db.quizAttempt.findUniqueOrThrow({ where: { id } })
+        const data = row.snapshotJson as { questions: Record<string, Prisma.InputJsonValue>[] }
+        const blank = data.questions[3]!
+        if (mode === 'bad array') Object.assign(data, { questions: 1 })
+        else if (mode === 'scalar') Object.assign(data.questions, { 3: 1 })
+        else if (mode === 'duplicate key') blank.questionKey = data.questions[0]!.questionKey!
+        else blank.topic = { id: mode === 'missing' ? randomUUID() : foreign.id, label: 'Private' }
+        await db.quizAttempt.update({ where: { id }, data: { snapshotJson: data } })
+        const res = await getTopics('?page=99&limit=1')
+          .expect(409)
+          .expect('Cache-Control', 'private, no-store')
+        expect(res.body.error.code).toBe('INVALID_ATTEMPT')
+        expect(res.text).not.toContain(foreign.id)
+        expect(res.text).not.toMatch(/Private|secret|prompt|items/i)
+        if (mode === 'foreign' || mode === 'missing')
+          expect((await overview()).quizzes.answeredQuestions).toBe(3)
+      },
+    )
+    it('BE-07 uses submittedAt with inclusive UTC bounds, excludes future and keeps zero rows', async () => {
+      const offsets = [-1, 0, 7 * day, 7 * day + 1, 30 * day, 30 * day + 1]
+      const ids: string[] = []
+      for (const ago of offsets) {
+        const t = await topic()
+        ids.push(t.id)
+        const { id } = await quiz([0], [t.id])
+        await db.quizAttempt.update({ where: { id }, data: { submittedAt: at(ago) } })
+      }
+      for (const days of [null, 7, 30] as const) {
+        const data = await topics(days ? '?days=' + days : '')
+        expect(data.days).toBe(days)
+        expect(data.from).toBe(days ? at(days * day).toISOString() : null)
+        expect(data.items).toHaveLength(6)
+        offsets.forEach((n, i) =>
+          expect(data.items.find((item) => item.topicId === ids[i])?.answeredCount).toBe(
+            Number(n >= 0 && (!days || n <= days * day)),
+          ),
+        )
+      }
+    })
+    it('BE-07 rejects noncanonical or duplicate params, selectors, methods and GET bodies', async () => {
+      for (const q of [
+        'days=',
+        'days[]=7',
+        'days=14',
+        'days=07',
+        'days=7&days=7',
+        'limit=',
+        'limit=101',
+        'page=100001',
+        'page=-1',
+        'page=1.0',
+        'page=0',
+        'page=01',
+        'page[]=1',
+        'page=1&page=2',
+        'limit=1&limit=1',
+        'search=x',
+        'sort=createdAt:desc',
+        'ownerId=x',
+        'userId=x',
+        'topicId=x',
+        'x'.repeat(4100),
+      ])
+        await getTopics('?' + q)
+          .expect(400)
+          .expect('Cache-Control', 'private, no-store')
+      await getTopics().send({ ownerId: owner.id }).expect(400)
+      await request(app()).post(topicUrl).set('Authorization', 'Bearer owner').expect(405)
+      await request(app()).head(topicUrl).set('Authorization', 'Bearer owner').expect(405)
+    })
+    it('BE-08 sorts pages across all owner topics and matches overview without fan-out', async () => {
+      const ids = Array.from({ length: 25 }, () => randomUUID())
+      await db.topic.createMany({
+        data: ids
+          .map((id, i) => ({
+            id,
+            label: 'Same',
+            normalizedName: String(i).padStart(2, '0'),
+            ownerId: owner.id,
+          }))
+          .reverse(),
+      })
+      await quiz([0, 1, 0, null], [ids[0]!, ids[19]!, ids[20]!, ids[20]!])
+      await quiz([0, 0], [ids[20]!, ids[24]!])
+      const first = await topics()
+      const next = await topics('?page=2')
+      expect(first.pagination).toEqual({ page: 1, limit: 20, total: 25 })
+      expect(await topics('?page=1&limit=20')).toEqual(first)
+      const all = first.items.concat(next.items)
+      expect(all.map((r) => r.topicId)).toEqual(ids)
+      expect(await topics('?page=3')).toMatchObject({
+        items: [],
+        pagination: { total: 25, page: 3 },
+      })
+      expect((await overview()).quizzes).toMatchObject({
+        correctAnswers: all.reduce((n, r) => n + r.correctCount, 0),
+        answeredQuestions: all.reduce((n, r) => n + r.answeredCount, 0),
+      })
+    })
+    it('BE-09 uses a single snapshot before a peer commit and serializes a pending revoke', async () => {
+      await topic()
+      const clock = vi.fn(() => time)
+      let revoke: Promise<unknown> | undefined
+      const client = db.$extends({
+        query: {
+          async $queryRaw({ args, query }) {
+            const result = await query(args)
+            if (
+              Array.isArray(result) &&
+              result[0] &&
+              'id' in result[0] &&
+              !('invalid' in result[0])
+            ) {
+              await peer.topic.create({
+                data: { ownerId: owner.id, label: 'Later', normalizedName: 'later' },
+              })
+              revoke = peer.session
+                .update({ where: { id: owner.sessionId }, data: { revokedAt: new Date() } })
+                .then(() => undefined)
+            }
+            return result
+          },
+        },
+      }) as unknown as Database
+      const response = await getTopics('', 'owner', app(client, clock)).expect(200)
+      expect(response.body.data.pagination.total).toBe(1)
+      expect(response.body.data.items).toHaveLength(1)
+      expect(clock).toHaveBeenCalledOnce()
+      expect(revoke).toBeDefined()
+      await revoke
+      await getTopics().expect(401)
+      expect(await db.topic.count({ where: { ownerId: owner.id } })).toBe(2)
+      expect(await db.aiUsageLog.count({ where: { userId: owner.id } })).toBe(0)
+    })
   })
 })

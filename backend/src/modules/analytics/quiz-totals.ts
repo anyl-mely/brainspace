@@ -15,11 +15,12 @@ function textField(value: Prisma.Sql, max: number) {
  AND length(${trimmed}) + regexp_count(${trimmed}, U&'[^\\0001-\\FFFF]') <= ${max})`
 }
 
-export function quizTotalsSql(userId: string) {
+export const snapshotQuestions = Prisma.sql`jsonb_array_elements(CASE WHEN jsonb_typeof(s->'questions')='array' THEN s->'questions' END)`
+export function checkedAttemptsSql(userId: string, range = Prisma.empty) {
   return Prisma.sql`
  WITH submitted AS (
     SELECT id, submitted_at, created_at, score, snapshot_json AS s
-    FROM quiz_attempts WHERE user_id=${userId}::uuid AND status='SUBMITTED'
+    FROM quiz_attempts WHERE user_id=${userId}::uuid AND status='SUBMITTED' ${range}
  ), totals AS (
     SELECT t.id, count(*)::int AS total, count(a.selected_index)::int AS answered,
       count(*) FILTER (WHERE a.selected_index IS NOT NULL AND a.is_correct)::int AS correct,
@@ -54,9 +55,13 @@ export function quizTotalsSql(userId: string) {
          AND a.answers->lower(item->>'questionKey')->1 =
            to_jsonb(a.answers->lower(item->>'questionKey')->0 = item->'correctIndex')
         ) IS TRUE) AS valid
-      FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s->'questions')='array' THEN s->'questions' END) item
+      FROM ${snapshotQuestions} item
     ) q
- )
+ )`
+}
+
+export function quizTotalsSql(userId: string) {
+  return Prisma.sql`${checkedAttemptsSql(userId)}
  SELECT count(*)::int AS "submittedAttempts", coalesce(sum(total),0)::int AS "totalQuestions",
    coalesce(sum(answered),0)::int AS "answeredQuestions", coalesce(sum(correct),0)::int AS "correctAnswers",
    count(*) FILTER (WHERE NOT valid)::int AS invalid

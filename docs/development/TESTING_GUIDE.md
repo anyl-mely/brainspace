@@ -815,4 +815,38 @@ export AI_DOCUMENT_INDEXING_ENABLED=0 AI_TUTOR_ENABLED=0 AI_FLASHCARD_GENERATION
 - A02 và A03 kiểm A có 2/10 mục, 5/10 bài khả dụng, đúng 4/5 câu đã trả lời và 3/5 thẻ đến hạn. Không suy diễn thời lượng.
 - A04 và A06 kiểm 6 hoạt động trong 7 ngày, 12 trong 30 ngày với cùng đồng hồ Test, link kết quả sau khi nguồn đã xóa, bàn phím và hiển thị không tràn.
 
-Bằng chứng local trên base `5766874` gồm 3 unit, 25 ca tích hợp và 15 test giao diện Analytics mới. Bộ lặp 127 test gồm Analytics, LearnerHome, WorkspaceNavigation, Quiz và Flashcard đạt 20/20 tiến trình độc lập. Bộ đầy đủ Frontend đạt 3/3 lượt, 448 test mỗi lượt với worker mặc định. Chrome smoke và matrix 5/5 đạt. Nghiệm thu thủ công, review độc lập và GitHub Actions #34 còn chờ.
+Bằng chứng local trên base `5766874` gồm 3 unit, 25 ca tích hợp và 15 test giao diện Analytics mới. Bộ lặp 127 test gồm Analytics, LearnerHome, WorkspaceNavigation, Quiz và Flashcard đạt 20/20 tiến trình độc lập. Bộ đầy đủ Frontend đạt 3/3 lượt, 448 test mỗi lượt với worker mặc định. Chrome smoke và matrix 5/5 đạt. Team Leader xác nhận A01–A06 và Main CI 3/3 sau merge [PR #75](https://github.com/anyl-mely/brainspace/pull/75) tại `4d82753`.
+
+### Topic Analytics
+
+T20 · [#35](https://github.com/anyl-mely/brainspace/issues/35) · ANA-02 · [API](../design/API_SPECIFICATION.md#topic-analytics) · [DB](../design/DATABASE_DESIGN.md#topic-analytics) · [Giao diện](../design/UI_DESIGN.md#topic-analytics).
+
+| Kiểm tra | Bằng chứng |
+|---|---|
+| BR-09 và hợp đồng | [18 unit test](../../backend/tests/topics.test.ts) kiểm 0–5 mẫu, 59/60/79/80 trên 100 câu, trường hợp làm tròn sát ngưỡng, số nguyên an toàn, schema và tham số SQL. |
+| BR-10 và integrity | [PostgreSQL Test](../../backend/tests/analytics.integration.test.ts) dùng guard và cleanup hiện có, 13 ca mới và thêm kiểm tra vào ca retry, snapshot hỏng và EXPLAIN của #34. Kiểm quyền theo owner, Topic chỉ có ở Path/thẻ, đổi nhãn, chuyển câu, xóa tài liệu và Quiz, lượt luyện, phân trang, cận UTC ±1 ms, transaction đồng thời và thu hồi phiên. CI đã gọi đúng tệp này. |
+| Giao diện | [Vitest](../../frontend/src/features/analytics/Analytics.test.tsx) có 15 ca mới. Kiểm response về trễ, hủy khi unmount, đổi tài khoản, bộ lọc và phân trang độc lập, 401/403, lỗi mạng/DTO/409/429 và thử lại bằng thao tác người dùng. |
+| Chrome | [Runner T20](../../frontend/tests/analytics.browser.mjs) và [fixture #35](../../frontend/tests/topic-review.mjs) chạy Chrome thật với PostgreSQL Test, API Test, AI OFF, tài khoản tách biệt và clock cố định của Test. |
+
+Dùng môi trường Test như [#34](#learning-analytics). Từ gốc repo trong Git Bash, sau khi xác minh target DB Test, build Backend và thiết lập PLAYWRIGHT_CORE. Chỉ dùng file môi trường Test không chứa khóa AI. Dùng từng lệnh độc lập.
+
+```bash
+export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
+(cd backend && node --env-file=.env.test-db node_modules/vitest/vitest.mjs run tests/topics.test.ts tests/analytics.test.ts tests/analytics.integration.test.ts)
+(cd frontend && npm run test -- src/features/analytics)
+(cd frontend && node --env-file=../backend/.env.test-db tests/analytics.browser.mjs "$PLAYWRIGHT_CORE" --smoke --topics)
+(cd frontend && node --env-file=../backend/.env.test-db tests/analytics.browser.mjs "$PLAYWRIGHT_CORE" --matrix --topics)
+```
+
+Đổi --matrix thành --manual để nghiệm thu hai cửa sổ. Tham số --topics luôn đứng cuối. Cổng FE là 15491 cho thủ công và 15492 cho tự động, API dùng cổng loopback động. Đóng A hoặc Ctrl+C và đợi Cleanup PASS.
+
+| Ca | Kỳ vọng |
+|---|---|
+| TA01 | B có React State 0/0, tỷ lệ null. Matrix kiểm cả tài khoản chưa có chủ đề. |
+| TA02 | A có React State 2/5, Hooks 3/5, Components 4/5, Join 2/2, Node.js 0/0, HTTP 0/5 và CSS Grid 0/2. Đối chiếu văn bản và số mẫu. |
+| TA03 | JavaScript 4/5 sau retry. Lượt 50% và 100% giữ nguyên dù nguồn đã xóa. Câu đổi chủ đề sau khi nộp không chuyển nhóm lịch sử. |
+| TA04 | Hai trang, tổng 10 chủ đề. Cộng đúng / đã trả lời được 15/29 toàn bộ, 7/17 trong 7 ngày, 12/25 trong 30 ngày. Đổi kỳ về trang đầu. Hoạt động và chỉ số #34 không đổi do lọc chủ đề. |
+| TA05 | B cùng tên chủ đề với A, ID và số liệu riêng. Matrix kiểm lỗi 503 mô phỏng, thử lại 200 thật và 401 sau thu hồi phiên. |
+| TA06 | Kiểm bàn phím, label Unicode dài, liên kết kết quả và năm kích thước từ 320×568 đến 1440×900. |
+
+Bằng chứng local trên base `4d82753` gồm Chrome smoke và matrix 5/5, nhóm hồi quy 228 test đạt 20/20 lượt và full Frontend 463 test đạt 3/3 lượt. Nghiệm thu thủ công, review độc lập và GitHub Actions #35 còn chờ.

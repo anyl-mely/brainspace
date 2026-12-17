@@ -329,6 +329,14 @@ Phạm vi #29 gồm [danh sách và chi tiết](../../frontend/src/features/quiz
 - Thông báo chưa đo thời gian học. Nhóm nút 7 ngày và 30 ngày dùng aria-pressed, điều khiển bằng Tab, Enter và Space. Chỉ danh sách hoạt động thay đổi theo bộ lọc. Hiển thị giờ địa phương, tên hành động và tài nguyên. Liên kết được tạo từ loại sự kiện và UUID trong [DTO](../../frontend/src/features/analytics/analytics-data.ts). Báo khi chỉ hiển thị 20 mục gần nhất.
 - URL hỗ trợ tải lại và Back/Forward. Tham số lạ hoặc trùng dùng mặc định 7 ngày ở UI. Khóa truy vấn tách theo tài khoản, role và days. Hủy yêu cầu cũ khi chuyển cửa sổ thời gian. Đọc mới khi vào trang hoặc trở lại cửa sổ. Không hiển thị dữ liệu cũ khi đang xác minh quyền, lỗi hay đổi bộ lọc. Không lưu vào web storage. Thử lại mạng bằng thao tác chủ động, 401 cần xác thực, 403 báo không có quyền.
 
+##### Topic Analytics
+
+[Kết quả theo chủ đề](../../frontend/src/features/analytics/TopicStatsPanel.tsx) nằm sau bốn chỉ số, trước hoạt động. [Dữ liệu #35](../../frontend/src/features/analytics/topic-data.ts) đọc từng trang 8 chủ đề. Bộ lọc Toàn bộ / 7 ngày / 30 ngày dùng aria-pressed và state riêng, đổi kỳ về trang đầu. Tải lại trang mặc định Toàn bộ. Lọc hoạt động bằng URL vẫn độc lập. Nếu tổng giảm thì lùi về trang hợp lệ.
+
+Bảng có caption, đầu hàng và đầu cột, chuyển thành các nhóm dọc trên mobile. Hiển thị đúng / đã trả lời, tỷ lệ tối đa hai chữ số thập phân và nhãn văn bản. Nếu làm tròn lên sát ngưỡng, hiển thị < 60% hoặc < 80%. Không có chủ đề khác với chủ đề 0/0. Mẫu 0 hiển thị “Chưa có dữ liệu”, dưới 5 mẫu ghi “Chưa đủ dữ liệu”. Từ 5 mẫu áp dụng Cần củng cố, Luyện thêm, Kết quả tốt theo [BR-09](API_SPECIFICATION.md#topic-analytics). Chưa có hành động gợi ý #36.
+
+Khóa truy vấn chứa ID, vai trò, kỳ, trang và giới hạn. Yêu cầu bị hủy khi rời trang hoặc đổi kỳ. Trạng thái tải, rỗng, lỗi và thử lại tách khỏi overview. Khi overview báo mất quyền, bảng bị ẩn. Không tự retry hoặc lưu kết quả vào Web Storage.
+
 [**Mở wireframe desktop/mobile (SVG)**](wireframes/10-analytics.svg).
 
 | Screen ID / Màn hình | Route Frontend đề xuất | Actor | Truy vết yêu cầu | Quy tắc / điều kiện bàn giao |

@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import AppProviders from '../../app/providers/AppProviders'
 import { createAppRoutes } from '../../app/router/app-routes'
 import { authReturnState, getPostLoginPath } from '../auth/auth-policy'
+import { topicStatsSchema } from './topic-data'
 import { overviewSchema, type Overview } from './analytics-data'
 
 const route = '/app/analytics'
@@ -130,6 +131,14 @@ function setup() {
   const state = {
     role: 'STUDENT',
     name: 'An',
+    topics: ((params: URLSearchParams) =>
+      ok({
+        asOf,
+        days: null,
+        from: null,
+        items: [],
+        pagination: { page: 1, limit: Number(params.get('limit')), total: 0 },
+      })) as (params: URLSearchParams, signal: AbortSignal) => Response | Promise<Response>,
     reads: [] as string[],
     signals: [] as AbortSignal[],
     refresh: 0,
@@ -161,6 +170,7 @@ function setup() {
       if (new Headers(init.headers).get('Authorization') !== 'Bearer fixture-' + state.name)
         return fail(401)
       if (path === '/users/me') return ok(user())
+      if (path === '/analytics/topics') return state.topics(url.searchParams, init.signal!)
       if (path === '/analytics/overview') {
         state.reads.push(url.search)
         state.signals.push(init.signal!)
@@ -406,4 +416,250 @@ it('FE-05 refetches when a refresh changes learner and role', async () => {
   await screen.findByText('Chưa có lộ trình')
   expect(screen.queryByText('Kết quả riêng')).toBeNull()
   expect(state.reads).toHaveLength(2)
+})
+
+const panel = () => within(screen.getByRole('region', { name: 'Kết quả theo chủ đề' }))
+const filter = (n: 7 | 30 | null) =>
+  panel().getByRole('button', { name: (n ? n + ' ngày' : 'Toàn bộ') + ' theo chủ đề' })
+const row = (n: number, c: number, a: number, classification: string, label = 'Chủ đề ' + n) => ({
+  topicId: id(n),
+  label,
+  correctCount: c,
+  answeredCount: a,
+  accuracy: a ? (c / a) * 100 : null,
+  classification,
+})
+function topicData(items: unknown[], days: 7 | 30 | null = null, page = 1, total = items.length) {
+  return {
+    items,
+    asOf,
+    days,
+    from: days ? new Date(Date.parse(asOf) - days * 86400000).toISOString() : null,
+    pagination: { page, limit: 8, total },
+  }
+}
+const insufficient = 'INSUFFICIENT_DATA'
+const sample = [
+  row(1, 0, 0, insufficient),
+  row(2, 0, 2, insufficient),
+  row(3, 2, 2, insufficient),
+  row(4, 0, 5, 'REINFORCE'),
+  row(5, 2, 5, 'REINFORCE'),
+  row(6, 3, 5, 'PRACTICE_MORE'),
+  row(7, 4, 5, 'GOOD'),
+  row(8, 5, 5, 'GOOD'),
+]
+it('ANA-02 FE-01/02 distinguishes null, zero, small and classified samples beside overview', async () => {
+  const state = setup()
+  state.topics = () => ok(topicData(sample))
+  await mount()
+  await screen.findByText('Kết quả riêng')
+  await panel().findByRole('table')
+  const values = [
+    ['Chưa có dữ liệu', 'Chưa đủ dữ liệu'],
+    ['0%', 'Chưa đủ dữ liệu'],
+    ['100%', 'Chưa đủ dữ liệu'],
+    ['0%', 'Cần củng cố'],
+    ['40%', 'Cần củng cố'],
+    ['60%', 'Luyện thêm'],
+    ['80%', 'Kết quả tốt'],
+    ['100%', 'Kết quả tốt'],
+  ]
+  const lines = panel().getAllByRole('row').slice(1)
+  expect(lines).toHaveLength(8)
+  lines.forEach((el, i) => {
+    const r = sample[i],
+      cells = within(el)
+    expect(cells.getByRole('rowheader').textContent).toBe(r.label)
+    expect(cells.getByText(r.correctCount + ' / ' + r.answeredCount)).toBeTruthy()
+    for (const v of values[i]) expect(cells.getByText(v)).toBeTruthy()
+  })
+  expect(panel().queryByRole('link')).toBeNull()
+  expect(panel().getByText('8 chủ đề · Trang 1 / 1')).toBeTruthy()
+  expect(JSON.stringify([localStorage, sessionStorage])).not.toMatch(
+    /Chủ đề 1|topic-analytics|classification/,
+  )
+})
+it('ANA-02 FE-02 keeps the topic panel on overview failure and avoids misleading rounded thresholds', async () => {
+  const state = setup()
+  state.read = () => fail(503)
+  state.topics = () =>
+    ok(
+      topicData([
+        row(1, 59999, 100000, 'REINFORCE', 'ĐồThị'.repeat(25)),
+        row(2, 79999, 100000, 'PRACTICE_MORE'),
+      ]),
+    )
+  await mount()
+  await screen.findByRole('alert')
+  await panel().findByText('< 60%')
+  expect(panel().getByText('< 80%')).toBeTruthy()
+  expect(panel().getByText('ĐồThị'.repeat(25))).toBeTruthy()
+  state.read = () => ok(data(7))
+  fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
+  await screen.findByText('Kết quả riêng')
+  expect(panel().getByText('< 80%')).toBeTruthy()
+})
+it('ANA-02 FE-03 keeps activity independent, resets page and aborts a late response on keyboard navigation', async () => {
+  const state = setup(),
+    gate = deferred(),
+    user = userEvent.setup()
+  const calls: string[] = [],
+    signals: AbortSignal[] = []
+  state.topics = async (params, signal) => {
+    calls.push(params.toString())
+    signals.push(signal)
+    if (params.get('days') === '7') {
+      await gate.promise
+      return ok(topicData([row(10, 1, 1, insufficient, 'Tuần')], 7))
+    }
+    if (params.get('days') === '30')
+      return ok(topicData([row(11, 3, 5, 'PRACTICE_MORE', 'Tháng')], 30))
+    if (params.get('page') === '2') return ok(topicData([row(9, 2, 2, insufficient)], null, 2, 9))
+    return ok(topicData(sample, null, 1, 9))
+  }
+  const router = await mount()
+  await screen.findByText('Chủ đề 1')
+  fireEvent.click(panel().getByRole('button', { name: 'Trang sau' }))
+  await panel().findByText('Chủ đề 9')
+  filter(7).focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(calls).toHaveLength(3))
+  expect(panel().queryByText('Chủ đề 9')).toBeNull()
+  expect(panel().getByRole('status')).toBeTruthy()
+  filter(30).focus()
+  await user.keyboard(' ')
+  await panel().findByText('Tháng')
+  expect(signals[2].aborted).toBe(true)
+  await gate.release()
+  expect(panel().queryByText('Tuần')).toBeNull()
+  expect(filter(30).getAttribute('aria-pressed')).toBe('true')
+  expect(router.state.location.search).toBe('')
+  expect(state.reads).toEqual(['?days=7'])
+  fireEvent.click(button(30))
+  await screen.findByText('Lộ trình 30')
+  expect(panel().getByText('Tháng')).toBeTruthy()
+  expect(calls).toEqual([
+    'page=1&limit=8',
+    'page=2&limit=8',
+    'page=1&limit=8&days=7',
+    'page=1&limit=8&days=30',
+  ])
+  fireEvent.click(filter(null))
+  await panel().findByText('Chủ đề 1')
+  expect(router.state.location.search).toBe('?days=30')
+})
+it('ANA-02 FE-03 returns to a valid page once when the total shrinks', async () => {
+  const state = setup(),
+    pages: string[] = []
+  state.topics = (p) => {
+    pages.push(p.get('page')!)
+    if (pages.length === 1) return ok(topicData(sample, null, 1, 9))
+    return ok(topicData([], null, Number(p.get('page'))))
+  }
+  await mount()
+  await screen.findByText('Chủ đề 1')
+  fireEvent.click(panel().getByRole('button', { name: 'Trang sau' }))
+  await panel().findByText('Chưa có chủ đề')
+  expect(pages).toEqual(['1', '2', '1'])
+})
+it.each(['network', 'dto', 'page', 'limit', 'days', '409', '429'])(
+  'ANA-02 FE-04 isolates %s errors and waits for explicit topic retry',
+  async (mode) => {
+    const state = setup(),
+      gate = deferred()
+    let calls = 0
+    state.topics = async () => {
+      calls++
+      if (calls > 1) {
+        await gate.promise
+        return ok(topicData(sample))
+      }
+      if (mode === 'network') throw Error('Private')
+      if (mode === 'dto') return ok(topicData([{ ...sample[0], snapshotJson: {} }]))
+      if (mode === 'page') return ok(topicData([], null, 2))
+      if (mode === 'limit')
+        return ok({ ...topicData([]), pagination: { page: 1, limit: 20, total: 0 } })
+      if (mode === 'days') return ok(topicData([], 30))
+      return fail(Number(mode))
+    }
+    await mount()
+    await screen.findByText('Kết quả riêng')
+    await panel().findByRole('alert')
+    expect(panel().queryByText('Chưa có chủ đề')).toBeNull()
+    expect(calls).toBe(1)
+    fireEvent.click(panel().getByRole('button', { name: 'Thử lại' }))
+    await waitFor(() => expect(calls).toBe(2))
+    await panel().findByText('Đang cập nhật kết quả theo chủ đề…')
+    await gate.release()
+    await panel().findByText('Chủ đề 1')
+    expect(state.reads).toHaveLength(1)
+  },
+)
+it.each([401, 403])(
+  'ANA-02 FE-05 removes old rows on %i without login or request replay',
+  async (status) => {
+    const state = setup()
+    let calls = 0
+    state.topics = () => (++calls === 1 ? ok(topicData(sample)) : fail(status))
+    await mount()
+    await screen.findByText('Chủ đề 1')
+    fireEvent.click(filter(7))
+    await panel().findByRole('alert')
+    expect(panel().queryByText('Chủ đề 1')).toBeNull()
+    expect(panel().queryByRole('button', { name: 'Thử lại' })).toBeNull()
+    expect(!!panel().queryByRole('button', { name: 'Xác thực lại' })).toBe(status === 401)
+    expect(calls).toBe(2)
+    expect(state.refresh).toBe(1)
+  },
+)
+it('ANA-02 FE-05 aborts on unmount and does not reuse another owner’s rows or range', async () => {
+  const state = setup(),
+    gate = deferred()
+  const signals: AbortSignal[] = []
+  state.topics = async (p, signal) => {
+    signals.push(signal)
+    if (p.has('days')) {
+      await gate.promise
+      return ok(topicData(sample, 7))
+    }
+    return ok(topicData(state.name === 'An' ? sample : []))
+  }
+  const router = await mount()
+  await screen.findByText('Chủ đề 1')
+  fireEvent.click(filter(7))
+  await waitFor(() => expect(signals).toHaveLength(2))
+  state.name = 'Bình'
+  state.role = 'INSTRUCTOR'
+  await act(() => router.navigate('/app'))
+  await screen.findByText('Xin chào, Bình!')
+  expect(signals[1].aborted).toBe(true)
+  await act(() => router.navigate(route))
+  await screen.findByText('Chưa có chủ đề')
+  await gate.release()
+  expect(filter(null).getAttribute('aria-pressed')).toBe('true')
+  expect(screen.queryByText('Chủ đề 1')).toBeNull()
+})
+it('ANA-02 FE-04 rejects invalid counts, duplicate topics, swapped totals, ranges and forged classes', () => {
+  const d = topicData(sample)
+  for (const patch of [
+    { classification: 'GOOD' },
+    { accuracy: 0 },
+    { answeredCount: -1 },
+    { correctCount: 1 },
+    { topicId: sample[1].topicId },
+    { label: ' ' },
+    { url: 'bad' },
+  ])
+    expect(
+      topicStatsSchema.safeParse({ ...d, items: [{ ...sample[0], ...patch }, ...sample.slice(1)] })
+        .success,
+    ).toBe(false)
+  for (const patch of [
+    { days: 7 },
+    { from: asOf },
+    { items: [] },
+    { pagination: { page: 2, limit: 8, total: 8 } },
+  ])
+    expect(topicStatsSchema.safeParse({ ...d, ...patch }).success).toBe(false)
 })
