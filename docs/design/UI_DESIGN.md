@@ -331,9 +331,17 @@ Phạm vi #29 gồm [danh sách và chi tiết](../../frontend/src/features/quiz
 
 ##### Topic Analytics
 
-[Kết quả theo chủ đề](../../frontend/src/features/analytics/TopicStatsPanel.tsx) nằm sau bốn chỉ số, trước hoạt động. [Dữ liệu #35](../../frontend/src/features/analytics/topic-data.ts) đọc từng trang 8 chủ đề. Bộ lọc Toàn bộ / 7 ngày / 30 ngày dùng aria-pressed và state riêng, đổi kỳ về trang đầu. Tải lại trang mặc định Toàn bộ. Lọc hoạt động bằng URL vẫn độc lập. Nếu tổng giảm thì lùi về trang hợp lệ.
+[Kết quả theo chủ đề](../../frontend/src/features/analytics/TopicStatsPanel.tsx) nằm sau đề xuất ôn tập, trước hoạt động. [Dữ liệu #35](../../frontend/src/features/analytics/topic-data.ts) đọc từng trang 8 chủ đề. Bộ lọc Toàn bộ / 7 ngày / 30 ngày dùng aria-pressed và state riêng, đổi kỳ về trang đầu. Tải lại trang mặc định Toàn bộ. Lọc hoạt động bằng URL vẫn độc lập. Nếu tổng giảm thì lùi về trang hợp lệ.
 
-Bảng có caption, đầu hàng và đầu cột, chuyển thành các nhóm dọc trên mobile. Hiển thị đúng / đã trả lời, tỷ lệ tối đa hai chữ số thập phân và nhãn văn bản. Nếu làm tròn lên sát ngưỡng, hiển thị < 60% hoặc < 80%. Không có chủ đề khác với chủ đề 0/0. Mẫu 0 hiển thị “Chưa có dữ liệu”, dưới 5 mẫu ghi “Chưa đủ dữ liệu”. Từ 5 mẫu áp dụng Cần củng cố, Luyện thêm, Kết quả tốt theo [BR-09](API_SPECIFICATION.md#topic-analytics). Chưa có hành động gợi ý #36.
+Bảng có caption, đầu hàng và đầu cột, chuyển thành các nhóm dọc trên mobile. Hiển thị đúng / đã trả lời, tỷ lệ tối đa hai chữ số thập phân và nhãn văn bản. Nếu làm tròn lên sát ngưỡng, hiển thị < 60% hoặc < 80%. Không có chủ đề khác với chủ đề 0/0. Mẫu 0 hiển thị “Chưa có dữ liệu”, dưới 5 mẫu ghi “Chưa đủ dữ liệu”. Từ 5 mẫu áp dụng Cần củng cố, Luyện thêm, Kết quả tốt theo [BR-09](API_SPECIFICATION.md#topic-analytics).
+
+### Review Recommendations
+
+[Đề xuất ôn tập](../../frontend/src/features/analytics/RecommendationsPanel.tsx) nằm dưới các chỉ số trên `/app/analytics`. Đọc [API riêng](API_SPECIFICATION.md#review-recommendations) theo tài khoản và vai trò. Toàn bộ lịch sử đến mốc server được dùng cho chủ đề, độc lập hai bộ lọc 7/30. Tải lại khi quay lại trang hoặc lấy lại focus. Hủy yêu cầu khi rời trang. Tách tải, lỗi và thử lại khỏi bảng chủ đề và hoạt động.
+
+- Có thẻ đến hạn thì hiện tổng và “Ôn tập ngay” đầu tiên, mở hàng đợi chung #33. Mỗi nhóm chủ đề ghi rõ tỷ lệ, đúng / đã trả lời và nhãn Cần củng cố. Nếu trên 5 nhóm thì hiện cả tổng và giới hạn.
+- Liên kết có tên hành động và tiêu đề thật. Mở kết quả để tự xác nhận luyện lại **mọi** câu sai và bỏ trống của lượt #32. Các đích khác mở chi tiết bài, bộ thẻ hoặc tài liệu. Không tự bắt đầu, nộp, đánh giá, tạo chỉ mục hay tải tệp.
+- Khi thiếu đích, hiển thị số liệu và giải thích. Khi cả hai tổng bằng 0, hiển thị “Chưa có hoạt động cần ưu tiên ôn tập”. Không suy ra mức thành thạo. Dùng [quy tắc định dạng #35](#topic-analytics), ngắt tiêu đề dài và cho phép đi bằng bàn phím.
 
 Khóa truy vấn chứa ID, vai trò, kỳ, trang và giới hạn. Yêu cầu bị hủy khi rời trang hoặc đổi kỳ. Trạng thái tải, rỗng, lỗi và thử lại tách khỏi overview. Khi overview báo mất quyền, bảng bị ẩn. Không tự retry hoặc lưu kết quả vào Web Storage.
 

@@ -27,7 +27,7 @@ const levels = {
 }
 const createTopic = (db, ownerId, label) =>
   db.topic.create({ data: { ownerId, label, normalizedName: label.toLowerCase() } })
-async function seed(db, a, now) {
+export async function seedTopics(db, a, now) {
   const ownerId = a.id
   const ids = []
   for (const [label] of expected) {
@@ -149,7 +149,7 @@ export async function reviewTopics({
   openSecond,
   attemptId,
 }) {
-  const ids = await seed(db, a, now)
+  const ids = await seedTopics(db, a, now)
   const main = page.getByRole('main')
   const section = main.getByRole('region', { name: 'Kết quả theo chủ đề' })
   const filter = (n) =>

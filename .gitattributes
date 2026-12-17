@@ -8,6 +8,7 @@ frontend/tests/attempt.browser.mjs text eol=lf
 frontend/tests/quiz-results.browser.mjs text eol=lf
 frontend/tests/analytics.browser.mjs text eol=lf
 frontend/tests/topic-review.mjs text eol=lf
+frontend/tests/recommendation-review.mjs text eol=lf
 frontend/tests/learner-dashboard.browser.mjs text eol=lf
 frontend/tests/tutor.browser.mjs text eol=lf
 frontend/tests/move-lesson.browser.mjs text eol=lf

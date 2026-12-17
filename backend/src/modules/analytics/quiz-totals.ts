@@ -6,20 +6,26 @@ import type { Tx } from '../library/library-db.js'
 // history of prompts, choices, answers or explanations in the API process.
 const uuid =
   '^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[1-8][a-fA-F0-9]{3}-[89aAbB][a-fA-F0-9]{3}-[a-fA-F0-9]{12}$'
-const normalize = (value: Prisma.Sql) =>
+export const normalize = (value: Prisma.Sql) =>
   Prisma.sql`lower(btrim(regexp_replace(normalize(${value}, NFKC), '[[:space:]]+', ' ', 'g')))`
-function textField(value: Prisma.Sql, max: number) {
+export function textField(value: Prisma.Sql, max: number) {
   const trimmed = Prisma.sql`btrim(${value} #>> '{}', E' \\t\\r\\n\\f')`
   // Count supplementary Unicode code points twice, as Zod does with UTF-16.
   return Prisma.sql`(jsonb_typeof(${value})='string' AND ${trimmed} ~ '[^[:space:]]'
  AND length(${trimmed}) + regexp_count(${trimmed}, U&'[^\\0001-\\FFFF]') <= ${max})`
 }
 
+export function validOptions(value: Prisma.Sql) {
+  return Prisma.sql`(SELECT count(*)=4 AND count(DISTINCT ${normalize(Prisma.sql`opt #>> '{}'`)})=4
+               AND bool_and(${textField(Prisma.sql`opt`, 300)})
+              FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${value})='array' THEN ${value} END) opt)`
+}
+
 export const snapshotQuestions = Prisma.sql`jsonb_array_elements(CASE WHEN jsonb_typeof(s->'questions')='array' THEN s->'questions' END)`
 export function checkedAttemptsSql(userId: string, range = Prisma.empty) {
   return Prisma.sql`
  WITH submitted AS (
-    SELECT id, submitted_at, created_at, score, snapshot_json AS s
+    SELECT id, quiz_id, submitted_at, created_at, score, snapshot_json AS s
     FROM quiz_attempts WHERE user_id=${userId}::uuid AND status='SUBMITTED' ${range}
  ), totals AS (
     SELECT t.id, count(*)::int AS total, count(a.selected_index)::int AS answered,
@@ -48,9 +54,7 @@ export function checkedAttemptsSql(userId: string, range = Prisma.empty) {
          AND item#>>'{topic,id}' ~ ${uuid}
          AND ${textField(Prisma.sql`item#>'{topic,label}'`, 150)}
          AND length(${normalize(Prisma.sql`item#>>'{topic,label}'`)}) BETWEEN 1 AND 150
-         AND (SELECT count(*)=4 AND count(DISTINCT ${normalize(Prisma.sql`opt #>> '{}'`)})=4
-               AND bool_and(${textField(Prisma.sql`opt`, 300)})
-              FROM jsonb_array_elements(CASE WHEN jsonb_typeof(item->'options')='array' THEN item->'options' END) opt)
+         AND ${validOptions(Prisma.sql`item->'options'`)}
          AND a.answers ? lower(item->>'questionKey')
          AND a.answers->lower(item->>'questionKey')->1 =
            to_jsonb(a.answers->lower(item->>'questionKey')->0 = item->'correctIndex')

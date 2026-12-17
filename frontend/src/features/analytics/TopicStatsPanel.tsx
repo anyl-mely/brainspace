@@ -5,10 +5,9 @@ import { cx, focusRing } from '../../components/ui/styles'
 import { useAccount } from '../auth/account.context'
 import { useAuth } from '../auth/auth.context'
 import { AnalyticsFailure } from './AnalyticsFailure'
-import { topicStatsSchema, type TopicStats } from './topic-data'
+import { topicPercent, topicStatsSchema, type TopicStats } from './topic-data'
 
 type Range = TopicStats['days']
-type Result = TopicStats['items'][number]
 const limit = 8
 const badges = {
   INSUFFICIENT_DATA: ['Chưa đủ dữ liệu', 'bg-slate-100 text-slate-700'],
@@ -16,14 +15,6 @@ const badges = {
   PRACTICE_MORE: ['Luyện thêm', 'bg-amber-50 text-amber-900'],
   GOOD: ['Kết quả tốt', 'bg-emerald-50 text-emerald-800'],
 } as const
-const formatter = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
-function percent({ accuracy, classification }: Result) {
-  if (accuracy === null) return 'Chưa có dữ liệu'
-  const text = formatter.format(accuracy)
-  if (text === '60' && classification === 'REINFORCE') return '< 60%'
-  if (text === '80' && classification === 'PRACTICE_MORE') return '< 80%'
-  return text + '%'
-}
 function Results({ items }: Pick<TopicStats, 'items'>) {
   return (
     <table className="block w-full text-left text-sm tabular-nums md:table md:table-fixed">
@@ -74,7 +65,7 @@ function Results({ items }: Pick<TopicStats, 'items'>) {
                     row.accuracy === null ? 'text-slate-600' : 'font-semibold text-slate-900'
                   }
                 >
-                  {percent(row)}
+                  {topicPercent(row)}
                 </span>
               </td>
               <td className="md:py-3 md:text-center">
