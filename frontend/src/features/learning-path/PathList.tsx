@@ -38,7 +38,11 @@ export function PathList() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageHeader
           title="Lộ trình học tập"
-          description="Đặt mục tiêu và theo dõi từng nhiệm vụ của bạn."
+          description={
+            data?.generationEnabled
+              ? 'Tạo thủ công hoặc dùng AI gợi ý nhiệm vụ theo mục tiêu của bạn.'
+              : 'Đặt mục tiêu và theo dõi từng nhiệm vụ của bạn.'
+          }
         />
         <Link className={primaryLinkClass} to={'/app/paths/new' + search}>
           <span aria-hidden="true">＋</span> Tạo lộ trình

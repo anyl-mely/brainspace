@@ -1,3 +1,5 @@
+import { receiptUuid } from '../../shared/receipt.js'
+import { lockIndexSession, roles } from '../library/library-db.js'
 import type { Database } from '../../database/client.js'
 import type { Prisma, LearningItemStatus } from '../../generated/prisma/client.js'
 import { AppError } from '../../shared/app-error.js'
@@ -7,6 +9,7 @@ import {
   normalizeLabel,
   type PathQuery,
   type PathInput,
+  type ConfirmPath,
   type ItemInput,
   type ItemPatch,
   type PathPatch,
@@ -143,6 +146,49 @@ async function lockItemParent(tx: Tx, ownerId: string, id: string) {
   return item.pathId
 }
 
+export const pathReceipt = (owner: string, key: string) =>
+  receiptUuid(['learning-path-create/v1', owner, key])
+
+async function confirm(tx: Tx, actor: AuthIdentity, input: ConfirmPath) {
+  const ownerId = actor.id
+  // Same lock order as shared AI dispatch. Serialize even across two sessions
+  // before testing for a receipt that may not exist yet.
+  await tx.$queryRaw`SELECT id FROM users WHERE id=${ownerId}::uuid FOR NO KEY UPDATE`
+  await lockIndexSession(tx, actor)
+  await requireRole(tx, actor, roles)
+  const { title, goal, level, targetDays, minutesPerDay, items, requestKey } = input
+  const id = pathReceipt(ownerId, requestKey)
+  const prior = await tx.learningPath.findFirst({ where: { id, ownerId }, select: summarySelect })
+  if (prior) return summary(prior)
+  const path = await tx.learningPath.create({
+    data: { id, ownerId, title, goal, level, targetDays, minutesPerDay },
+    select: pathSelect,
+  })
+  const resolved = new Map<string, string>()
+  const rows = []
+  for (const [sortOrder, item] of items.entries()) {
+    const key = item.topicId ? 'id:' + item.topicId : 'label:' + item.topicLabel!.toLowerCase()
+    let topicId = resolved.get(key)
+    if (!topicId) {
+      topicId = await resolveTopic(tx, ownerId, item)
+      if (!topicId) throw missing()
+      resolved.set(key, topicId)
+    }
+    rows.push({
+      pathId: id,
+      topicId,
+      sortOrder,
+      title: item.title,
+      description: item.description,
+      estimatedMinutes: item.estimatedMinutes,
+      status: 'NOT_STARTED' as const,
+    })
+  }
+  await tx.learningPathItem.createMany({ data: rows })
+  await requireRole(tx, actor, roles)
+  return { ...path, ...progressOf(rows) }
+}
+
 export function createLearningPathService(db: Database) {
   return {
     list({ id: ownerId }: AuthIdentity, query: PathQuery) {
@@ -180,6 +226,9 @@ export function createLearningPathService(db: Database) {
         },
         { isolationLevel: 'RepeatableRead' },
       )
+    },
+    confirm(actor: AuthIdentity, input: ConfirmPath) {
+      return write(db, actor, (tx) => confirm(tx, actor, input))
     },
     create(actor: AuthIdentity, input: PathInput) {
       return write(db, actor, async (tx) =>

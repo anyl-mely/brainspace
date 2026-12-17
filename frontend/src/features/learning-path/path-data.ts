@@ -54,7 +54,7 @@ export const pathSchema = z.object({
   progress: z.number().min(0).max(100),
   status: statuses,
 })
-export const pathsSchema = pageOf(pathSchema)
+export const pathsSchema = pageOf(pathSchema).extend({ generationEnabled: z.boolean().optional() })
 export const detailSchema = pathSchema.extend({ items: z.array(itemSchema) })
 export type LearningPath = z.infer<typeof pathSchema>
 export type PathItem = z.infer<typeof itemSchema>

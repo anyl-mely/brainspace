@@ -11,7 +11,7 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 | [Auth](src/modules/auth)                   | Xác thực Bearer, kiểm role, xác minh session và cung cấp `GET /api/v1/auth/session`                                                                   |
 | [Account](src/modules/account)             | Đăng ký, OTP, login/refresh/logout, khôi phục hoặc đổi mật khẩu, hồ sơ, avatar và quản trị tài khoản                                                  |
 | [Course](src/modules/course)               | Catalog, metadata, curriculum, kiểm duyệt, ghi danh, tiến độ và audit vòng đời                                                                        |
-| [Learning Path](src/modules/learning-path) | Lộ trình và nhiệm vụ cá nhân, chủ đề theo người sở hữu, thứ tự và tiến độ                                                                             |
+| [Learning Path](src/modules/learning-path) | Lộ trình cá nhân, thứ tự, chủ đề và tiến độ. [PATH-02](../docs/design/API_SPECIFICATION.md#ai-learning-path) sinh nháp, lưu nguyên tử                 |
 | [Library](src/modules/library)             | Tài liệu riêng tư, thẻ, grant tải xuống và phục hồi khi dọn tệp lỗi                                                                                   |
 | [Notes](src/modules/notes)                 | CRUD ghi chú Markdown cá nhân và liên kết tùy chọn với tài liệu cùng chủ sở hữu                                                                       |
 | [Tutor](src/modules/tutor)                 | Hội thoại riêng, hỏi đáp, lịch sử và kiểm lại trích dẫn                                                                                               |
@@ -30,7 +30,7 @@ Chỉ khởi tạo [createSharedAiService](src/modules/ai/index.ts) khi có modu
 
 Quota Policy v1.0 tính 20 lượt generation theo `dispatchedAt` mỗi user mỗi ngày UTC. Reservation giữ một trong hai chỗ đồng thời dùng chung với embedding. [Migration bổ sung](prisma/migrations/20261215_ai_usage_dispatch/migration.sql) giữ NULL cho dữ liệu lịch sử. Chỉ chạy service trên DB đã áp dụng migration này.
 
-Giữ `AI_DOCUMENT_INDEXING_ENABLED=0`, `AI_TUTOR_ENABLED=0`, `AI_FLASHCARD_GENERATION_ENABLED=0`, `AI_QUIZ_GENERATION_ENABLED=0`, `AI_GEMINI_FREE_TIER_CONFIRMED=0` và để trống `AI_API_KEY` khi chạy local, CI và automated tests. Mock HTTP dùng SDK thật với khóa giả. Xem [contract, giới hạn và quyền riêng tư](../docs/architecture/AI_SERVICE.md), [biến môi trường](.env.example) và [kiểm thử AI-03](../docs/development/TESTING_GUIDE.md#shared-ai-service).
+Giữ `AI_DOCUMENT_INDEXING_ENABLED=0`, `AI_TUTOR_ENABLED=0`, `AI_FLASHCARD_GENERATION_ENABLED=0`, `AI_QUIZ_GENERATION_ENABLED=0`, `AI_LEARNING_PATH_GENERATION_ENABLED=0`, `AI_GEMINI_FREE_TIER_CONFIRMED=0` và để trống `AI_API_KEY` khi chạy local, CI và automated tests. Mock HTTP dùng SDK thật với khóa giả. Xem [contract, giới hạn và quyền riêng tư](../docs/architecture/AI_SERVICE.md), [biến môi trường](.env.example) và [kiểm thử AI-03](../docs/development/TESTING_GUIDE.md#shared-ai-service).
 
 ## Auth, Account và email OTP
 

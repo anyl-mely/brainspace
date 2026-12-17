@@ -94,6 +94,12 @@ erDiagram
 
 `topics` được tổ chức riêng theo từng người dùng để đơn giản hóa việc kiểm tra quyền sở hữu; phần phân tích học tập chỉ tổng hợp các topic ID của người dùng hiện tại. Nếu bổ sung hệ thống phân loại chủ đề dùng chung sau này, phải thực hiện migration rõ ràng. Tài liệu có thể liên kết gián tiếp với chủ đề thông qua câu hỏi, thẻ và các mục trong lộ trình; truy vấn đề xuất đối chiếu các tài nguyên đã tạo qua những topic ID này. Có thể bổ sung quan hệ ánh xạ trực tiếp giữa tài liệu và chủ đề nếu cần. Ban đầu, danh mục khóa học có thể dùng enum được kiểm tra hợp lệ thay vì một bảng riêng.
 
+## AI Learning Path
+
+[PATH-02](API_SPECIFICATION.md#ai-learning-path) dùng nguyên schema hiện tại. Preview chỉ có thể làm thay đổi AiUsageLog theo #26. [Xác nhận](../../backend/src/modules/learning-path/learning-path.service.ts) dùng ReadCommitted, khóa User bằng FOR NO KEY UPDATE trước khi giữ khóa chia sẻ trên User và Session. Kiểm phiên, trạng thái tài khoản và vai trò trong giao dịch. Hai phiên cùng owner lần lượt kiểm tra receipt sau khóa. Nếu trống, tạo LearningPath, dùng resolver #20 cho từng chủ đề khác nhau theo owner, rồi tạo theo lô LearningPathItem với sortOrder từ 0 và NOT_STARTED. Lỗi giữa chừng rollback cả lộ trình, mục và chủ đề mới. Analytics đọc dữ liệu đã commit theo BR-09/10.
+
+ID của bản lưu là UUIDv8 từ 16 byte đầu SHA-256 của UTF-8 JSON compact `["learning-path-create/v1",ownerId,requestKey]`, khóa UUIDv4 dạng chữ thường, đặt bit version 8 và variant RFC. [Backend](../../backend/src/shared/receipt.ts) và [Web Crypto](../../frontend/src/lib/receipt.ts) dùng cùng vector kiểm thử. Scope owner và auth vẫn bắt buộc khi đọc. Không có bảng receipt, tombstone, bản nháp bền vững hay migration. Sau khi xóa, gửi lại cùng khóa có thể tạo lại tài nguyên.
+
 ## Learning Analytics
 
 [API #34](API_SPECIFICATION.md#learning-analytics) dùng [service chỉ đọc](../../backend/src/modules/analytics/analytics.service.ts) với Prisma SQL tham số hóa. Không thay schema, quyền DB hoặc lịch sử migration. Một transaction RepeatableRead kiểm phiên và vai trò, giữ khóa chia sẻ của User và Session, lấy một mốc asOf trên server và kiểm lại trước khi trả kết quả. Các truy vấn nghiệp vụ chỉ đưa hai dòng tổng hợp và tối đa 21 dòng hoạt động về API. Không gọi provider, không thêm dịch vụ nền.

@@ -40,10 +40,13 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   }
 
   app.use(helmet())
-  app.use(['/api/v1/analytics', '/api/v1/quiz-attempts', '/api/v1/quizzes'], (_req, res, next) => {
-    res.set('Cache-Control', 'private, no-store')
-    next()
-  })
+  app.use(
+    ['/api/v1/learning-paths', '/api/v1/analytics', '/api/v1/quiz-attempts', '/api/v1/quizzes'],
+    (_req, res, next) => {
+      res.set('Cache-Control', 'private, no-store')
+      next()
+    },
+  )
 
   app.use(
     cors({
@@ -67,6 +70,7 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
     }),
   )
 
+  if (dependencies.learningPathRouter) app.use('/api/v1', dependencies.learningPathRouter)
   // Notes validates the original UTF-8 bytes before decoding JSON.
   if (dependencies.notesRouter) app.use('/api/v1/notes', dependencies.notesRouter)
   if (dependencies.tutorRouter) app.use('/api/v1/conversations', dependencies.tutorRouter)
@@ -90,7 +94,6 @@ export function createApp(config: AppConfig, dependencies: AppDependencies = {})
   app.use('/api/v1/auth', createAuthRouter(dependencies.verifySession ?? (async () => null)))
   if (dependencies.accountRouter) app.use('/api/v1', dependencies.accountRouter)
   if (dependencies.courseRouter) app.use('/api/v1', dependencies.courseRouter)
-  if (dependencies.learningPathRouter) app.use('/api/v1', dependencies.learningPathRouter)
   if (dependencies.libraryRouter) app.use('/api/v1', dependencies.libraryRouter)
   app.use('/api/v1', apiRouter)
 

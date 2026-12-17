@@ -169,7 +169,7 @@ Bài kiểm thử Chrome ở trên phục vụ Frontend và API cùng origin. Kh
 
 ## Learning Path Core
 
-Đối chiếu [#19 · CORE-07](https://github.com/anyl-mely/brainspace/issues/19) và [#20 · CORE-08](https://github.com/anyl-mely/brainspace/issues/20) trên `feature/learning-path-core`, working tree từ `e945a31` (PR #59), ngày 15/12/2026. Phạm vi PATH-01/03/04/05, BR-02/09/10/12. PATH-02 và T06 chưa triển khai.
+Đối chiếu [#19 · CORE-07](https://github.com/anyl-mely/brainspace/issues/19) và [#20 · CORE-08](https://github.com/anyl-mely/brainspace/issues/20) trên `feature/learning-path-core`, working tree từ `e945a31` (PR #59), ngày 15/12/2026. Phạm vi PATH-01/03/04/05, BR-02/09/10/12. Bằng chứng lịch sử này chưa bao gồm [PATH-02 và T06](#ai-learning-path).
 
 ### Chạy lại trên PostgreSQL test đã cấu hình
 
@@ -217,6 +217,22 @@ cd frontend && NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=../backen
 - [CI](../../.github/workflows/ci.yml) chạy riêng suite Learning Path sau Account và Course. Đối chiếu số test thực thi trong log của job Backend trên từng PR.
 
 **Nghiệm thu thủ công trên Development.** Team Leader xác nhận 7/7 tiêu chí PASS, không ghi nhận vấn đề. Thay đổi dữ liệu do người dùng thao tác khi nghiệm thu có thể làm số lượng bản ghi khác mốc kiểm thử tự động. Kết quả nghiệm thu và các lần chạy trên trình duyệt được ghi riêng với tổng 596 test PASS qua các lượt Backend, Frontend và ba suite PostgreSQL.
+
+## AI Learning Path
+
+[#28](https://github.com/anyl-mely/brainspace/issues/28) · `feature/ai-learning-path` từ `2e65268`. [Hợp đồng PATH-02](../design/API_SPECIFICATION.md#ai-learning-path) · [Giao diện](../design/UI_DESIGN.md#ai-learning-path) · [Shared AI](../architecture/AI_SERVICE.md#ai-learning-path).
+
+| Phạm vi | Kiểm tra |
+|---|---|
+| AC1 · LP02 · BR-02 | [Unit](../../backend/tests/path-ai.test.ts) và [PostgreSQL](../../backend/tests/path-ai.integration.ts) kiểm biên ngày, phút, byte, consent, một lần gửi, schema, ngân sách và usage. Hủy không dispatch. ReactJS BEGINNER 30 × 120 cho 60 giờ. Số Path, Item và Topic mới đều bằng 0. |
+| AC2 · LP03/04 · BR-09/10 | Sửa, sắp xếp, thêm, xóa, kiểm ngân sách. Lưu với AI OFF, kiểm quyền, Topic NFKC và rollback khi lỗi giữa lô. Hai phiên cùng khóa, GET 404 trước commit và replay không ghi đè. Đối chiếu chi tiết, danh sách và Analytics từ 0 lên 50%. |
+| AC3 · LP01/05/06 · T06/T14 | OFF vẫn dùng Core. 400/401/403/404/409/413/415, 429, JSON, schema, 503 và timeout. [Frontend](../../frontend/src/features/learning-path/LearningPath.test.tsx) giữ khóa khi POST chưa rõ kết quả và GET lỗi hoặc trả 404. Chờ response và trạng thái giao diện của từng lỗi 400/409/429/401 trước khi kiểm tra sau remount. |
+
+Dùng Node 24.23.0, npm 11.21.3, cả hai package chạy `npm run check`. Chỉ dùng `backend/.env.test-db` đã xác minh, `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1`, `brainspace_app` trên `127.0.0.1:5434/brainspace_test`, không có API key, mọi cờ AI và xác nhận free tier bằng 0. Chạy `npm run test -- tests/learning-path.integration.test.ts` trong Backend với các biến Test đã nạp. [Suite hiện hành](../../backend/tests/learning-path.integration.test.ts) gọi các ca #28 trong job DB. Toàn bộ DB chạy tuần tự với `BRAINSPACE_LONG_INDEX_TEST=1`. Không cộng trùng suite opt-in.
+
+[Runner Chrome](../../frontend/tests/path-ai.browser.mjs) dùng Vite, Express và PostgreSQL Test. Sau khi build Backend, từ Git Bash tại thư mục bàn giao chạy `bash review.sh OFF --smoke` và `bash review.sh MOCK --matrix`. Thay bằng `--manual` để tự thao tác trong hai hồ sơ tạm. Runner yêu cầu Chrome, Node đúng phiên bản và đường dẫn Playwright Core `index.mjs`. Có thể đặt `NODE24_BIN` và `PLAYWRIGHT_CORE`. Cổng 15511 thủ công hoặc 15512 tự động, API dùng cổng động. Đóng cửa sổ A hoặc Ctrl+C để dọn tài khoản giả. Tiền tố mục tiêu `[JSON]`, `[SCHEMA]`, `[SUM]`, `[TIMEOUT]`, `[OFFLINE]`, `[RATE]` chỉ có ý nghĩa với MOCK của runner.
+
+Kết quả local ngày 17/12/2026 trên Windows, PostgreSQL 17.12 và Chrome 159.0.8154.60. Backend 453 PASS, 360 SKIPPED theo mặc định và 360/360 PASS khi bật Test DB. Frontend 492/492 PASS, 3 lượt toàn bộ và 20 lượt hồi quy 243/243 mỗi lượt. OFF và MOCK đều qua smoke và ma trận 320×568, 390×844, 768×1024, 1280×720, 1440×900. Chưa chạy Gemini thật. Nghiệm thu thủ công LP01–LP06, review và CI từ xa còn chờ.
 
 ## Knowledge Library Core
 

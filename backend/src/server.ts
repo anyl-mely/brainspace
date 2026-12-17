@@ -28,7 +28,7 @@ function main(): void {
   const app = createApp(config, {
     verifySession,
     courseRouter: createCourseRouter(db, verifySession),
-    learningPathRouter: createLearningPathRouter(db, verifySession),
+    learningPathRouter: createLearningPathRouter(db, verifySession, ai.learningPaths),
     libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
     notesRouter: createNotesRouter(db, verifySession),
     tutorRouter: createTutorRouter(db, verifySession, ai.tutor, config.documentProcessingFrom),

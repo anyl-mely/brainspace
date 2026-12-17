@@ -24,7 +24,7 @@ import { createAiService } from '../../backend/dist/modules/ai/ai.service.js'
 import { createAiUsage } from '../../backend/dist/modules/ai/ai-usage.service.js'
 import { createLocalObjectStorage } from '../../backend/dist/storage/object-storage.js'
 
-export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, quizMock) {
+export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, quizMock, pathMock) {
   const url = new URL(process.env.DATABASE_URL)
   if (
     process.env.NODE_ENV !== 'test' ||
@@ -97,7 +97,11 @@ export async function startFlashcardFixture(t, uiPort, mode, now = Date.now, qui
     }),
     courseRouter: createCourseRouter(db, verifySession),
     libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
-    learningPathRouter: createLearningPathRouter(db, verifySession),
+    learningPathRouter: createLearningPathRouter(
+      db,
+      verifySession,
+      pathMock ? createAiService(pathMock, createAiUsage(db), 30000) : undefined,
+    ),
     ...(mode === 'ANALYTICS' && { analyticsRouter: createAnalyticsRouter(db, verifySession, now) }),
     ...((quizMock || mode === 'ATTEMPT' || mode === 'ANALYTICS') && {
       attemptRouter: createAttemptRouter(db, verifySession),
