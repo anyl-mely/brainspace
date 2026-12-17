@@ -7,6 +7,7 @@ import { ApiError } from '../../lib/api/api-error'
 import { useAccount } from '../auth/account.context'
 import { useAuth } from '../auth/auth.context'
 import { AnalyticsFailure } from './AnalyticsFailure'
+import { RecommendationsPanel } from './RecommendationsPanel'
 import { TopicStatsPanel } from './TopicStatsPanel'
 import { overviewSchema, type ActivityItem, type Overview } from './analytics-data'
 
@@ -305,7 +306,10 @@ export function Analytics() {
       )}
       {user &&
         !(query.error instanceof ApiError && [401, 403].includes(query.error.status ?? 0)) && (
-          <TopicStatsPanel key={user.id + user.role} />
+          <>
+            <RecommendationsPanel key={'review-' + user.id + user.role} />
+            <TopicStatsPanel key={user.id + user.role} />
+          </>
         )}
       <Panel>
         <div className="flex flex-wrap items-center justify-between gap-3">

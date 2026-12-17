@@ -22,7 +22,7 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 
 [Lịch sử và luyện lại](../docs/design/API_SPECIFICATION.md#quiz-results) dùng cùng module Quiz. GET lịch sử chỉ trả tóm tắt theo chủ lượt. POST luyện lại tạo lượt riêng từ snapshot đã nộp và dùng lại quy trình chấm trên server. [Kiểm thử T17](../docs/development/TESTING_GUIDE.md#quiz-results).
 
-[Learning Analytics](src/modules/analytics) tổng hợp dữ liệu riêng qua [GET /analytics/overview](../docs/design/API_SPECIFICATION.md#learning-analytics) và [GET /analytics/topics](../docs/design/API_SPECIFICATION.md#topic-analytics). Mỗi yêu cầu dùng một transaction đọc nhất quán. Dùng lại hạ tầng PostgreSQL và session hiện có. [Kiểm thử T20](../docs/development/TESTING_GUIDE.md#learning-analytics).
+[Learning Analytics](src/modules/analytics) tổng hợp dữ liệu riêng qua [GET /analytics/overview](../docs/design/API_SPECIFICATION.md#learning-analytics) và [GET /analytics/topics](../docs/design/API_SPECIFICATION.md#topic-analytics). Mỗi yêu cầu dùng một transaction đọc nhất quán. Dùng lại hạ tầng PostgreSQL và session hiện có. [Kiểm thử T20](../docs/development/TESTING_GUIDE.md#learning-analytics). [GET /analytics/recommendations](../docs/design/API_SPECIFICATION.md#review-recommendations) tính ưu tiên khi đọc bằng cùng lịch ôn và thống kê chủ đề toàn thời gian. [T21](../docs/development/TESTING_GUIDE.md#review-recommendations) kiểm quyền các liên kết và tính toàn vẹn của lịch sử.
 
 ## Shared AI Service
 

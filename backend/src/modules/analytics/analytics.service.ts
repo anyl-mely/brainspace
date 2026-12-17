@@ -32,7 +32,7 @@ function enrollments(userId: string) {
  WHERE e.user_id=${userId}::uuid
  )`
 }
-function cards(userId: string) {
+export function cards(userId: string) {
   return Prisma.sql`cards AS (
   SELECT f.id,f.due_at,d.id AS deck_id,d.title FROM flashcards f
   JOIN flashcard_decks d ON d.id=f.deck_id AND d.owner_id=${userId}::uuid

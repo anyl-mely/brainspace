@@ -9,18 +9,20 @@ export const topicQuery = tagQuery.pick({ page: true, limit: true }).extend({
 })
 export type TopicQuery = z.output<typeof topicQuery>
 
+export const minimumSamples = 5
+export const reinforceThreshold = { numerator: 3, denominator: 5 } as const
 export function classifyTopic(correct: number, answered: number) {
-  if (answered < 5) return 'INSUFFICIENT_DATA'
+  if (answered < minimumSamples) return 'INSUFFICIENT_DATA'
   // Compare exact fifths before converting to a display percentage.
-  const scaled = BigInt(correct) * 5n
-  if (scaled < BigInt(answered) * 3n) return 'REINFORCE'
+  const scaled = BigInt(correct) * BigInt(reinforceThreshold.denominator)
+  if (scaled < BigInt(answered) * BigInt(reinforceThreshold.numerator)) return 'REINFORCE'
   if (scaled < BigInt(answered) * 4n) return 'PRACTICE_MORE'
   return 'GOOD'
 }
 
 const count = z.int().nonnegative()
 const timestamp = z.iso.datetime({ precision: 3 })
-const item = z
+export const topicItem = z
   .strictObject({
     topicId: z.uuid(),
     label: z.string().trim().min(1).max(150),
@@ -39,7 +41,7 @@ export const topicStatsSchema = z
     asOf: timestamp,
     days: z.union([z.literal(7), z.literal(30)]).nullable(),
     from: timestamp.nullable(),
-    items: z.array(item).max(100),
+    items: z.array(topicItem).max(100),
     pagination: z.strictObject({
       page: z.int().min(1).max(100000),
       limit: z.int().min(1).max(100),

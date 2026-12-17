@@ -11,7 +11,7 @@ function classifyTopic(correct: number, answered: number) {
 
 const count = z.int().nonnegative()
 const timestamp = z.iso.datetime({ precision: 3 })
-const item = z
+export const topicItem = z
   .strictObject({
     topicId: z.uuid(),
     label: z.string().trim().min(1).max(150),
@@ -30,7 +30,7 @@ export const topicStatsSchema = z
     asOf: timestamp,
     days: z.union([z.literal(7), z.literal(30)]).nullable(),
     from: timestamp.nullable(),
-    items: z.array(item).max(100),
+    items: z.array(topicItem).max(100),
     pagination: z.strictObject({
       page: z.int().min(1).max(100000),
       limit: z.int().min(1).max(100),
@@ -46,3 +46,12 @@ export const topicStatsSchema = z
       items.length === Math.min(limit, Math.max(0, total - (page - 1) * limit)),
   )
 export type TopicStats = z.output<typeof topicStatsSchema>
+
+const formatter = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
+export function topicPercent({ accuracy, classification }: TopicStats['items'][number]) {
+  if (accuracy === null) return 'Chưa có dữ liệu'
+  const text = formatter.format(accuracy)
+  if (text === '60' && classification === 'REINFORCE') return '< 60%'
+  if (text === '80' && classification === 'PRACTICE_MORE') return '< 80%'
+  return text + '%'
+}

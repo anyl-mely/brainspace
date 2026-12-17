@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import AppProviders from '../../app/providers/AppProviders'
 import { createAppRoutes } from '../../app/router/app-routes'
 import { authReturnState, getPostLoginPath } from '../auth/auth-policy'
+import { recommendationsSchema } from './recommendation-data'
 import { topicStatsSchema } from './topic-data'
 import { overviewSchema, type Overview } from './analytics-data'
 
@@ -131,6 +132,8 @@ function setup() {
   const state = {
     role: 'STUDENT',
     name: 'An',
+    recs: (() => ok(noActions)) as (signal: AbortSignal) => Response | Promise<Response>,
+    recommendationReads: [] as string[],
     topics: ((params: URLSearchParams) =>
       ok({
         asOf,
@@ -170,6 +173,10 @@ function setup() {
       if (new Headers(init.headers).get('Authorization') !== 'Bearer fixture-' + state.name)
         return fail(401)
       if (path === '/users/me') return ok(user())
+      if (path === '/analytics/recommendations') {
+        state.recommendationReads.push((init.method ?? 'GET') + url.search)
+        return state.recs(init.signal!)
+      }
       if (path === '/analytics/topics') return state.topics(url.searchParams, init.signal!)
       if (path === '/analytics/overview') {
         state.reads.push(url.search)
@@ -662,4 +669,201 @@ it('ANA-02 FE-04 rejects invalid counts, duplicate topics, swapped totals, range
     { pagination: { page: 2, limit: 8, total: 8 } },
   ])
     expect(topicStatsSchema.safeParse({ ...d, ...patch }).success).toBe(false)
+})
+
+const noActions = { asOf, dueCards: 0, weakTopicCount: 0, hasMoreWeakTopics: false, weakTopics: [] }
+const resultLink = { type: 'QUIZ_RESULT', attemptId: id(75), title: 'Mạng máy tính' }
+const quizLink = { type: 'QUIZ', quizId: id(76), title: 'Thử sức' }
+const recData = {
+  ...noActions,
+  dueCards: 23,
+  weakTopicCount: 2,
+  weakTopics: [
+    { ...row(51, 0, 5, 'REINFORCE', 'HTTP'), targets: [resultLink] },
+    {
+      ...row(52, 2, 5, 'REINFORCE', 'React State'),
+      targets: [
+        quizLink,
+        { type: 'FLASHCARD_DECK', deckId: id(77), title: 'Ghi nhớ' },
+        { type: 'DOCUMENT', documentId: id(78), title: 'Tài liệu nhập môn' },
+      ],
+    },
+  ],
+}
+const actions = () => within(screen.getByRole('region', { name: 'Đề xuất ôn tập' }))
+const emptyActions = 'Chưa có hoạt động cần ưu tiên ôn tập'
+
+it('ANA-03 FE-01 puts all due cards first, then real resource names and typed routes in server order', async () => {
+  const state = setup()
+  state.recs = () => ok(recData)
+  await mount()
+  await screen.findByText('23 thẻ đến hạn')
+  expect(
+    actions()
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent),
+  ).toEqual(['23 thẻ đến hạn', 'HTTP', 'React State'])
+  expect(actions().getByRole('article', { name: 'React State' }).textContent).toContain(
+    '40% · Đúng 2/5 câu đã trả lời',
+  )
+  expect(actions().getByText(/tất cả câu sai và câu bỏ trống/)).toBeTruthy()
+  expect(
+    actions()
+      .getAllByRole('link')
+      .map((l) => l.getAttribute('href')),
+  ).toEqual([
+    '/app/flashcards/review',
+    '/app/quiz-attempts/' + id(75) + '/result',
+    '/app/quizzes/' + id(76),
+    '/app/flashcards/' + id(77),
+    '/app/library/' + id(78),
+  ])
+  expect(actions().getByRole('link', { name: 'Mở tài liệu Tài liệu nhập môn' })).toBeTruthy()
+  expect(state.recommendationReads).toEqual(['GET'])
+  expect([JSON.stringify(localStorage), JSON.stringify(sessionStorage)].join('')).not.toContain(
+    id(75),
+  )
+})
+it.each([0, 1])(
+  'ANA-03 FE-01 shows only the actions from recommendations when due=%i',
+  async (dueCards) => {
+    const state = setup()
+    state.recs = () => ok({ ...noActions, dueCards })
+    await mount()
+    await screen.findByText(dueCards ? '1 thẻ đến hạn' : emptyActions)
+    expect(actions().queryAllByRole('link')).toHaveLength(dueCards)
+    expect(actions().queryByRole('article')).toBeNull()
+  },
+)
+it('ANA-03 FE-02 shows top five, accurate threshold and no fabricated actions', async () => {
+  const state = setup()
+  state.recs = () =>
+    ok({
+      ...noActions,
+      weakTopicCount: 11,
+      hasMoreWeakTopics: true,
+      weakTopics: [0, 1, 2, 3, 4].map((i) => ({
+        ...row(60 + i, 59999, 100000, 'REINFORCE'),
+        targets: [],
+      })),
+    })
+  await mount()
+  await screen.findByText(/trong tổng số 11 chủ đề/)
+  expect(actions().getAllByRole('article')).toHaveLength(5)
+  expect(actions().getAllByText('< 60%')).toHaveLength(5)
+  expect(actions().getAllByText(/Chưa có tài nguyên ôn tập/)).toHaveLength(5)
+  expect(actions().queryByRole('link')).toBeNull()
+})
+it('ANA-03 FE-02 rejects injected fields, duplicate or unordered targets and weak groups, rounded and insufficient evidence', () => {
+  const [a, b] = recData.weakTopics
+  for (const patch of [
+    { dueCards: -1 },
+    { weakTopicCount: 3 },
+    { hasMoreWeakTopics: true },
+    { weakTopics: [a, a] },
+    { weakTopics: [b, a] },
+    ...[
+      row(51, 0, 4, 'REINFORCE'),
+      row(51, 3, 5, 'REINFORCE'),
+      row(51, 4, 5, 'GOOD'),
+      { accuracy: 1 },
+      { snapshotJson: {} },
+      ...[
+        [resultLink, quizLink],
+        [resultLink, resultLink],
+        [{ ...resultLink, url: 'bad' }],
+        [{ ...quizLink, quizId: '../other' }],
+        [...b.targets].reverse(),
+      ].map((targets) => ({ targets })),
+    ].map((p) => ({ weakTopics: [{ ...a, ...p }, b] })),
+  ])
+    expect(recommendationsSchema.safeParse({ ...recData, ...patch }).success).toBe(false)
+})
+it('ANA-03 FE-04 keeps the same all-time request across both filters, then refetches on return', async () => {
+  const state = setup()
+  state.recs = () => ok(recData)
+  state.topics = (p) => ok(topicData(sample, p.has('days') ? 7 : null))
+  const router = await mount()
+  await screen.findByText('23 thẻ đến hạn')
+  await screen.findByText('Chủ đề 1')
+  fireEvent.click(filter(7))
+  await waitFor(() => expect(filter(7).getAttribute('aria-pressed')).toBe('true'))
+  fireEvent.click(button(30))
+  await screen.findByText('Lộ trình 30')
+  expect(actions().getByText('23 thẻ đến hạn')).toBeTruthy()
+  expect(state.recommendationReads).toEqual(['GET'])
+  await act(() => router.navigate('/app'))
+  await screen.findByText('Xin chào, An!')
+  state.recs = () => ok(noActions)
+  await act(() => router.navigate(route))
+  await screen.findByText(emptyActions)
+  expect(actions().queryByRole('link')).toBeNull()
+  expect(state.recommendationReads).toEqual(['GET', 'GET'])
+})
+it.each(['409', '429', 'network', 'dto'])(
+  'ANA-03 FE-05 isolates %s and awaits the actual retry response',
+  async (mode) => {
+    const state = setup(),
+      gate = deferred()
+    state.recs = async () => {
+      if (state.recommendationReads.length > 1) {
+        await gate.promise
+        return ok(recData)
+      }
+      if (mode === 'network') throw Error('Private')
+      if (mode === 'dto') return ok({ ...recData, objectKey: 'private' })
+      return fail(Number(mode))
+    }
+    await mount()
+    await screen.findByText('Kết quả riêng')
+    await actions().findByRole('alert')
+    await panel().findByText('Chưa có chủ đề')
+    expect(actions().queryByText(emptyActions)).toBeNull()
+    expect(state.recommendationReads).toEqual(['GET'])
+    fireEvent.click(actions().getByRole('button', { name: 'Thử lại' }))
+    await waitFor(() => expect(state.recommendationReads).toEqual(['GET', 'GET']))
+    await actions().findByText('Đang cập nhật đề xuất ôn tập…')
+    expect(actions().queryByRole('link')).toBeNull()
+    await gate.release()
+    await actions().findByText('23 thẻ đến hạn')
+    expect(state.reads).toHaveLength(1)
+  },
+)
+it.each([401, 403])('ANA-03 FE-05 denies %i without refreshing or replaying', async (status) => {
+  const state = setup()
+  state.recs = () => fail(status)
+  await mount()
+  await screen.findByText('Kết quả riêng')
+  await actions().findByRole('alert')
+  expect(actions().queryByRole('button', { name: 'Thử lại' })).toBeNull()
+  expect(!!actions().queryByRole('button', { name: 'Xác thực lại' })).toBe(status === 401)
+  expect(state.recommendationReads).toEqual(['GET'])
+  expect(state.refresh).toBe(1)
+})
+it('ANA-03 FE-05 aborts the pending request and ignores it after an owner and role change', async () => {
+  const state = setup(),
+    gate = deferred()
+  const signals: AbortSignal[] = []
+  state.recs = async (signal) => {
+    signals.push(signal)
+    if (signals.length === 1) {
+      await gate.promise
+      return ok(recData)
+    }
+    return ok(noActions)
+  }
+  const router = await mount()
+  await screen.findByText('Đang tải đề xuất ôn tập…')
+  await waitFor(() => expect(signals).toHaveLength(1))
+  expect(actions().queryByText(emptyActions)).toBeNull()
+  state.role = 'INSTRUCTOR'
+  state.name = 'Bình'
+  await act(() => router.navigate('/app'))
+  await screen.findByText('Xin chào, Bình!')
+  expect(signals[0].aborted).toBe(true)
+  await act(() => router.navigate(route))
+  await screen.findByText(emptyActions)
+  await gate.release()
+  expect(signals).toHaveLength(2)
+  expect(actions().queryByRole('link')).toBeNull()
 })

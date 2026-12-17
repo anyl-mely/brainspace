@@ -849,4 +849,29 @@ export NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1
 | TA05 | B cùng tên chủ đề với A, ID và số liệu riêng. Matrix kiểm lỗi 503 mô phỏng, thử lại 200 thật và 401 sau thu hồi phiên. |
 | TA06 | Kiểm bàn phím, label Unicode dài, liên kết kết quả và năm kích thước từ 320×568 đến 1440×900. |
 
-Bằng chứng local trên base `4d82753` gồm Chrome smoke và matrix 5/5, nhóm hồi quy 228 test đạt 20/20 lượt và full Frontend 463 test đạt 3/3 lượt. Nghiệm thu thủ công, review độc lập và GitHub Actions #35 còn chờ.
+Bằng chứng local trên base `4d82753` gồm Chrome smoke và matrix 5/5, nhóm hồi quy 228 test đạt 20/20 lượt và full Frontend 463 test đạt 3/3 lượt. Team Leader xác nhận TA01–TA06, PR #76 đã merge tại `bc41e93` và Main CI đạt 3/3.
+
+### Review Recommendations
+
+T21 · [#36](https://github.com/anyl-mely/brainspace/issues/36) · ANA-03 · [API](../design/API_SPECIFICATION.md#review-recommendations) · [DB](../design/DATABASE_DESIGN.md#review-recommendations) · [UI](../design/UI_DESIGN.md#review-recommendations).
+
+| Phạm vi | Kiểm tra |
+|---|---|
+| Backend | [DTO và ngưỡng](../../backend/tests/recommendations.test.ts), [fixture PostgreSQL](../../backend/tests/recommendations.integration.ts) đăng ký trong [suite Analytics](../../backend/tests/analytics.integration.test.ts). Kiểm cả lịch sử ngoài top 5, lời giải bị sửa, Topic thiếu hoặc khác chủ kể cả câu bỏ trống, sai phiên, race xóa và EXPLAIN ANALYZE. |
+| Frontend | [ANA-03](../../frontend/src/features/analytics/Analytics.test.tsx) kiểm thứ tự, điều hướng, giới hạn, tỷ lệ sát 60%, đổi filter và danh tính, hủy yêu cầu, lỗi độc lập và thử lại có chủ đích. |
+| Chrome | [Harness](../../frontend/tests/analytics.browser.mjs) và [RR01–RR06](../../frontend/tests/recommendation-review.mjs) dùng Chrome thật, tài khoản riêng, private storage tạm và AI OFF. Đợi HTTP và UI hoàn tất, tách GET bị hủy khi StrictMode mount lại khỏi request đổi bộ lọc. |
+
+Chạy `npm run check` từng package. Với bộ tích hợp Backend, xác minh trước `brainspace_app` trên `127.0.0.1:5434/brainspace_test` và đặt `NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 BRAINSPACE_LONG_INDEX_TEST=1`. Chạy riêng `node --env-file=.env.test-db node_modules/vitest/vitest.mjs run --no-file-parallelism integration.test.ts` tại backend. Giữ nguyên thời gian chờ và lượt lease dài. Sau khi DB xong, chạy nhóm Frontend T20 cùng T21 độc lập 20 lần và toàn bộ Frontend 3 lần với CI=true, worker mặc định. Chạy Chrome sau các suite.
+
+Với Backend đã build, Node 24, Chrome và Playwright Core, tại frontend dùng Git Bash và biến PLAYWRIGHT_CORE trỏ đến index.mjs. Chỉ dùng cấu hình Test đã xác minh, không kế thừa DATABASE_URL hay khóa AI khác. Cổng FE 15501 cho manual, 15502 cho tự động. API dùng cổng trống trên loopback.
+
+```bash
+NODE_ENV=test BRAINSPACE_RUN_DB_TESTS=1 node --env-file=../backend/.env.test-db tests/analytics.browser.mjs "$PLAYWRIGHT_CORE" --smoke --recommendations
+```
+
+Đổi `--smoke` thành `--matrix` cho 320, 390, 768, 1280, 1440 px hoặc `--manual` để mở hai cửa sổ A/B. Đóng A để cleanup. Các lỗi mạng giả lập và sửa FK hỏng chỉ có ở kịch bản tự động trong fixture Test tạm.
+
+- RR01–02 kiểm A có 3/5 thẻ, HTTP 0/5 và React State 2/5. Lật thẻ và chọn Good, quay lại thấy 2 rồi 0 thẻ đến hạn sau khi hoàn thành.
+- RR03 kiểm lượt gốc đã mất Quiz, xác nhận luyện lại, nộp và thấy HTTP 1/6. Mở đúng bộ thẻ và tài liệu. Khi nguồn retry trỏ sang chủ khác trong fixture lỗi, chỉ bài hiện có đúng chủ mới được chọn thay thế.
+- RR04–05 kiểm lọc không đổi phạm vi, hai chủ cùng nhãn khác ID, B trống rồi chỉ có thẻ, quyền bị thu hồi, tài liệu bị xóa sau GET và 503 phục hồi bằng Thử lại. Kiểm top 5 và tổng trong PostgreSQL, UI test và Chrome với 6 chủ đề đồng hạng của B.
+- RR06 kiểm phím Enter, tiêu đề Unicode dài, không tràn chiều ngang và không tạo giao dịch học trước khi xác nhận. Hồi quy T20 và các luồng đích riêng.

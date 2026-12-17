@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { attemptService } from '../../backend/dist/modules/quiz/attempt.service.js'
+import { reviewRecommendations } from './recommendation-review.mjs'
 import { reviewTopics } from './topic-review.mjs'
 import { startFlashcardFixture } from './flashcard-fixture.mjs'
 
@@ -27,7 +28,9 @@ if (
   throw Error('AI must be OFF')
 const manual = mode === '--manual'
 const topics = process.argv[4] === '--topics'
-const port = topics ? (manual ? 15491 : 15492) : manual ? 15481 : 15482
+const recommendations = process.argv[4] === '--recommendations'
+const manualPort = recommendations ? 15501 : topics ? 15491 : 15481
+const port = manualPort + (manual ? 0 : 1)
 const origin = 'http://127.0.0.1:' + port
 const overview = '/api/v1/analytics/overview'
 const day = 86400000
@@ -290,8 +293,16 @@ async function checkResponse(response, days, empty = false) {
   assert.equal(activity.hasMore, false)
   return activity.items.length
 }
-test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t) => {
-  const { db, mock, apiPort } = await startFlashcardFixture(t, port, 'ANALYTICS', () => now)
+const suite =
+  (recommendations ? 'T21' : 'T20') + ' • Analytics • Chrome / API / PostgreSQL Test • AI OFF'
+test(suite, async (t) => {
+  let clock = now
+  const { db, mock, apiPort, storage } = await startFlashcardFixture(
+    t,
+    port,
+    'ANALYTICS',
+    () => clock ?? Date.now(),
+  )
   const browser = await chromium.launch({
     channel: 'chrome',
     headless: !manual,
@@ -372,6 +383,7 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
         await login(page, a, '/app')
         await main.getByRole('heading', { name: 'Tổng quan học tập', exact: true }).waitFor()
         await text('Bạn chưa ghi danh khóa học nào.').waitFor()
+        clock = now
         const fixture = await populate(db, a, b, width === 320)
         async function openSecond() {
           const other = await browser.newContext({ viewport })
@@ -380,12 +392,19 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
           await login(blank, b, '/app/analytics')
           await checkResponse(await empty, 7, true)
           await blank.getByText('Chưa có lộ trình').waitFor()
-          if (topics) await blank.getByText('0 / 0', { exact: true }).waitFor()
+          if (recommendations)
+            await blank.getByText('Chưa có hoạt động cần ưu tiên ôn tập').waitFor()
+          if (topics || recommendations) await blank.getByText('0 / 0', { exact: true }).waitFor()
+          // Both initial sessions have read the fixture at the same boundary.
+          // Let subsequent manual submissions enter the all-time window.
+          if (recommendations) clock = null
           await page.bringToFront()
           console.log(
-            topics
-              ? 'TA01–06 • A Minh An 10 chủ đề • B Ngọc Anh React State 0/0 • Đóng A để dọn Test.'
-              : 'A Minh An • 20%, 50%, 80%, 3/5. B Ngọc Anh • mới. Đóng cửa sổ A để dọn Test.',
+            recommendations
+              ? 'RR01–06 • A Minh An 3/5 thẻ, 2 chủ đề • B Ngọc Anh React State 0/0. Đóng A để dọn Test.'
+              : topics
+                ? 'TA01–06 • A Minh An 10 chủ đề • B Ngọc Anh React State 0/0 • Đóng A để dọn Test.'
+                : 'A Minh An • 20%, 50%, 80%, 3/5. B Ngọc Anh • mới. Đóng cửa sổ A để dọn Test.',
           )
           await new Promise((resolve) => {
             browser.once('disconnected', resolve)
@@ -397,8 +416,13 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
           if (width < 1024) await page.locator('button[data-nav-toggle]').click()
           await page.getByRole('link', { name: 'Phân tích học tập', exact: true }).click()
         }
-        if (topics) {
-          await reviewTopics({
+        if (topics || recommendations) {
+          const exercise = recommendations ? reviewRecommendations : reviewTopics
+          await exercise({
+            storage,
+            advance: () => {
+              clock = Date.now()
+            },
             page,
             db,
             a,
@@ -473,7 +497,10 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
           (route) =>
             route.fulfill({
               status: 503,
-              json: { success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Fixture' } },
+              json: {
+                success: false,
+                error: { code: 'SERVICE_UNAVAILABLE', message: 'Fixture' },
+              },
             }),
           { times: 1 },
         )
@@ -526,6 +553,7 @@ test('T20 • Analytics • Chrome / API / PostgreSQL Test • AI OFF', async (t
       db.quizAttempt.deleteMany({ where: { userId: ids } }),
       db.quiz.deleteMany({ where: { ownerId: ids } }),
       db.flashcardDeck.deleteMany({ where: { ownerId: ids } }),
+      ...(recommendations ? [db.document.deleteMany({ where: { ownerId: ids } })] : []),
       db.topic.deleteMany({ where: { ownerId: ids } }),
       db.user.deleteMany({ where: { id: ids } }),
     ])

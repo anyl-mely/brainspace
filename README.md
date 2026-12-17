@@ -22,10 +22,11 @@ BrainSpace là một không gian học tập cá nhân dành cho sinh viên và 
 | [Thẻ ghi nhớ #30](docs/design/API_SPECIFICATION.md#thẻ-ghi-nhớ) | Soạn và sửa bộ thẻ riêng, dùng chung chủ đề với lộ trình. Bản nháp AI từ tài liệu READY cần xác nhận trước khi gửi và khi lưu. [Kiểm thử](docs/development/TESTING_GUIDE.md#thẻ-ghi-nhớ) |
 | [Ôn thẻ #33](docs/design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) | Mở Ôn tập từ Dashboard hoặc danh sách bộ thẻ. Lật từng thẻ, tự đánh giá theo BR-08 và xem số thẻ đến hạn từ server. [Kiểm thử T18/T19](docs/development/TESTING_GUIDE.md#ôn-tập-thẻ-ghi-nhớ) |
 | [Phân tích học tập #34–35](docs/design/API_SPECIFICATION.md#learning-analytics) | Tổng hợp tiến độ, độ chính xác và thẻ đến hạn theo tài khoản. Hoạt động trong 7 hoặc 30 ngày. [Kết quả theo chủ đề](docs/design/API_SPECIFICATION.md#topic-analytics) có bộ lọc riêng theo thời điểm nộp. [Kiểm thử T20](docs/development/TESTING_GUIDE.md#learning-analytics) |
+| [Đề xuất ôn tập #36](docs/design/API_SPECIFICATION.md#review-recommendations) | Ưu tiên thẻ đến hạn, sau đó là tối đa 5 chủ đề cần củng cố trong toàn lịch sử. Mở kết quả, bài kiểm tra, bộ thẻ hoặc tài liệu riêng. [Kiểm thử T21](docs/development/TESTING_GUIDE.md#review-recommendations) |
 
 ## Module chưa triển khai đầy đủ
 
-- **Chưa triển khai** gồm phân tích theo chủ đề, đề xuất ôn tập và tạo lộ trình bằng AI (PATH-02).
+- **Chưa triển khai** gồm tạo lộ trình bằng AI (PATH-02).
 - **Planned:** Knowledge Graph, Gamification & Community và Notification & Learning Reminder. Phạm vi theo baseline được ghi trong [Functional Specification](FUNCTIONAL_SPECIFICATION.md).
 - **Spike:** Quy trình RAG với Gemini, PDF/TXT và trích dẫn được thử nghiệm riêng. [RAG Provider Spike](docs/design/RAG_PROVIDER_SPIKE.md)
 

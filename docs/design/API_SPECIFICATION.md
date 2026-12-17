@@ -360,7 +360,30 @@ Khi lọc, days là số và from là ISO UTC chính xác tới mili giây. Mỗ
 
 Mẫu là số câu có lựa chọn trong các lượt đã nộp. accuracy = correctCount / answeredCount × 100, bằng null khi mẫu bằng 0. Dưới 5 mẫu trả INSUFFICIENT_DATA dù tỷ lệ là 0% hay 100%. Từ 5 mẫu, so sánh tỷ lệ chính xác trước khi làm tròn. Dưới 60% trả REINFORCE, từ 60% đến dưới 80% trả PRACTICE_MORE, từ 80% trả GOOD.
 
-Lỗi 409 INVALID_ATTEMPT khi không xác minh được lượt thuộc phạm vi, thiếu submittedAt hoặc có tham chiếu Topic thiếu/sai chủ sở hữu. Không trả số liệu một phần, nội dung câu hỏi, câu trả lời, snapshot, ID tài khoản hoặc URL. Bộ lọc của endpoint này độc lập với overview. Chưa triển khai đề xuất ôn tập #36.
+Lỗi 409 INVALID_ATTEMPT khi không xác minh được lượt thuộc phạm vi, thiếu submittedAt hoặc có tham chiếu Topic thiếu/sai chủ sở hữu. Không trả số liệu một phần, nội dung câu hỏi, câu trả lời, snapshot, ID tài khoản hoặc URL. Bộ lọc của endpoint này độc lập với overview.
+
+### Review Recommendations
+
+[#36](https://github.com/anyl-mely/brainspace/issues/36) · ANA-03 · [Schema](../../backend/src/modules/analytics/recommendations.schemas.ts) · [Xếp hạng](DATABASE_DESIGN.md#review-recommendations) · [T21](../development/TESTING_GUIDE.md#review-recommendations).
+
+`GET /api/v1/analytics/recommendations` trả 200 với envelope success/data và `Cache-Control: private, no-store`. Chỉ STUDENT hoặc INSTRUCTOR đã xác thực. Lấy danh tính từ phiên. Không nhận tham số, bộ lọc hay body. Trả 400 cho query kể cả days, page, limit, ownerId, khóa trùng, URL dài hơn 4096 hoặc body. 401 cho phiên không hợp lệ, 403 cho ADMIN, 405 khi sai method. OPTIONS theo CORS chung.
+
+| Trường trong data | Ý nghĩa |
+|---|---|
+| asOf | Mốc UTC do server lấy một lần trong transaction, chính xác tới mili giây |
+| dueCards | Tổng thẻ đến hạn của người học, bao gồm đúng mốc, kể cả ngoài batch ôn |
+| weakTopicCount, hasMoreWeakTopics | Tổng chủ đề REINFORCE trước giới hạn và cờ tổng lớn hơn 5 |
+| weakTopics | Đúng min(tổng, 5) nhóm theo ưu tiên. Mỗi nhóm gồm topicId (UUID), label, correctCount, answeredCount, accuracy (phần trăm), classification luôn là REINFORCE và targets |
+| targets | 0–3 đích theo thứ tự bảng dưới. Mỗi đích chỉ gồm type, title và trường UUID tương ứng |
+
+| type | UUID | Điều kiện |
+|---|---|---|
+| QUIZ_RESULT | attemptId | Lượt đã nộp có đáp án đã chọn sai thuộc chủ đề. Dùng tiêu đề snapshot |
+| QUIZ | quizId | Thay cho QUIZ_RESULT khi thiếu lượt an toàn. Bài hiện có, dùng được và có câu thuộc chủ đề |
+| FLASHCARD_DECK | deckId | Bộ còn thẻ thuộc chủ đề, kể cả thẻ chưa đến hạn |
+| DOCUMENT | documentId | Tài liệu đọc được qua liên kết hiện tại của bài hoặc bộ thẻ cùng chủ đề |
+
+Mọi đích thuộc chính người gọi. API không trả URL, thông tin phiên, nội dung câu hỏi, đáp án, mặt thẻ, khóa lưu trữ hay nội dung tài liệu. Lỗi 409 dùng `INVALID_ATTEMPT` cho lịch sử hỏng hoặc tham chiếu Topic sai kể cả ngoài top 5, `INVALID_ANALYTICS` cho kết quả tổng hợp bất nhất và `CONFLICT` cho xung đột giao dịch. Lỗi giữ nguyên envelope chuẩn. Đọc đề xuất không tạo lượt làm, lần ôn hay yêu cầu AI.
 
 ## Quiz Attempts
 

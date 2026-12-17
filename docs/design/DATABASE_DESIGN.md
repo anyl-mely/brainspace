@@ -119,6 +119,17 @@ Feed dùng UNION ALL năm nguồn, lọc theo quyền và thời gian trước k
 - Chỉ SUBMITTED của caller. Tương lai bị loại. Lượt thiếu submittedAt không thể xác định kỳ nên luôn trả 409. Không xác minh dữ liệu ngoài kỳ có timestamp hợp lệ. Với cùng dữ liệu hợp lệ đã phát sinh tại asOf, tổng correct/answered qua mọi trang không lọc khớp overview. Hai endpoint không chia sẻ snapshot. Giữ nguyên cách đọc toàn lịch sử của #34.
 - Sử dụng khóa hiện có trên user và submittedAt, cặp lượt và khóa câu, owner và normalizedName. UUID snapshot được đối chiếu dưới dạng text để không ép kiểu đầu vào lỗi. Đếm trong PostgreSQL, kiểm tra số nguyên an toàn ở API. Chi phí tăng theo tổng số câu trong kỳ. [Test kế hoạch thực thi](../../backend/tests/analytics.integration.test.ts) đo trên 121 Topic và 121 lượt × 4 câu, không suy diễn SLA production.
 
+### Review Recommendations
+
+[Service #36](../../backend/src/modules/analytics/recommendations.service.ts) kiểm phiên và role trong RepeatableRead. Hai truy vấn dữ liệu dùng chung asOf. Không migration, bảng đề xuất, cache, tác vụ nền hay yêu cầu AI.
+
+1. Đếm mọi Flashcard với cả deck và Topic của người học, dueAt ≤ asOf theo #33/#34.
+2. Dùng chung [tập dữ kiện #35](../../backend/src/modules/analytics/topics.service.ts) cho SUBMITTED toàn thời gian đến asOf. Kiểm toàn bộ snapshot, điểm, câu trả lời và Topic trước giới hạn. Bỏ trống không góp mẫu. Chọn answered ≥ 5 và correct × 5 < answered × 3 theo [BR-09](../../backend/src/modules/analytics/topics.schemas.ts). Xếp tỷ lệ tăng bằng numeric với 40 chữ số thập phân, số mẫu giảm, normalized_name COLLATE "C" rồi UUID tăng. Lấy tối đa 5 sau khi tính tổng.
+3. Chỉ nối tài nguyên sau khi tổng hợp theo Topic ID. Chọn lượt mới nhất có câu đã chọn sai trong nhóm, cùng submittedAt lấy ID lớn hơn. Nếu quizId khác null phải có bài thuộc người học. Quiz bị xóa để lại snapshot dùng được. Quiz thay thế phải hợp lệ toàn bài và có nhiều câu khớp nhất. Bộ thẻ ưu tiên nhiều thẻ đến hạn khớp nhất, sau đó nhiều thẻ khớp nhất. Cả hai phá hòa bằng updatedAt giảm rồi ID tăng.
+4. Lọc chủ sở hữu xuyên suốt Question → Quiz hoặc Flashcard → Deck đến documentId. Hợp nhất hai nguồn, loại tài liệu thiếu, khác chủ hoặc DELETING, ưu tiên READY rồi updatedAt giảm, ID tăng. Chỉ dùng quan hệ hiện tại, không suy từ tên hoặc nhãn. Trang đích kiểm quyền lại và xử lý tệp mất. Không dò storage khi đọc đề xuất.
+
+Số dòng trả ra bị giới hạn nhưng chi phí xác minh tăng theo lịch sử. [Kiểm thử PostgreSQL](../../backend/tests/recommendations.integration.ts) đo EXPLAIN ANALYZE riêng trên dữ liệu Test.
+
 ## Quiz Attempts
 
 [Service #31](../../backend/src/modules/quiz/attempt.service.ts) dùng lại QuizAttempt, QuizAnswer và [các ràng buộc](../../backend/prisma/migrations/20261207_init/migration.sql). Không cần migration, backfill, Redis hay worker.

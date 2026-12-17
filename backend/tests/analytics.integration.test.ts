@@ -1,3 +1,4 @@
+import { recommendationTests } from './recommendations.integration.js'
 import { randomUUID } from 'node:crypto'
 import request from 'supertest'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -164,6 +165,18 @@ const review = (flashcardId: string, reviewedAt: Date) =>
     data: { flashcardId, requestKey: randomUUID(), reviewedAt, nextDueAt: at(), rating: 'GOOD' },
   })
 
+const fixture = () => ({ db, peer, owner, other, app, at, time, quiz, topics })
+export type AnalyticsFixture = ReturnType<typeof fixture>
+async function rejectRecommendations() {
+  const res = await request(app())
+    .get('/api/v1/analytics/recommendations')
+    .set('Authorization', 'Bearer owner')
+    .expect(409)
+    .expect('Cache-Control', 'private, no-store')
+  expect(res.body.error.code).toBe('INVALID_ATTEMPT')
+  expect(res.text).not.toMatch(/secret|prompt|weakTopics|snapshot|item|title/i)
+}
+
 describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL analytics', () => {
   beforeAll(async () => {
     const u = new URL(process.env.DATABASE_URL ?? '')
@@ -240,6 +253,7 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL
       await Promise.all([db?.$disconnect(), peer?.$disconnect()])
     }
   })
+  describe('T21 • ANA-03 recommendations', () => recommendationTests(fixture))
   it('BE-01 distinguishes empty metrics, unavailable time and an empty feed', async () => {
     expect(await overview()).toEqual({
       asOf: at().toISOString(),
@@ -506,6 +520,7 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL
     })
     const response = await get().expect(409).expect('Cache-Control', 'private, no-store')
     expect(response.body.error.code).toBe('INVALID_ATTEMPT')
+    await rejectRecommendations()
     const invalid = await getTopics().expect(409)
     expect(invalid.body.error.code).toBe('INVALID_ATTEMPT')
     expect(invalid.text).not.toMatch(/secret|prompt|snapshot|Câu/i)
@@ -846,6 +861,7 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('T20 • PostgreSQL
         else if (mode === 'duplicate key') blank.questionKey = data.questions[0]!.questionKey!
         else blank.topic = { id: mode === 'missing' ? randomUUID() : foreign.id, label: 'Private' }
         await db.quizAttempt.update({ where: { id }, data: { snapshotJson: data } })
+        await rejectRecommendations()
         const res = await getTopics('?page=99&limit=1')
           .expect(409)
           .expect('Cache-Control', 'private, no-store')

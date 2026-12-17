@@ -11,6 +11,30 @@ import { classifyTopic, topicStatsSchema, type TopicQuery } from './topics.schem
 
 // Validate all in-scope attempts and topic references before pagination. A missing
 // canonical topic must also invalidate a blank answer or an out-of-page result.
+export function topicFactsSql(owner: string, asOf: Date, from: Date | null) {
+  const lower = from ? Prisma.sql`AND submitted_at >= ${from}` : Prisma.empty
+  const range = Prisma.sql`AND (submitted_at IS NULL OR (submitted_at <= ${asOf} ${lower}))`
+  return Prisma.sql`
+  ${checkedAttemptsSql(owner, range)},
+  owned AS (
+    SELECT id,label,normalized_name FROM topics WHERE owner_id=${owner}::uuid
+  ), occurrences AS (
+    SELECT o.id,c.id AS attempt_id,a.selected_index,a.is_correct
+    FROM checked c JOIN submitted t ON t.id=c.id
+    CROSS JOIN LATERAL ${snapshotQuestions} item
+    LEFT JOIN owned o ON o.id::text = lower(item#>>'{topic,id}')
+    LEFT JOIN quiz_answers a ON a.attempt_id=c.id AND a.snapshot_question_key=lower(item->>'questionKey')
+    WHERE c.valid
+  ), facts AS (
+    SELECT id,count(selected_index) AS answered,
+      count(*) FILTER (WHERE selected_index IS NOT NULL AND is_correct) AS correct
+    FROM occurrences GROUP BY id
+  ), metadata AS (
+    SELECT (SELECT count(*) FROM owned) AS total,
+      EXISTS(SELECT FROM checked WHERE NOT valid) OR EXISTS(SELECT FROM facts WHERE id IS NULL) AS invalid
+  )`
+}
+
 export function topicCountsSql(
   owner: string,
   asOf: Date,
@@ -18,25 +42,7 @@ export function topicCountsSql(
   page: number,
   limit: number,
 ) {
-  const lower = from ? Prisma.sql`AND submitted_at >= ${from}` : Prisma.empty
-  const range = Prisma.sql`AND (submitted_at IS NULL OR (submitted_at <= ${asOf} ${lower}))`
-  return Prisma.sql`
-  ${checkedAttemptsSql(owner, range)},
-  owned AS (
-    SELECT id,label,normalized_name FROM topics WHERE owner_id=${owner}::uuid
-  ), facts AS (
-    SELECT o.id, count(a.selected_index) AS answered,
-      count(*) FILTER (WHERE a.selected_index IS NOT NULL AND a.is_correct) AS correct
-    FROM checked c JOIN submitted t ON t.id=c.id
-    CROSS JOIN LATERAL ${snapshotQuestions} item
-    LEFT JOIN owned o ON o.id::text = lower(item#>>'{topic,id}')
-    LEFT JOIN quiz_answers a ON a.attempt_id=c.id AND a.snapshot_question_key=lower(item->>'questionKey')
-    WHERE c.valid
-    GROUP BY o.id
-  ), metadata AS (
-    SELECT (SELECT count(*) FROM owned) AS total,
-      EXISTS(SELECT FROM checked WHERE NOT valid) OR EXISTS(SELECT FROM facts WHERE id IS NULL) AS invalid
-  ), selection AS (
+  return Prisma.sql`${topicFactsSql(owner, asOf, from)}, selection AS (
     SELECT * FROM owned ORDER BY normalized_name COLLATE "C", id LIMIT ${limit} OFFSET ${(page - 1) * limit}
   )
   SELECT m.total,m.invalid,p.id,p.label,coalesce(f.correct,0) AS correct,coalesce(f.answered,0) AS answered
@@ -52,8 +58,9 @@ type Row = {
   correct: bigint
   answered: bigint
 }
-const invalidData = () => new AppError(409, 'INVALID_ANALYTICS', 'Inconsistent learning data.')
-function count(n: bigint) {
+export const invalidData = () =>
+  new AppError(409, 'INVALID_ANALYTICS', 'Inconsistent learning data.')
+export function count(n: bigint) {
   const value = Number(n)
   if (!Number.isSafeInteger(value) || value < 0) throw invalidData()
   return value
