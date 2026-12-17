@@ -72,6 +72,7 @@ enum AiUsageStatus {
 }
 
 model User {
+  applications InstructorApplication[]
   id               String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt        DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt        DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -572,6 +573,7 @@ enum AdminAuditAction {
 }
 
 model AdminAuditLog {
+  application InstructorApplication?
   id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   actorId      String           @map("actor_id") @db.Uuid
@@ -631,4 +633,77 @@ model CourseContentEvent {
   @@index([lessonId, createdAt, id], map: "course_content_lesson_idx")
   @@index([actorId, createdAt, id], map: "course_content_actor_idx")
   @@map("course_content_events")
+}
+
+enum InstructorApplicationStatus {
+  DRAFT
+  PENDING
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum InstructorEvidenceStatus {
+  UPLOADING
+  AVAILABLE
+  DELETING
+  DELETED
+}
+
+enum InstructorEvidenceType {
+  CERTIFICATE
+  DEGREE
+  OTHER
+}
+
+// Partial unique index on open applications and lifecycle checks live in SQL.
+model InstructorApplication {
+  id                 String                          @id @db.Uuid
+  applicantId        String                          @map("applicant_id") @db.Uuid
+  applicant          User                            @relation(fields: [applicantId], references: [id], onDelete: Restrict)
+  status             InstructorApplicationStatus     @default(DRAFT)
+  version            Int                             @default(1)
+  applicantName      String                          @map("applicant_name") @db.VarChar(100)
+  education          String                          @db.VarChar(500)
+  institution        String                          @default("") @db.VarChar(200)
+  expertise          String                          @db.VarChar(300)
+  experience         String                          @default("") @db.VarChar(2000)
+  motivation         String                          @db.VarChar(2000)
+  createdAt          DateTime                        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime                        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  submittedAt        DateTime?                       @map("submitted_at") @db.Timestamptz(3)
+  consentAt          DateTime?                       @map("consent_at") @db.Timestamptz(3)
+  consentVersion     String?                         @map("consent_version") @db.VarChar(20)
+  withdrawnAt        DateTime?                       @map("withdrawn_at") @db.Timestamptz(3)
+  reviewedAt         DateTime?                       @map("reviewed_at") @db.Timestamptz(3)
+  reviewerId         String?                         @map("reviewer_id") @db.Uuid
+  reviewReason       String?                         @map("review_reason") @db.VarChar(1000)
+  approvedAuditLogId String?                         @unique @map("approved_audit_log_id") @db.Uuid
+  approval           AdminAuditLog?                  @relation(fields: [approvedAuditLogId], references: [id], onDelete: Restrict)
+  evidence           InstructorApplicationEvidence[]
+
+  @@index([applicantId, createdAt, id], map: "ia_history_idx")
+  @@index([status, submittedAt, id], map: "ia_queue_idx")
+  @@index([status, updatedAt], map: "ia_stale_idx")
+  @@map("instructor_applications")
+}
+
+model InstructorApplicationEvidence {
+  id            String                   @id @db.Uuid
+  applicationId String                   @map("application_id") @db.Uuid
+  application   InstructorApplication    @relation(fields: [applicationId], references: [id], onDelete: Restrict)
+  objectKey     String                   @unique @map("object_key")
+  mimeType      String                   @map("mime_type") @db.VarChar(20)
+  sizeBytes     Int                      @map("size_bytes")
+  sha256        String?                  @db.Char(64)
+  evidenceType  InstructorEvidenceType   @map("evidence_type")
+  status        InstructorEvidenceStatus @default(UPLOADING)
+  createdAt     DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  cleanupAfter  DateTime?                @map("cleanup_after") @db.Timestamptz(3)
+  // An expired lease can have a late writer. Repeat removal of its immutable key.
+  uncertain     Boolean                  @default(false)
+
+  @@index([applicationId, status], map: "ia_files_idx")
+  @@index([cleanupAfter, id], map: "ia_cleanup_idx")
+  @@map("instructor_application_evidence")
 }

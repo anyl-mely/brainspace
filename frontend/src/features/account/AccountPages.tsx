@@ -55,6 +55,12 @@ export function LoginPage() {
   return (
     <div className="mx-auto max-w-lg">
       <Page title="Đăng nhập" description="Chào mừng bạn trở lại BrainSpace.">
+        {returnState?.returnTo.startsWith('/app/instructor-application') && (
+          <Alert tone="info">
+            Đăng nhập lại để xem hồ sơ và quyền hiện tại. Khi hồ sơ được duyệt, các phiên trước đó
+            sẽ kết thúc.
+          </Alert>
+        )}
         <form
           className={panel}
           onSubmit={(event) => {

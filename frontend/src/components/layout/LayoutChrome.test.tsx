@@ -87,7 +87,10 @@ describe('Shared application layouts', () => {
     expect(
       sections.find((section) => section.id === 'knowledge')?.items.map((item) => item.path),
     ).toEqual(['/app/library', '/app/notes', '/app/tutor'])
-    expect(sections.at(-1)?.items[0]?.path).toBe('/profile')
+    expect(sections.at(-1)?.items.map((item) => item.path)).toEqual([
+      '/app/instructor-application',
+      '/profile',
+    ])
   })
 
   it('recognizes the existing authentication routes only', () => {

@@ -1,4 +1,4 @@
-import { Busboy } from '@fastify/busboy'
+import { readMultipart } from '../../shared/multipart.js'
 import type { Request } from 'express'
 import { AppError } from '../../shared/app-error.js'
 import { metadata, type Metadata } from './library.schemas.js'
@@ -6,7 +6,6 @@ import { decodeText, MAX_BYTES, parsePdf } from './document-text.js'
 
 export { MAX_BYTES } from './document-text.js'
 
-const MAX_REQUEST = MAX_BYTES + 32768
 const invalid = () => new AppError(400, 'VALIDATION_ERROR', 'Invalid multipart document.')
 const unsupported = () =>
   new AppError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Expected a PDF or UTF-8 text file.')
@@ -36,87 +35,7 @@ export async function validateFile({ originalName, mimeType }: FileInfo, bytes: 
 }
 
 export async function readUpload(req: Request): Promise<Upload> {
-  const contentType = req.get('content-type')
-  if (
-    !contentType ||
-    !/^multipart\/form-data(?:;|$)/i.test(contentType) ||
-    req.get('content-encoding')
-  )
-    throw unsupported()
-  if (contentType.length > 256) throw invalid()
-  if (Number(req.get('content-length')) > MAX_REQUEST) throw large()
-  let parser: InstanceType<typeof Busboy>
-  try {
-    parser = new Busboy({
-      headers: { 'content-type': contentType },
-      limits: {
-        files: 1,
-        fields: 2,
-        parts: 3,
-        fieldSize: 8192,
-        fileSize: MAX_BYTES,
-        headerSize: 4096,
-        headerPairs: 12,
-      },
-    })
-  } catch {
-    throw invalid()
-  }
-  const fields: Record<string, string> = Object.create(null)
-  let file: FileInfo | undefined
-  // A single bounded buffer also caps memory for highly fragmented chunked requests.
-  const capacity = Math.min(MAX_BYTES, Number(req.get('content-length')) || MAX_BYTES)
-  const buffer = Buffer.alloc(capacity)
-  let used = 0
-  let size = 0
-  await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(
-      () => fail(new AppError(408, 'UPLOAD_TIMEOUT', 'Upload timed out.')),
-      30000,
-    )
-    function done() {
-      clearTimeout(timer)
-      req.off('data', count)
-      req.off('aborted', bad)
-      req.off('error', bad)
-    }
-    function fail(error: AppError) {
-      done()
-      req.unpipe(parser)
-      req.resume()
-      reject(error)
-    }
-    const bad = () => fail(invalid())
-    function count(chunk: Buffer) {
-      size += chunk.length
-      if (size > MAX_REQUEST) fail(large())
-    }
-    parser.on('field', (name, value, short, truncated) => {
-      if (short || truncated || !['title', 'tagIds'].includes(name) || Object.hasOwn(fields, name))
-        return bad()
-      fields[name] = value
-    })
-    parser.on('file', (name, stream, originalName, encoding, mimeType) => {
-      stream.on('error', bad)
-      stream.on('limit', () => fail(large()))
-      if (name !== 'file' || !originalName || !['7bit', '8bit', 'binary'].includes(encoding)) {
-        stream.resume()
-        return bad()
-      }
-      file = { originalName, mimeType }
-      stream.on('data', (chunk: Buffer) => {
-        if (used + chunk.length > capacity) return fail(large())
-        used += chunk.copy(buffer, used)
-      })
-    })
-    parser.on('partsLimit', bad).on('filesLimit', bad).on('fieldsLimit', bad).on('error', bad)
-    parser.once('finish', () => {
-      done()
-      resolve()
-    })
-    req.once('aborted', bad).once('error', bad).on('data', count).pipe(parser)
-  })
-  if (!file) throw invalid()
+  const { file, fields, bytes } = await readMultipart(req, MAX_BYTES, ['title', 'tagIds'])
   let tagIds: unknown
   try {
     if (fields.tagIds !== undefined) tagIds = JSON.parse(fields.tagIds)
@@ -124,7 +43,6 @@ export async function readUpload(req: Request): Promise<Upload> {
     throw invalid()
   }
   const input = metadata.parse({ title: fields.title, tagIds })
-  const bytes = buffer.subarray(0, used)
   await validateFile(file, bytes)
   return { ...input, ...file, bytes }
 }

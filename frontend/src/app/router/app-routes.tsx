@@ -95,6 +95,13 @@ export function createAppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={WORKSPACE_ROLES['/app']} />}>
         <Route path="app" element={<LearnerLayout />}>
           <Route index element={<LearnerHome />} />
+          <Route
+            path="instructor-application/:applicationId?"
+            lazy={async () => ({
+              Component: (await import('../../features/instructor-application/Applications'))
+                .Applications,
+            })}
+          />
           <Route path="paths" element={<PathList />} />
           <Route path="paths/new" element={<PathEditor />} />
           <Route path="paths/:pathId" element={<PathDetail />} />
@@ -182,6 +189,13 @@ export function createAppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={WORKSPACE_ROLES['/admin']} />}>
         <Route path="admin" element={<AdminLayout />}>
           <Route index element={<AdminDashboardPage />} />
+          <Route
+            path="instructor-applications/:applicationId?"
+            lazy={async () => ({
+              Component: (await import('../../features/instructor-application/Applications'))
+                .Applications,
+            })}
+          />
           <Route path="users" element={<AdminUsersPage />} />
           <Route path="audit-logs" element={<AdminAuditPage />} />
           <Route path="courses" element={<CourseModerationPage />} />

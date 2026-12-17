@@ -94,3 +94,9 @@ Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest
 | `npm run check`                     | Prisma validate, format check, lint, typecheck, test và build |
 
 API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course, Learning Path, Library, Document Processing, Embedding, Tutor, Flashcards, Quiz, Notes và AI cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
+
+## Instructor Application
+
+[Router](src/modules/instructor-application/routes.ts) và [service](src/modules/instructor-application/service.ts) xử lý hồ sơ độc lập với Library. Chỉ cấp quyền qua phê duyệt, dùng chung giao dịch đổi quyền Account. [Migration bổ sung](prisma/migrations/20261217_instructor_applications/migration.sql) tạo hai bảng và ba enum. Trên Test đã có 10 migration, chỉ cấp quyền hai bảng mới bằng `npm run db:grant-local -- --instructor-applications-only` với cấu hình Test đã xác minh. Xem [quy trình Test](../docs/development/TESTING_GUIDE.md#instructor-application).
+
+[Kho minh chứng](src/modules/instructor-application/evidence.ts) dùng ObjectStorage riêng tư của server. [Tác vụ dọn tệp](src/modules/instructor-application/cleanup.ts) chạy khi khởi động rồi sau mỗi lượt 60 giây, tối đa 20 nháp và 20 tệp mỗi lượt. Giám sát cảnh báo `evidence_cleanup_pending` và `evidence_cleanup_unavailable`. Dịch vụ ngủ có thể làm chậm xóa vật lý. Trước triển khai cần volume riêng tư bền vững dùng chung giữa các instance, ngoài web root và quy trình khôi phục, dọn tệp đã kiểm chứng. Chưa có máy quét mã độc.

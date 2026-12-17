@@ -42,8 +42,9 @@ Mỗi dòng là một nhóm yêu cầu có ID để tạo Issue và trace test. 
 | AUTH-02 | Đăng nhập / đăng xuất | Đúng thông tin tạo phiên; sai thông tin trả lỗi chung; logout vô hiệu hóa phiên phía server; token cũ không truy cập được |
 | AUTH-03 | Xem / sửa hồ sơ | Chỉ sửa tên, giới thiệu, preferences của mình; ảnh đại diện quản lý qua API riêng, avatarUrl do server quản lý; không sửa role/status bằng endpoint hồ sơ |
 | AUTH-04 | Đổi mật khẩu | Kiểm tra mật khẩu hiện tại; hash mới; thu hồi phiên cũ theo chính sách |
-| AUTH-05 | Admin quản lý user | Tìm kiếm, lọc role/status; cấp Instructor, khóa/mở khóa; không tự hạ quyền hoặc khóa admin cuối cùng; khóa thu hồi phiên |
+| AUTH-05 | Admin quản lý user | Tìm kiếm, lọc role/status; hạ quyền Instructor, khóa/mở khóa, chỉ cấp Instructor qua duyệt AUTH-07; không tự hạ quyền hoặc khóa admin cuối cùng; khóa thu hồi phiên |
 | AUTH-06 | Guard | Guest gọi API riêng nhận 401; người có role sai nhận 403; không lộ dữ liệu riêng của user khác |
+| AUTH-07 | Ứng tuyển giảng viên | Học viên nộp hồ sơ riêng, Admin duyệt hoặc từ chối có lý do. Duyệt đổi quyền, thu hồi phiên và ghi Audit Log cùng giao dịch |
 
 M2 triển khai khôi phục mật khẩu bằng OTP và grant dùng một lần, thu hồi phiên khi đổi/reset mật khẩu, và ghi audit khi Admin thực sự đổi role/status. UI hồ sơ cho sửa tên/giới thiệu và quản lý avatar. `preferences` có trong API nhưng UI hồ sơ không hiển thị trình sửa JSON. Email OTP gửi qua Nodemailer SMTP. Chi tiết chính sách và bằng chứng trong [M2 Auth](docs/milestones/m2/M2_AUTH.md), [M2 Admin](docs/milestones/m2/M2_ADMIN.md) và [OTP tests](backend/tests/otp.test.ts).
 
@@ -188,3 +189,11 @@ M2 triển khai Markdown giới hạn và liên kết video HTTPS. File đính k
 Xem [Testing Guide](docs/development/TESTING_GUIDE.md) và [Kickoff checklist](docs/project-management/KICKOFF_CHECKLIST.md). Bản 1.0 chỉ được gọi là hoàn thành khi Auth, CRUD chính, list/detail, search/filter, validation, phân quyền và FE–BE–DB end-to-end chạy được; AI thực sự hoạt động; website public truy cập được; đủ tài liệu và demo. Các phần mở rộng không được làm chậm P0. Cả nhóm xác nhận các giới hạn và ưu tiên ở kickoff; nếu deadline ngắn, ghi thay đổi scope tại đây.
 
 > M2-A v4.6: AUTH-01/AUTH-03 và UC-01 phản ánh các cải tiến OTP v3 và avatar v4.4 đã triển khai. Acceptance Criteria #13/#14 ban đầu cần được đối chiếu/ghi nhận thay đổi trước khi đóng Issue; xem [M2_A_ACCEPTANCE.md](docs/milestones/m2/M2_A_ACCEPTANCE.md).
+
+## UC Instructor Application
+
+[AUTH-07 · #79](https://github.com/anyl-mely/brainspace/issues/79) áp dụng BR-13. Học viên đang hoạt động, đã xác minh email lưu một bản nháp, khai học vấn, chuyên môn và định hướng, đính kèm minh chứng rồi xác nhận quyền sử dụng và đồng ý xử lý. Hệ thống chốt thông tin tại thời điểm nộp. Học viên có thể rút trước quyết định. Quản trị viên chỉ xem hồ sơ đã nộp và phải ghi lý do khi duyệt hoặc từ chối.
+
+- Duyệt thành công đổi vai trò, ghi quyết định và nhật ký đổi quyền, thu hồi mọi phiên của người nộp trong cùng giao dịch. Đăng nhập lại mở không gian giảng dạy và giữ quyền học.
+- Từ chối giữ phiên và vai trò. Người nộp đọc lý do rồi tạo hồ sơ mới nếu muốn. Quyết định cũ được giữ làm lịch sử, kể cả sau hạ quyền. Giảng viên có sẵn không cần nộp lại.
+- Đây là kiểm tra nội bộ. Không công khai, gửi AI hoặc chứng thực thay tổ chức cấp bằng. Che dữ liệu nhạy cảm trước khi tải. Chính sách hiện tại tự rút nháp sau 30 ngày không cập nhật. Minh chứng hết quyền đọc sau 30 ngày kể từ khi duyệt, từ chối hoặc rút. Giữ thông tin hồ sơ và quyết định. Xem [giao diện](docs/design/UI_DESIGN.md#instructor-application) và [quy tắc API](docs/design/API_SPECIFICATION.md#instructor-application).

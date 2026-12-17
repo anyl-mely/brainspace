@@ -1,3 +1,5 @@
+import { createApplicationRouter } from './modules/instructor-application/routes.js'
+import { startEvidenceCleanup } from './modules/instructor-application/cleanup.js'
 import { createAnalyticsRouter } from './modules/analytics/analytics.routes.js'
 import { createQuizRouter, createAttemptRouter } from './modules/quiz/quiz.routes.js'
 import { createDatabase, readDatabaseConfig } from './database/client.js'
@@ -27,6 +29,7 @@ function main(): void {
   const indexer = createDocumentIndexer(db, ai.indexing, config.documentProcessingFrom)
   const app = createApp(config, {
     verifySession,
+    applicationRouter: createApplicationRouter(db, verifySession, storage),
     courseRouter: createCourseRouter(db, verifySession),
     learningPathRouter: createLearningPathRouter(db, verifySession, ai.learningPaths),
     libraryRouter: createLibraryRouter(db, verifySession, storage, Date.now, indexer),
@@ -62,9 +65,11 @@ function main(): void {
     },
   })
 
+  let stopEvidence: (() => Promise<void>) | undefined
   let stopCleanup: (() => void) | undefined
   let stopWorker: (() => Promise<void>) | undefined
   const server = app.listen(config.port, '0.0.0.0', () => {
+    stopEvidence = startEvidenceCleanup(db, storage)
     stopCleanup = startCleanup(db, storage)
     stopWorker = startDocumentWorker(db, storage, undefined, config.documentProcessingFrom)
     console.info(`BrainSpace API listening on port ${config.port}`)
@@ -77,7 +82,7 @@ function main(): void {
 
   const shutdown = () => {
     stopCleanup?.()
-    const drained = Promise.all([stopWorker?.(), indexer.stop()])
+    const drained = Promise.all([stopEvidence?.(), stopWorker?.(), indexer.stop()])
     server.close((error) => {
       void drained
         .then(() => db.$disconnect())

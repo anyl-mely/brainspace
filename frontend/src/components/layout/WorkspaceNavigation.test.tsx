@@ -89,6 +89,7 @@ describe('Workspace navigation policy', () => {
       '/app/quizzes',
       '/app/flashcards',
       '/app/analytics',
+      '/app/instructor-application',
       '/profile',
     ])
   })
@@ -96,6 +97,7 @@ describe('Workspace navigation policy', () => {
     expect(destinations('ADMIN', '/profile', '?workspace=learning')).toEqual([
       '/admin',
       '/admin/users',
+      '/admin/instructor-applications',
       '/admin/courses',
       '/admin/audit-logs',
       '/profile',

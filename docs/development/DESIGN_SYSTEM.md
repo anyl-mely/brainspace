@@ -78,3 +78,7 @@ Chạy frontend npm run format, npm run check. Kiểm tra lại đăng nhập, O
 - [Menu Learner](../../frontend/src/layouts/WorkspaceLayouts.tsx) giữ link của các màn hình chờ và thêm nhãn **Chưa mở** kèm mô tả cho công cụ hỗ trợ. Mục đang chọn vẫn dùng `aria-current`.
 - [Danh sách bài](../../frontend/src/features/course/Curriculum.tsx) dùng nút có `aria-expanded`, `aria-controls` dưới breakpoint `xl`. Bài đang học có `aria-current="page"`. Dấu hoàn thành đi kèm văn bản cho trình đọc màn hình. Người dùng bàn phím có thể bỏ qua danh sách dài để đến tiêu đề bài.
 - [Markdown bài học](../../frontend/src/features/course/CourseMarkdown.tsx) cho phép ngắt chuỗi dài trong đoạn và danh sách. Khối mã cuộn ngang trong vùng có nhãn và focus riêng. Link video HTTPS mở trang ngoài với `noopener noreferrer`. Giữ nguyên tập cú pháp Markdown giới hạn.
+
+## Hồ sơ giảng viên
+
+[Biểu mẫu và trạng thái](../../frontend/src/features/instructor-application/Common.tsx) dùng Panel, Alert và trường nhập có nhãn, bộ đếm và hướng dẫn riêng tư. Thẻ trạng thái luôn có chữ. Danh sách dùng thẻ co giãn và xuống dòng cho nội dung dài. Nút đang chờ khóa thao tác trùng. Hộp xác nhận gửi tóm tắt hồ sơ. Duyệt nêu rõ ảnh hưởng tới phiên, từ chối nêu rõ lý do người nộp sẽ thấy. Dùng ConfirmationDialog, hỗ trợ bàn phím và cuộn trong màn hình nhỏ.

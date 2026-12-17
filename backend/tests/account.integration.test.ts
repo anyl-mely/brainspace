@@ -1,3 +1,4 @@
+import { createApplicationRouter } from '../src/modules/instructor-application/routes.js'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -89,6 +90,7 @@ describe.skipIf(!enabled)('M2-A account integration on isolated PostgreSQL', () 
     const verifySession = createSessionVerifier(db, secret)
     app = createApp(config, {
       verifySession,
+      applicationRouter: createApplicationRouter(db, verifySession, storage),
       accountRouter: createAccountRouter(db, secret, verifySession, config, mail, storage),
     })
   }, 30000)
@@ -96,6 +98,9 @@ describe.skipIf(!enabled)('M2-A account integration on isolated PostgreSQL', () 
     if (!db) return
     try {
       await db.registrationRequest.deleteMany({ where: { email: studentEmail } })
+      const own = { applicant: { email: studentEmail } }
+      await db.instructorApplicationEvidence.deleteMany({ where: { application: own } })
+      await db.instructorApplication.deleteMany({ where: own })
       if (adminId) await db.adminAuditLog.deleteMany({ where: { actorId: adminId } })
       if (adminId)
         await db.user.deleteMany({ where: { email: { in: [studentEmail, adminEmail] } } })
@@ -376,6 +381,7 @@ describe.skipIf(!enabled)('M2-A account integration on isolated PostgreSQL', () 
     const verifySession = createSessionVerifier(db, secret)
     app = createApp(config, {
       verifySession,
+      applicationRouter: createApplicationRouter(db, verifySession, storage),
       accountRouter: createAccountRouter(db, secret, verifySession, config, mail, storage),
     })
     const recoveryUnknown = await post('forgot-password', { email: 'missing-account@example.test' })
@@ -498,8 +504,54 @@ describe.skipIf(!enabled)('M2-A account integration on isolated PostgreSQL', () 
       .patch(`/api/v1/admin/users/${persisted.id}`)
       .set('Authorization', auth(adminAccess))
       .send({ role: 'INSTRUCTOR' })
-    expect(promote.status).toBe(200)
-    expect(promote.body.data.role).toBe('INSTRUCTOR')
+    expect(promote.status).toBe(409)
+    expect(promote.body.error.code).toBe('INSTRUCTOR_APPLICATION_REQUIRED')
+    await request(app)
+      .patch('/api/v1/admin/users/' + persisted.id)
+      .set('Authorization', auth(adminAccess))
+      .send({ role: 'INSTRUCTOR', status: 'LOCKED' })
+      .expect(409)
+    await request(app)
+      .get('/api/v1/users/me')
+      .set('Authorization', auth(recoveredAccess))
+      .expect(200)
+    const base = '/api/v1/instructor-applications'
+    const application = await request(app)
+      .post(base)
+      .set('Authorization', auth(recoveredAccess))
+      .send({
+        requestKey: randomUUID(),
+        applicantName: 'Test',
+        education: 'Test',
+        expertise: 'Math',
+        motivation: 'Teach',
+      })
+      .expect(201)
+    const id = application.body.data.id
+    const testImage = await sharp({
+      create: { width: 24, height: 24, channels: 3, background: 'white' },
+    })
+      .png()
+      .toBuffer()
+    await request(app)
+      .post(base + '/' + id + '/evidence')
+      .set('Authorization', auth(recoveredAccess))
+      .field('expectedVersion', '1')
+      .field('requestKey', randomUUID())
+      .field('evidenceType', 'DEGREE')
+      .attach('file', testImage, 'TEST.png')
+      .expect(201)
+    await request(app)
+      .post(base + '/' + id + '/submit')
+      .set('Authorization', auth(recoveredAccess))
+      .send({ expectedVersion: 2, confirmSubmission: true })
+      .expect(200)
+    const approved = await request(app)
+      .post('/api/v1/admin/instructor-applications/' + id + '/decision')
+      .set('Authorization', auth(adminAccess))
+      .send({ expectedVersion: 3, decision: 'APPROVE', reason: 'Checked' })
+      .expect(200)
+    expect(approved.body.data.applicant.role).toBe('INSTRUCTOR')
     expect(
       (await request(app).get('/api/v1/users/me').set('Authorization', auth(recoveredAccess)))
         .status,

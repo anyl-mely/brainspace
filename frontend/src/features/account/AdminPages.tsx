@@ -402,6 +402,12 @@ export function AdminUsersPage() {
       title="Quản lý người dùng"
       description="Tìm kiếm tài khoản, xem thông tin và xác nhận trước khi thay đổi quyền hoặc trạng thái."
     >
+      <Alert tone="info">
+        Học viên chỉ được cấp quyền giảng viên sau khi hồ sơ được duyệt.{' '}
+        <Link className="font-semibold underline" to="/admin/instructor-applications">
+          Duyệt hồ sơ giảng viên
+        </Link>
+      </Alert>
       <Panel>
         <form
           className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-4"

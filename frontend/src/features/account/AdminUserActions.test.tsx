@@ -19,7 +19,7 @@ const select = (name: string) => fireEvent.click(screen.getByRole('menuitem', { 
 afterEach(cleanup)
 
 describe('Admin user action disclosure', () => {
-  it('requests details and promotion or lock via existing callbacks', () => {
+  it('keeps details and lock but removes direct promotion', () => {
     const onDetails = vi.fn()
     const onChange = vi.fn()
     render(
@@ -35,9 +35,7 @@ describe('Admin user action disclosure', () => {
     expect(onDetails).toHaveBeenCalledTimes(1)
     expect(onChange).not.toHaveBeenCalled()
     open()
-    select('Cấp quyền giảng viên')
-    expect(onChange).toHaveBeenLastCalledWith({ role: 'INSTRUCTOR' })
-    open()
+    expect(screen.queryByText('Cấp quyền giảng viên')).toBeNull()
     select('Khóa tài khoản')
     expect(onChange).toHaveBeenLastCalledWith({ status: 'LOCKED' })
   })

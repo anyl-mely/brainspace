@@ -570,3 +570,11 @@ T23 runtime: NOT RUN (chưa có Frontend hoạt động).
 - [Kickoff Issue #2](https://github.com/anyl-mely/brainspace/issues/2) — dependency đã đóng ở thời điểm đối chiếu; không suy ra các đầu ra thiết kế #5 đã nghiệm thu.
 
 Khi có thay đổi route, nghiệp vụ hoặc contract: thống nhất với owner, cập nhật tài liệu/ảnh và PR liên quan; không âm thầm sửa phạm vi MVP, đổi role/enum hoặc đánh dấu test đã chạy. README là tiếng Anh; tài liệu làm việc và review dùng tiếng Việt theo quy ước hiện tại.
+
+## Instructor Application
+
+AUTH-07 dùng [workspace và route có kiểm quyền](../../frontend/src/app/router/app-routes.tsx), không gian học tập cho Học viên và Giảng viên. [Danh sách](../../frontend/src/features/instructor-application/Applications.tsx) tại `/app/instructor-application` hiển thị hướng dẫn, chính sách riêng tư, hồ sơ đang xử lý, lịch sử có bộ lọc và phân trang. Thêm `/:applicationId` để tiếp tục nháp, tải tệp riêng, gỡ, xác nhận gửi hoặc rút. Lưu thay đổi trước khi thêm minh chứng. Chỉ hiện quyền dạy theo phiên đăng nhập. Hồ sơ đã gửi chỉ đọc. Khi bị từ chối, đọc nhận xét và tạo bản mới. Sau phê duyệt đăng nhập lại vào không gian giảng dạy rồi có thể trở về lịch sử.
+
+ADMIN vào `/admin/instructor-applications`, lọc trạng thái, tìm tên hoặc chuyên môn, mở `/:applicationId` để kiểm tra [chi tiết](../../frontend/src/features/instructor-application/Review.tsx), tải minh chứng và nhập lý do trước khi xác nhận. Quản lý người dùng có đường dẫn tới hàng đợi. Không cấp quyền từ danh sách tài khoản. Kiểm tra sự kiện tại `/admin/audit-logs`.
+
+[Đối soát](../../frontend/src/features/instructor-application/operations.ts) giới hạn theo danh tính và vai trò. Chỉ giữ UUID thao tác tạo hoặc upload trong sessionStorage khi chưa rõ kết quả. Dừng tải không bảo đảm server chưa ghi. Kiểm tra kết quả trước khi thử lại. Gửi lại dùng cùng mã, cần chọn lại cùng tệp sau reload. Không tự phát lại quyết định. Khi có xung đột, hiển thị trạng thái mới nhất từ máy chủ. Phiên bị thu hồi yêu cầu đăng nhập lại.

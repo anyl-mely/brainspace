@@ -37,6 +37,17 @@ async function main() {
       row.dimension !== 'vector(768)'
     )
       throw new Error('Unexpected runtime permissions or dimension.')
+    for (const table of [
+      'public.instructor_applications',
+      'public.instructor_application_evidence',
+    ]) {
+      const [grants] = await db.$queryRaw<
+        { allowed: boolean }[]
+      >`SELECT bool_and(has_table_privilege(current_user, ${table}::text, p))
+          AND NOT has_table_privilege(current_user, ${table}::text, 'TRUNCATE,TRIGGER') AS allowed
+         FROM unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) p`
+      if (!grants?.allowed) throw new Error('Unexpected application privileges.')
+    }
     const literal = '[' + Array.from({ length: 768 }, (_, i) => (i === 0 ? 1 : 0)).join(',') + ']'
     const result = await db.$queryRaw<
       { dimensions: number; distance: number }[]

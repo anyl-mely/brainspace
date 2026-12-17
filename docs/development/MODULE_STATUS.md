@@ -44,3 +44,7 @@ Course Enrollment đã có tiến độ theo khóa học và Instructor có th�
 ## Inventory placeholder theo route
 
 `/app/analytics` đã mở cho STUDENT và INSTRUCTOR. [PagePlaceholder](../../frontend/src/components/common/PagePlaceholder.tsx) vẫn hiển thị lỗi điều hướng tại `/forbidden` và catch-all. Các route `/app/quizzes*`, `/app/flashcards*`, `/app/tutor*`, `/app/library*`, `/app/notes*`, `/app/enrollments*` và `/app/paths*` render trang thật và gọi backend. [Workspace navigation](../../frontend/src/components/layout/workspace-navigation.ts) khai báo menu. [Route guards](../../frontend/src/app/router/app-routes.tsx) điều hướng theo role. Backend thực thi quyền trên từng tài nguyên.
+
+## Instructor Application
+
+[AUTH-07 · #79](https://github.com/anyl-mely/brainspace/issues/79) đã triển khai cục bộ trên `feature/instructor-application-verification` từ `d82d39a`. Chờ Team Leader [IA01–IA06](TESTING_GUIDE.md#instructor-application), review độc lập và CI. [Giao diện](../design/UI_DESIGN.md#instructor-application) · [API](../design/API_SPECIFICATION.md#instructor-application) · [Migration và trạng thái](../design/DATABASE_DESIGN.md#instructor-application). AUTH-05 chặn cấp trực tiếp quyền giảng dạy, giữ hạ quyền và quản lý trạng thái. Chỉ xét duyệt thủ công. Chưa xác minh kho bền vững trên máy chủ miễn phí.

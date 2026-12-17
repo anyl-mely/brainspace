@@ -44,7 +44,7 @@ Nguồn: [health route](../../backend/src/modules/health/health.routes.ts), [pro
 | GET `/users/me/avatar/:version` | Bearer, owner và đúng version đang hoạt động | 200 `{contentType:"image/webp",base64}` | 400 UUID lỗi, 404 thiếu hoặc ngoài quyền, 503 storage lỗi |
 | DELETE `/users/me/avatar` | Bearer + Origin | 200 ProfileUser với `avatarUrl:null` | 409 khi xung đột, 429 |
 | GET `/admin/users` | Bearer ADMIN · `page,limit,search,role,status,sort` | 200 trang AdminUser | 400 filter không hợp lệ, 401/403 |
-| PATCH `/admin/users/:id` | Bearer ADMIN · `{role?:"STUDENT"\|"INSTRUCTOR",status?:"ACTIVE"\|"LOCKED",expectedUpdatedAt?}` · có role hoặc status | 200 AdminUser · audit và thu hồi phiên theo thay đổi thực tế | 400 input, 404 target, 409 `CONFLICT` nếu stale hoặc `INVALID_STATE` nếu vi phạm chính sách Admin |
+| PATCH `/admin/users/:id` | Bearer ADMIN · `{role?:"STUDENT"\|"INSTRUCTOR",status?:"ACTIVE"\|"LOCKED",expectedUpdatedAt?}` · có role hoặc status | 200 AdminUser · audit và thu hồi phiên theo thay đổi thực tế | 400 input, 404 target, 409 `INSTRUCTOR_APPLICATION_REQUIRED` nếu cấp trực tiếp từ STUDENT, `CONFLICT` nếu stale hoặc `INVALID_STATE` nếu vi phạm chính sách Admin |
 | GET `/admin/audit-logs` | Bearer ADMIN · `page,limit,action?,actorId?,targetId?,from?,to?` | 200 trang audit gồm ID, createdAt, actor/target ID và tên hiện tại nullable, action, role/status trước và sau | 400 filter sai, 401/403 |
 | GET `/admin/analytics` | Bearer ADMIN | 200 `{users,activeUsers,instructors,courses,documents,aiRequests,aiTokens}` · Documents loại DELETING, AI lấy count/sum từ DB | 401/403 |
 
@@ -813,3 +813,33 @@ Xem DTO, đầu vào, vòng đời, phạm vi quyền và phân trang trong [h�
 | GET | `/admin/course-audit-logs` | Admin | Nhật ký moderation và archive/restore, có actorRole và actorDisplayName |
 
 Account Audit và Course Lifecycle Audit tiếp tục lưu ở hai bảng riêng, nhưng được trình bày trong cùng trang Nhật ký quản trị bằng hai tab. Archive/Restore là soft state transition; không xóa Enrollment hoặc LessonProgress. Restore không tự xuất bản.
+
+## Instructor Application
+
+AUTH-07 dùng tiền tố `/api/v1`, Bearer, envelope chung và `private, no-store`. [Router](../../backend/src/modules/instructor-application/routes.ts) · [Zod](../../backend/src/modules/instructor-application/schemas.ts) · [DTO phía trình duyệt](../../frontend/src/features/instructor-application/data.ts). JSON UTF-8 tối đa 40 KiB. Chỉ nhận các trường nêu dưới đây. GET và DELETE không nhận body. Ký hiệu `O` là `/instructor-applications`, `A` là `/admin/instructor-applications`. ID là UUID. Người học gồm STUDENT và INSTRUCTOR, chỉ đọc hồ sơ của chính mình. Chỉ STUDENT ghi vào O. ADMIN dùng A và chỉ thấy hồ sơ từng nộp.
+
+| Route | Dữ liệu gửi | Kết quả |
+| --- | --- | --- |
+| GET O | page 1–100000, limit 1–100, status mặc định ALL hoặc một trạng thái hồ sơ | 200 trang theo createdAt, id giảm dần |
+| POST O | Thông tin cá nhân và requestKey | 201 chi tiết nháp hoặc bản hiện tại khi trùng khóa |
+| GET O/:id | Không | 200 chi tiết |
+| PATCH O/:id | expectedVersion và ít nhất một trường thông tin | 200 chi tiết nháp |
+| POST O/:id/evidence | multipart gồm file, requestKey, expectedVersion dạng số thập phân, evidenceType là CERTIFICATE, DEGREE hoặc OTHER | 201 biên nhận tệp |
+| GET O/:id/evidence/:file | Không | 200 biên nhận tệp |
+| DELETE O/:id/evidence/:file | Query expectedVersion | 204 rỗng, chỉ nháp |
+| POST O/:id/submit | expectedVersion, confirmSubmission bằng true | 200 chi tiết PENDING sau khi đủ tệp sẵn sàng |
+| POST O/:id/withdraw | expectedVersion, confirmWithdrawal bằng true | 200 chi tiết WITHDRAWN từ DRAFT hoặc PENDING |
+| GET A | page, limit như O, search 1–100 theo tên hoặc chuyên môn, status mặc định PENDING, cho phép ALL, APPROVED, REJECTED, WITHDRAWN | 200 trang theo submittedAt, id giảm dần |
+| GET A/:id | Không | 200 chi tiết cho ADMIN |
+| GET O/:id/evidence/:file/content hoặc A/:id/evidence/:file/content | Không | 200 bytes, MIME đã kiểm, attachment tên theo UUID, nosniff. Kiểm phiên và quyền cả trước và sau đọc |
+| POST A/:id/decision | expectedVersion, decision APPROVE hoặc REJECT, reason bắt buộc 1–1000 | 200 chi tiết. Cùng người duyệt, phiên bản trước quyết định và cùng ý định, lý do được đọc lại mà không thực thi lần hai |
+
+Thông tin gồm `applicantName` 1–100, `education` 1–500, `expertise` 1–300, `motivation` 1–2000, `institution` tối đa 200 và `experience` tối đa 2000. Hai trường cuối mặc định chuỗi rỗng khi tạo. Cắt khoảng trắng, tính độ dài theo UTF-16, loại ký tự điều khiển ngoài tab và xuống dòng, ký tự định dạng ẩn và surrogate lẻ. `expectedVersion` là số nguyên 1–2147483646. Bắt đầu tại 1, tăng khi thay đổi nháp, hoàn tất thêm hoặc gỡ tệp và chuyển trạng thái.
+
+Trang trả `{items,pagination:{page,limit,total}}`, mặc định 1/20. Tóm tắt gồm `id,status,version,applicantName,expertise,createdAt,updatedAt,submittedAt,reviewedAt,withdrawnAt`. Ngày giờ ISO UTC, sự kiện chưa xảy ra là null. Chi tiết thêm các trường thông tin còn lại, `reviewReason,consentAt,evidenceExpired,evidence[]`. ADMIN nhận thêm `applicant:{role,status}` là tài khoản hiện tại và `reviewerId` ở chi tiết. Biên nhận gồm `id,state,evidenceType,mimeType,sizeBytes,createdAt` với READY hoặc PROCESSING. Tệp đã gỡ hoặc hết hạn chỉ trả `{id,state:"REMOVED"}` khi tra biên nhận, ẩn khỏi chi tiết và cấm tải.
+
+Tạo và upload dùng `requestKey` UUIDv4 riêng cho mỗi ý định. [Mã đối soát](../../frontend/src/lib/receipt.ts) là UUIDv8 từ 16 byte đầu SHA-256 của JSON mảng `["instructor-application/v1",userId,requestKey]` hoặc `["instructor-evidence/v1",userId,applicationId,requestKey]` với UUID chữ thường. Sau mất phản hồi, GET đúng ID trước khi gửi lại. Một lần đọc 404 chưa loại trừ ghi muộn. Giữ khóa nếu còn chưa rõ, không phát lại tự động. Quyết định và chuyển trạng thái đối soát bằng GET chi tiết.
+
+Mỗi lần tải một PDF tối đa 100 trang, PNG hoặc JPEG tối đa 12 triệu điểm ảnh. Tối đa 5 MiB mỗi tệp, 3 tệp và 10 MiB mỗi hồ sơ, 20 MiB đang giữ mỗi tài khoản. Hạn mức 3 hồ sơ mới trong 24 giờ, 180 yêu cầu và 20 upload mỗi phút theo IP, 2 upload mỗi tiến trình và một cho mỗi người cùng lúc trong tiến trình.
+
+Lỗi gồm 400 dữ liệu sai, 401 thiếu hoặc hết phiên, 403 sai vai trò hoặc tự duyệt, 404 ngoài phạm vi, 409 xung đột trạng thái hoặc phiên bản, 413 quá lớn, 415 sai định dạng, 429 vượt hạn mức và 503 kho tạm gián đoạn. Duyệt yêu cầu người nộp STUDENT đang ACTIVE và đã xác minh. Tài khoản bị khóa chỉ có thể bị từ chối. `PATCH /admin/users/:id` từ STUDENT sang INSTRUCTOR trả 409 `INSTRUCTOR_APPLICATION_REQUIRED` cả khi kèm status. Giữ hạ quyền và khóa/mở khóa theo AUTH-05.

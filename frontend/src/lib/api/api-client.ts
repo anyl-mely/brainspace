@@ -52,7 +52,9 @@ export async function apiRequest<T>(
 
   headers.set(
     'Accept',
-    binary ? 'application/pdf, text/plain, application/json' : 'application/json',
+    binary
+      ? 'application/pdf, image/jpeg, image/png, text/plain, application/json'
+      : 'application/json',
   )
 
   let body = init.body
