@@ -1,6 +1,6 @@
 # BrainSpace — Frontend
 
-Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite, React Router Data Router, TanStack Query, Tailwind CSS và Zod. Ứng dụng đã có các luồng Account, Course và Admin dùng REST API của Backend.
+SPA React và TypeScript dùng Vite, React Router Data Router, TanStack Query, Tailwind CSS và Zod. Bắt đầu với [hướng dẫn cài đặt](../IMPLEMENTATION_GUIDE.md).
 
 ## Kiến trúc Frontend
 
@@ -36,14 +36,14 @@ Frontend ở checkpoint M1–M2 (`1cd243d`) là React SPA dùng TypeScript, Vite
 
 ## Routing và Authorization
 
-| Route                            | Phạm vi và màn hình                                                                       |
-| -------------------------------- | ----------------------------------------------------------------------------------------- |
-| `/courses`, `/courses/:courseId` | Catalog và chi tiết công khai. Backend quyết định course nào có thể xem                   |
-| `/login`, `/register`            | Guest-only. Các route xác minh OTP, gửi lại mã và đặt lại mật khẩu nằm dưới public layout |
-| `/app/*`                         | STUDENT và INSTRUCTOR. Tổng quan, `/app/enrollments`, khóa học và bài học                 |
-| `/instructor/*`                  | INSTRUCTOR. Danh sách, tạo, chỉnh sửa khóa học và theo dõi tiến độ học viên               |
-| `/admin/*`                       | ADMIN. Dashboard, tài khoản, kiểm duyệt và audit                                          |
-| `/profile`                       | User đã xác thực với role STUDENT, INSTRUCTOR hoặc ADMIN                                  |
+| Route                            | Phạm vi và màn hình                                                                                              |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `/courses`, `/courses/:courseId` | Catalog và chi tiết công khai. Backend quyết định course nào có thể xem                                          |
+| `/login`, `/register`            | Guest-only. Các route xác minh OTP, gửi lại mã và đặt lại mật khẩu nằm dưới public layout                        |
+| `/app/*`                         | STUDENT và INSTRUCTOR học, quản lý tài liệu, luyện tập và xem phân tích. Chỉ STUDENT có thể nộp hồ sơ giảng viên |
+| `/instructor/*`                  | INSTRUCTOR. Danh sách, tạo, chỉnh sửa khóa học và theo dõi tiến độ học viên                                      |
+| `/admin/*`                       | ADMIN xem Dashboard, quản trị tài khoản, xét hồ sơ, duyệt khóa học và xem audit                                  |
+| `/profile`                       | User đã xác thực với role STUDENT, INSTRUCTOR hoặc ADMIN                                                         |
 
 `GuestOnlyRoute` và `ProtectedRoute` điều phối điều hướng. Backend thực thi role, ownership, enrollment và quyền trên tài nguyên. [Route tree](src/app/router/app-routes.tsx) · [Role policy](src/features/auth/auth-policy.ts)
 
@@ -62,34 +62,13 @@ Dùng Tailwind CSS, UI primitives và layout dùng chung. `ActionMenu` và `Conf
 
 ## Development và Testing
 
-Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest](package.json). Chuẩn bị API local và khai báo `VITE_API_BASE_URL` theo [Implementation Guide](../IMPLEMENTATION_GUIDE.md#4-frontend). Dùng cùng hostname cho Frontend và API trong development để refresh cookie hoạt động theo cấu hình same-site. Chạy các lệnh trong `frontend/`:
-
-| Lệnh                                                | Mục đích                                                             |
-| --------------------------------------------------- | -------------------------------------------------------------------- |
-| `npm ci`                                            | Cài dependencies theo lockfile                                       |
-| `npm run dev`                                       | Khởi động Vite development server. Mặc định dùng localhost cổng 5173 |
-| `npm run test`                                      | Chạy automated tests với Vitest                                      |
-| `npm run test -- src/app/router/AppRouter.test.tsx` | Chạy test cây route và guards                                        |
-| `npm run check`                                     | Format check, lint, typecheck, test và build                         |
-| `npm run build` rồi `npm run preview`               | Kiểm tra bản build tại local                                         |
+Trong `frontend/`, dùng `npm run dev` để phát triển, `npm run check` cho định dạng, lint, TypeScript, test và build. Chạy riêng `npm run test -- src/app/router/AppRouter.test.tsx` để kiểm điều hướng. `npm run preview` phục vụ bản đã build.
 
 Public layout có công cụ chẩn đoán development gọi liveness của Backend. Test router và component có mocks. Nghiệm thu phiên browser, điều hướng editor và luồng gửi/nhận OTP cần môi trường chạy thực tế. [PublicLayout](src/layouts/PublicLayout.tsx) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
 
 ### Khởi động local bằng Git Bash
 
-Mở hai terminal tại thư mục gốc repo sau khi đã cấu hình `backend/.env.local-db` bằng role `brainspace_app`. Chạy Backend ở terminal thứ nhất.
-
-```bash
-cd backend && PORT=3000 CLIENT_URL=http://localhost:5173,http://127.0.0.1:5173 node --env-file=.env.local-db --watch --import tsx src/server.ts
-```
-
-Chạy Frontend ở terminal thứ hai.
-
-```bash
-cd frontend && VITE_API_BASE_URL=http://localhost:3000/api/v1 npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
-```
-
-Mở [Dashboard qua localhost](http://localhost:5173/app) hoặc [Dashboard qua IPv4](http://127.0.0.1:5173/app). Dùng cùng một địa chỉ trong suốt phiên vì hai hostname có cookie riêng. Vite gọi trực tiếp API. Với hai địa chỉ HTTP local này, [cấu hình Frontend](src/lib/env.ts) chọn hostname API theo trang đang mở khi chạy development. Backend kiểm tra chính xác từng origin trong `CLIENT_URL` cho cả CORS và các thao tác xác thực. Sau khi đăng nhập, tải lại `/app` để kiểm tra khôi phục phiên.
+Làm theo [khởi động API](../IMPLEMENTATION_GUIDE.md#3-postgresql-prisma-và-backend) và [Vite ở terminal thứ hai](../IMPLEMENTATION_GUIDE.md#4-frontend). Dùng cùng hostname trong phiên. [Cấu hình client](src/lib/env.ts) chuẩn hóa hai hostname loopback khi chạy Vite dev.
 
 ## Instructor Application
 

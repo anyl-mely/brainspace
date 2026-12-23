@@ -1,6 +1,8 @@
 # Shared AI Service
 
-[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 trong kế hoạch M3 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ trên nền PR #61. [server.ts](../../backend/src/server.ts) nối Library #25, Tutor #27, Learning Path #28, Quiz #29 và Flashcards #30 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
+[Issue #26](https://github.com/anyl-mely/brainspace/issues/26) · AI-03 · [AI-05, BR-11 và NFR-05](../../FUNCTIONAL_SPECIFICATION.md). Đây là dịch vụ nội bộ đã tích hợp qua PR #62 và các module sử dụng. [server.ts](../../backend/src/server.ts) nối Library #25, Tutor #27, Learning Path #28, Quiz #29 và Flashcards #30 khi được phép. Không cần khóa Gemini để chạy CRUD. [Spike #8](../design/RAG_PROVIDER_SPIKE.md) cung cấp baseline kỹ thuật, chạy độc lập với Backend.
+
+**Điểm vào khi chạy local.** [aiConsumers](../../backend/src/modules/ai/index.ts) trả về tập rỗng khi `NODE_ENV=test` hoặc cả năm cờ đều tắt. Một cờ bằng `1` chỉ yêu cầu khởi tạo chức năng đó. [Cấu hình](../../backend/src/modules/ai/ai-config.ts) còn kiểm tra provider, khóa, xác nhận free tier, model, chiều và giới hạn. Khi cấu hình lỗi, API có thể vẫn chạy được CRUD. Readiness chỉ xác nhận DB. Xem [cờ theo chức năng](../../backend/README.md#shared-ai-service) và [điều kiện truyền dữ liệu](#quyền-riêng-tư-và-điều-kiện-bật).
 
 ## Contract cho module sử dụng
 

@@ -1,6 +1,6 @@
 # Hướng dẫn kiểm thử và chất lượng
 
-**Đối chiếu CI và hành trình tích hợp tại `6ae22bb`.** Các số liệu từng đợt trước giữ theo mốc ghi tại mỗi mục. Ma trận T01–T26 bên dưới là kế hoạch nghiệm thu sản phẩm. Source M1–M2 đã có unit, component và integration tests. Tài liệu ghi cấu hình và coverage quan sát từ assertions. Kết quả chạy phải có run ID/checkout và bằng chứng. Trạng thái phân biệt PASS, FAIL, BLOCKED, SKIPPED và NOT RUN. Xem [Đặc tả chức năng](../../FUNCTIONAL_SPECIFICATION.md).
+Mốc mã công khai `cce1870` bao gồm bộ kiểm thử tích hợp [#37](E2E_TEST_REPORT.md) trên nền `6ae22bb`. Xem [cách chạy từ clone sạch](../../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates). Mỗi kết quả bên dưới chỉ áp dụng cho phiên bản và môi trường đã ghi. Ma trận T01–T26 là kế hoạch nghiệm thu của [đặc tả](../../FUNCTIONAL_SPECIFICATION.md). Phân biệt PASS, FAIL, BLOCKED, SKIPPED và NOT RUN.
 
 ## 1. Các lớp kiểm thử
 
@@ -11,7 +11,7 @@
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
 - **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng 13 suite Account, Instructor Application, Course, Learning Path, Library, Document Processing, Embedding, Tutor, Flashcard, Quiz, Analytics, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
-| Phạm vi M1–M2 | Test đã có trong source | Bằng chứng cần chạy riêng |
+| Phạm vi kiểm tra | Test đã có trong source | Bằng chứng cần chạy riêng |
 |---|---|---|
 | Foundation / routing | [HTTP liveness](../../backend/tests/app.test.ts), [readiness với DB probe giả lập và kiểm phiên](../../backend/tests/auth-foundation.test.ts), [frontend routes](../../frontend/src/app/router/AppRouter.test.tsx), [client contracts](../../frontend/src/lib/api/api-client.contract.test.ts) | Clone smoke với DB đang chạy và điều hướng browser |
 | Account / Admin | [OTP unit](../../backend/tests/otp.test.ts), [SMTP transport giả lập](../../backend/tests/account-mail.test.ts), [HTTP OTP với DB giả lập](../../backend/tests/account-otp-delivery.test.ts), [Account DB với mail sender giả lập](../../backend/tests/account.integration.test.ts), [OTP UI](../../frontend/src/features/account/EmailPages.test.tsx), [avatar](../../backend/tests/avatar-storage.test.ts), [Admin UI](../../frontend/src/features/account/AdminExperience.test.tsx) | SMTP thật, responsive, keyboard và native focus |
@@ -22,7 +22,26 @@
 | Document Processing Core | [PDF, TXT và chunking](../../backend/tests/document-processing.test.ts), [worker và retry](../../backend/tests/document-processing.integration.test.ts) | [T09, T10, T22, T23](#document-processing-core) · [Chrome](../../frontend/tests/library.browser.mjs) |
 | Smart Notes Core | [Backend unit](../../backend/tests/notes.test.ts), [API với PostgreSQL](../../backend/tests/notes.integration.test.ts), [Frontend](../../frontend/src/features/notes/Notes.test.tsx) | [LIB-05 và BR-06](#smart-notes-core) · [Chrome](../../frontend/tests/notes.browser.mjs) |
 | Shared AI Service | [Unit và SDK với mock HTTP](../../backend/tests/ai.test.ts), [PostgreSQL](../../backend/tests/ai.integration.test.ts) | [AI-03](#shared-ai-service) · xác minh tier và smoke provider thật riêng |
-| RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · product integration cần test riêng khi có |
+| RAG | [Spike tests](../../spikes/rag-provider/tests) và lịch sử [Spike evidence](../design/RAG_PROVIDER_SPIKE.md) | Đánh giá live provider/quota với fixture được phép · xem thêm các suite Embedding và Tutor trong ứng dụng |
+
+**Phạm vi CI.** Ca đánh chỉ mục dài trong [embedding.integration.test.ts](../../backend/tests/embedding.integration.test.ts) còn cần `BRAINSPACE_LONG_INDEX_TEST=1` trên DB test riêng. [Runner trình duyệt](../../frontend/tests/e2e-journeys.browser.mjs) chạy độc lập với ba job. Khi ghi bằng chứng E02, kiểm tra cả tham số bộ lọc trong URL [chi tiết tài liệu](../../frontend/src/features/library/library-data.ts). Ghi riêng lane OFF và MOCK, điểm dừng và các bước chưa chạy.
+
+**Kiểm tra lại ngày 23/12/2026, Windows, mã `cce1870`.** Hai lượt `--smoke` trên DB test mới (OFF, MOCK) dừng ở E02 sau khi lọc theo tiêu đề và thẻ. Runner chờ khớp tuyệt đối `href` ở dòng 450, trong khi [LibraryList](../../frontend/src/features/library/LibraryList.tsx) dùng liên kết có thể kèm query. Cần đối chiếu DOM thực tế khi tái hiện. Các bước nghiệp vụ tiếp theo chưa chạy trong hai lượt này. E07 báo không còn dữ liệu thử. Giữ nguyên [kết quả lịch sử](E2E_TEST_REPORT.md).
+
+### Hồi quy E02 sau khi lọc tài liệu
+
+**Ngày 23/12/2026 · [PR #83](https://github.com/anyl-mely/brainspace/pull/83) · [commit `66e8a3b`](https://github.com/anyl-mely/brainspace/commit/66e8a3bc2f31280d446a7d7c719353db8f2736b4).** Kết quả dưới đây thuộc nhánh `test/41-library-filter-regression`. Khi đối chiếu, `main` và nhánh tài liệu #82 vẫn dùng runner tại `cce1870`. Bản sửa chỉ thay test và chưa merge vào `main`.
+
+Ở bản nền, liên kết cũ có thể khớp trước khi danh sách lọc tải xong. Khi API trả 200 với đúng một tài liệu và giao diện đã cập nhật, [liên kết chi tiết](../../frontend/src/features/library/library-data.ts) giữ `search` và `tagId`. Selector cũ chỉ chấp nhận đường dẫn không có query nên hết 8 giây chờ. Bản sửa đợi đúng GET đã lọc, kiểm tra phản hồi, ID, tiêu đề, thẻ và liên kết hiển thị. Thứ tự hai tham số có thể thay đổi. Timeout vẫn là 8 giây.
+
+| Chrome trên Windows, PostgreSQL 17 + pgvector cô lập | `--smoke` | `--matrix` | Dọn dữ liệu E07 |
+|---|---|---|---|
+| OFF · tắt AI | PASS E01–E07 | PASS E01–E07 | `remaining=0` cả hai lượt |
+| MOCK · giả lập provider | PASS E01–E07 | PASS E01–E07 | `remaining=0` cả hai lượt |
+
+Để tái hiện, dùng đúng commit trên và [hướng dẫn E01–E07](#hành-trình-tích-hợp-e01e07). Chạy thêm `run_journey OFF --matrix` trong cùng subshell với ba lệnh mẫu. Ma trận gồm 320, 390, 768, 1280 và 1440 px. Cả 13 ca đối chứng ngoài repo cho kết quả mong đợi, gồm sai ID, sai bộ lọc, dữ liệu cũ và đảo thứ tự query.
+
+**Giới hạn.** Bốn lượt đều ghi nhận `external=0`, `pageerror=0` và cảnh báo `HydrateFallback`. Năm suite DB liên quan đạt 102 test, SKIPPED một ca lập chỉ mục dài. Chưa chạy toàn bộ T01–T26 của [#41](https://github.com/anyl-mely/brainspace/issues/41), chưa kiểm thử production, Gemini hoặc email thật. CI chạy riêng với E2E trên Chrome.
 
 ### Bằng chứng CI M2
 

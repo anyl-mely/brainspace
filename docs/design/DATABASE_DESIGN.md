@@ -1,15 +1,15 @@
 # Thiết kế cơ sở dữ liệu — BrainSpace 1.0
 
-PostgreSQL + pgvector; đây là sơ đồ quan hệ thực thể (ERD) ở mức logic, **chưa phải migration/schema đã chạy**. Cả nhóm cần chốt kiểu dữ liệu, chỉ mục (index), cách xử lý khóa ngoại (FK actions) và giao dịch (transaction). Đề xuất dùng UUID làm khóa chính (PK), lưu các mốc thời gian theo UTC; không lưu riêng tiến độ nếu có thể tính từ dữ liệu gốc.
+Mã công khai tại `cce1870` dùng PostgreSQL 17 với pgvector. [Prisma](../../backend/prisma/schema.prisma) có 33 model, [11 migration SQL](../../backend/prisma/migrations) gồm cả các ràng buộc ngoài Prisma. ERD mô tả quan hệ nghiệp vụ chính. Xem SQL để xác định FK, index có điều kiện và quy tắc xóa.
 
-**Bổ sung theo schema M1–M2 tại `1cd243d`.** Nguồn vật lý là [Prisma schema](../../backend/prisma/schema.prisma) và [SQL migrations](../../backend/prisma/migrations). M2 thêm email verification, registration gate và OTP, account audit, Course moderation và Course lifecycle audit. Model Roadmap có trong DB foundation nhưng trạng thái nghiệp vụ phụ thuộc route/service tương ứng.
+[Khởi tạo DB](../../IMPLEMENTATION_GUIDE.md#3-postgresql-prisma-và-backend) tách role migration và role ứng dụng. [Kiểm tra quyền](../../backend/scripts/verify-db.ts) xác nhận role, quyền tạo đối tượng, quyền đọc lịch sử migration và chiều embedding. Đối chiếu [trạng thái module](../development/MODULE_STATUS.md) trước khi suy ra tính năng từ bảng.
 
 | Phạm vi | Ràng buộc hiện hành |
 |---|---|
 | Registration và recovery | RegistrationRequest có PK email, tokenHash unique và index expiresAt. AccountEmailToken có unique userId/purpose, FK Session/AccountEmailToken đến User theo cascade |
 | Audit | AdminAuditLog và CourseModerationLog giữ UUID lịch sử độc lập FK. Course lifecycle SQL kiểm các cặp trạng thái hợp lệ và lưu actor role. Service ghi event cùng transaction với thay đổi thành công |
 | Curriculum và progress | Course/Chapter và Chapter/Lesson cascade. LessonProgress unique theo enrollmentId/lessonId và Restrict ở FK lesson. Enrollment unique theo userId/courseId và Restrict theo course. Xóa curriculum kiểm từng dependency trên Lesson trong DRAFT, còn archive/restore giữ nguyên enrollment và progress |
-| Vector | Initial migration tạo extension `vector`. DocumentChunk dùng `vector(768)` nullable. Product retrieval chưa được mount, spike tìm kiếm cosine trên fixtures độc lập |
+| Vector | DocumentChunk có `vector(768)` nullable. [Truy xuất trong ứng dụng](../../backend/src/modules/library/retrieval.service.ts) giới hạn theo chủ, tài liệu READY và model. [Spike](RAG_PROVIDER_SPIKE.md) chạy riêng |
 
 ## Nhật ký chuyển bài học
 
@@ -59,7 +59,13 @@ erDiagram
     TOPICS ||--o{ FLASHCARDS : identifies
     FLASHCARDS ||--o{ FLASHCARD_REVIEWS : tracks
     USERS ||--o{ LEARNING_SESSIONS : records
+    USERS ||--o{ ACCOUNT_EMAIL_TOKENS : requests
+    USERS ||--o{ INSTRUCTOR_APPLICATIONS : submits
+    INSTRUCTOR_APPLICATIONS ||--o{ INSTRUCTOR_APPLICATION_EVIDENCE : attaches
+    ADMIN_AUDIT_LOGS o|--o| INSTRUCTOR_APPLICATIONS : records_approval
 ```
+
+RegistrationRequest tồn tại trước khi tạo User. CourseModerationLog và CourseContentEvent giữ ID lịch sử độc lập. Sơ đồ không nối các ID này thành FK. [Xét hồ sơ](#instructor-application) mô tả liên kết audit khi duyệt và giới hạn minh chứng.
 
 ## Thực thể và ràng buộc
 
@@ -174,9 +180,9 @@ Khi xóa tài liệu, DELETING chặn ngay việc dùng nguồn. FK SET NULL gi�
 
 ## Tìm kiếm vector và quản lý migration
 
-Chỉ tạo extension pgvector trên cơ sở dữ liệu có hỗ trợ. Chọn số chiều embedding và toán tử đo độ tương đồng phù hợp với provider; ban đầu dùng tìm kiếm chính xác (exact search) cho dữ liệu nhỏ, bổ sung chỉ mục phù hợp sau khi đo hiệu năng (benchmark). Chỉ dùng SQL có tham số; kết hợp với bảng tài liệu để kiểm tra chủ sở hữu hiện tại và trạng thái READY trước khi truy xuất. Không truy xuất dữ liệu của nhiều người dùng rồi mới lọc ở Frontend. Bảo đảm không trộn embedding khác model hoặc số chiều.
+Ứng dụng dùng vector 768 chiều và tìm kiếm cosine trong [retrieval](../../backend/src/modules/library/retrieval.service.ts). Cần benchmark trước khi thêm chỉ mục gần đúng. Dùng SQL có tham số, kết hợp với bảng tài liệu để kiểm tra chủ sở hữu hiện tại và trạng thái READY trước khi truy xuất. Không truy xuất dữ liệu của nhiều người dùng rồi mới lọc ở Frontend. Bảo đảm không trộn embedding khác model hoặc số chiều.
 
-Quy trình migration: PR thiết kế → chạy migration phát triển trên cơ sở dữ liệu tách biệt → review SQL → kiểm thử seed → staging → triển khai production sau khi được duyệt. Seed các khóa học, lộ trình, tài liệu và câu hỏi mẫu có quyền sử dụng cho demo; không dùng dữ liệu cá nhân thật. Thông tin xác thực cơ sở dữ liệu được giữ trong biến môi trường. Cập nhật ERD và Prisma schema cuối cùng sau khi việc triển khai đã được kiểm chứng.
+[Seed local](../../backend/prisma/seed.ts) tạo tài khoản mẫu cho ba vai trò. Fixture hành trình được tạo riêng trong [bộ test](../../frontend/tests/journey-fixture.mjs). Quy trình đề nghị cho migration mới gồm review SQL, chạy trên DB tách biệt, kiểm tra dữ liệu, quyền và phục hồi trước khi xin duyệt triển khai. Giữ credential ngoài Git.
 
 ## 4. Quyết định triển khai M1 — Issue #3
 

@@ -1,6 +1,6 @@
 # BrainSpace — Backend
 
-Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Express 5, TypeScript và Zod. REST API chạy dưới `/api/v1`. Hợp đồng request/response và mã lỗi nằm trong [API Specification](../docs/design/API_SPECIFICATION.md#hợp-đồng-hiện-hành-m1m2).
+API Express 5 viết bằng TypeScript, dùng Zod và Prisma. [Hợp đồng REST](../docs/design/API_SPECIFICATION.md) mô tả `/api/v1`. Xem [cách chạy từ clone mới](../IMPLEMENTATION_GUIDE.md) trước khi khởi động.
 
 ## Kiến trúc Backend
 
@@ -17,7 +17,7 @@ Backend ở checkpoint M1–M2 (`1cd243d`) là một modular monolith dùng Expr
 | [Tutor](src/modules/tutor)                 | Hội thoại riêng, hỏi đáp, lịch sử và kiểm lại trích dẫn                                                                                               |
 | [Quiz](src/modules/quiz)                   | Soạn 1–20 câu, [nháp AI](../docs/design/API_SPECIFICATION.md#quiz-core) và [chấm điểm](../docs/design/API_SPECIFICATION.md#quiz-attempts)             |
 | [Flashcards](src/modules/flashcard)        | Bộ thẻ riêng, chủ đề dùng chung với lộ trình, bản nháp AI và [lịch ôn cố định](../docs/design/API_SPECIFICATION.md#ôn-tập-thẻ-ghi-nhớ) độc lập với AI |
-| [Shared AI Service](src/modules/ai)        | Dịch vụ nội bộ cho generation, structured output, embedding và quota theo phiên đã xác thực                                                           |
+| [Shared AI Service](src/modules/ai)        | Dịch vụ nội bộ cho generation, structured output, embedding và quota theo người dùng đã xác thực                                                      |
 | [Health](src/modules/health)               | Lớp vận hành. Health router phục vụ HTTP liveness và Express app cung cấp DB readiness                                                                |
 
 [Lịch sử và luyện lại](../docs/design/API_SPECIFICATION.md#quiz-results) dùng cùng module Quiz. GET lịch sử chỉ trả tóm tắt theo chủ lượt. POST luyện lại tạo lượt riêng từ snapshot đã nộp và dùng lại quy trình chấm trên server. [Kiểm thử T17](../docs/development/TESTING_GUIDE.md#quiz-results).
@@ -36,7 +36,7 @@ Giữ `AI_DOCUMENT_INDEXING_ENABLED=0`, `AI_TUTOR_ENABLED=0`, `AI_FLASHCARD_GENE
 
 - Đăng ký và khôi phục mật khẩu dùng OTP email. Backend giữ challenge dưới dạng hash và đổi mã hợp lệ lấy grant dùng một lần. Grant được giới hạn theo mục đích. Chính sách hết hạn, cooldown và giới hạn thử mã nằm trong [M2 Auth](../docs/milestones/m2/M2_AUTH.md).
 - Login tạo phiên, trả access JWT ngắn hạn và đặt refresh cookie HttpOnly. Refresh xoay token được lưu dưới dạng hash. Mỗi request Bearer xác minh JWT và kiểm session còn hiệu lực, tài khoản ACTIVE và email đã xác thực trong DB. Logout, thao tác mật khẩu và thay đổi quyền/trạng thái tài khoản có thể thu hồi phiên theo từng chính sách. [Session verifier](src/modules/auth/session-verifier.ts) · [Account service](src/modules/account/account.service.ts)
-- Account cung cấp hồ sơ cá nhân và avatar. Admin có danh sách, lọc, đổi role/status và nhật ký thay đổi tài khoản. Các thay đổi quản trị có audit trong cùng transaction. [Account routes](src/modules/account/account.routes.ts) · [M2 Admin](../docs/milestones/m2/M2_ADMIN.md)
+- Account quản lý hồ sơ và avatar. Admin lọc, khóa, mở khóa và kiểm tra nhật ký. Cấp quyền giảng viên mới đi qua [xét hồ sơ](#instructor-application).
 
 ## Knowledge Library Core
 
@@ -68,7 +68,7 @@ Compose local dùng PostgreSQL 17 + pgvector. Development dùng `brainspace_dev`
 ## SMTP và Object Storage
 
 - **SMTP:** Nodemailer gửi OTP cho đăng ký và khôi phục mật khẩu. Development có thể dùng Mailpit. Production cần SMTP relay ngoài loopback, sender và xác thực. HTTP 202 xác nhận tiếp nhận yêu cầu. Đối chiếu header `X-Request-Id` với trường `requestId` trong diagnostics để phân biệt bỏ qua, thử gửi, relay chấp nhận và thất bại. [Mailer](src/modules/account/account-mail.ts) · [Mailpit Compose](compose.mail.yaml) · [Kiểm thử và tra cứu log OTP](../docs/development/TESTING_GUIDE.md#kiểm-thử-và-tra-cứu-log-email-otp)
-- **Object Storage:** Avatar dùng adapter filesystem private. Development mặc định lưu dưới `uploads/objects` khi chạy từ `backend/`. Test dùng thư mục tạm riêng. Production yêu cầu `STORAGE_LOCAL_ROOT` là đường dẫn tuyệt đối tới storage private lưu trữ bền vững. Avatar được phục vụ qua API yêu cầu Bearer và kiểm chủ sở hữu. [Storage adapter](src/storage/object-storage.ts) · [Profile Storage](../docs/milestones/m2/M2_PROFILE_STORAGE.md)
+- **Object Storage:** Avatar, tài liệu và minh chứng dùng adapter filesystem private. Development mặc định lưu dưới `uploads/objects` khi chạy từ `backend/`. Test dùng thư mục tạm riêng. Production yêu cầu `STORAGE_LOCAL_ROOT` là đường dẫn tuyệt đối tới storage private lưu trữ bền vững. Avatar được phục vụ qua API yêu cầu Bearer và kiểm chủ sở hữu. [Storage adapter](src/storage/object-storage.ts) · [Profile Storage](../docs/milestones/m2/M2_PROFILE_STORAGE.md)
 
 ## Health và Readiness
 
@@ -83,17 +83,9 @@ Hai endpoint thuộc lớp vận hành và không yêu cầu Bearer.
 
 ## Development và Testing
 
-Dùng Node.js và npm theo [version pin](../.node-version) và [package manifest](package.json). Chuẩn bị PostgreSQL, áp dụng migrations cho đúng DB local và nạp cấu hình Development theo [Implementation Guide](../IMPLEMENTATION_GUIDE.md#3-postgresql-prisma-và-backend). Chạy các lệnh trong `backend/`:
+[Cài đặt và chạy](../IMPLEMENTATION_GUIDE.md#3-postgresql-prisma-và-backend) · [DB test độc lập](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
 
-| Lệnh                                | Mục đích                                                      |
-| ----------------------------------- | ------------------------------------------------------------- |
-| `npm ci`                            | Cài dependencies theo lockfile                                |
-| `npm run dev`                       | Khởi động API development. Hook `predev` tạo Prisma Client    |
-| `npm run test`                      | Chạy Vitest. Sáu suite DB mặc định bị skip                    |
-| `npm run test -- tests/otp.test.ts` | Chạy unit tests của OTP                                       |
-| `npm run check`                     | Prisma validate, format check, lint, typecheck, test và build |
-
-API local mặc định dùng `http://localhost:3000/api/v1`. Các suite Account, Course, Learning Path, Library, Document Processing, Embedding, Tutor, Flashcards, Quiz, Notes và AI cần `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Dùng hướng dẫn DB test và bằng chứng CI riêng với nghiệm thu trình duyệt hoặc SMTP thật. [Thiết lập DB test](../IMPLEMENTATION_GUIDE.md#5-testing-và-quality-gates) · [Testing Guide](../docs/development/TESTING_GUIDE.md)
+Tại `backend/`, `npm run dev` và `npm run build` tạo Prisma Client qua hook tương ứng. `npm start` chạy `dist/server.js` sau build. `npm run check` kiểm Prisma, định dạng, lint, TypeScript, test và build. Vitest mặc định bỏ qua 13 suite DB. Có thể chạy riêng `npm run test -- tests/otp.test.ts` mà không gửi email.
 
 ## Instructor Application
 
