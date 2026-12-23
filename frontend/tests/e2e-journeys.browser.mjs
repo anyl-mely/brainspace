@@ -443,11 +443,36 @@ test('INT-01 ' + lane + ' ' + mode, async (t) => {
     await go('library')
     await fill('Tìm theo tiêu đề', 'React')
     await select('Thẻ phân loại', { label: 'React TEST' })
-    await btn('Áp dụng').click()
-    await area
-      .locator('a[href="/app/library/' + docId + '"]')
-      .first()
-      .waitFor()
+    // The unfiltered list can still show this document while the filter request is pending.
+    const matchesFilters = ({ searchParams }) =>
+      searchParams.size === 2 &&
+      searchParams.get('search') === 'React' &&
+      searchParams.get('tagId') === tag.id
+    const [filtered] = await Promise.all([
+      a.waitForResponse((r) => {
+        const url = new URL(r.url())
+        return (
+          r.request().method() === 'GET' &&
+          url.origin === apiOrigin &&
+          url.pathname === '/api/v1/documents' &&
+          matchesFilters(url)
+        )
+      }),
+      btn('Áp dụng').click(),
+    ])
+    assert.equal(filtered.status(), 200)
+    const { items } = await data(filtered)
+    assert.deepEqual(
+      items.map((item) => item.id),
+      [docId],
+    )
+    assert.equal(items[0].title, 'React TEST')
+    assert(items[0].tags.some((t) => t.id === tag.id))
+    const detail = area.locator('a[href^="/app/library/' + docId + '?"]')
+    await detail.waitFor()
+    const target = new URL(await detail.getAttribute('href'), origin)
+    assert.equal(target.pathname, '/app/library/' + docId)
+    assert(matchesFilters(target))
     phase = 'E02 notes'
     await go('notes/new')
     await fill('Tiêu đề', 'Ghi chú TEST')
