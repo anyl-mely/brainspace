@@ -4,14 +4,14 @@ Hướng dẫn chạy mã công khai từ clone mới. Mục 1–4 dành cho ng�
 
 ## 1. Chuẩn bị môi trường
 
-Dùng Bash hoặc Git Bash, Git, Docker với Compose hỗ trợ `--wait`, Node.js `24.23.0` và npm `11.21.3` theo [version pin](.node-version) và [manifest](backend/package.json). Dùng terminal sạch, không nạp biến DB, email hay AI từ môi trường khác. Hai tùy chọn Git dưới đây giữ LF ngay cả với tệp `.mjs` dùng `text=auto` trên Windows.
+Dùng Bash hoặc Git Bash, Git, Docker với Compose hỗ trợ `--wait`, Node.js `24.23.0` và npm `11.21.3` theo [version pin](.node-version) và [manifest](backend/package.json). Dùng terminal sạch, không nạp biến DB, email hay AI từ môi trường khác. Đặt hai tùy chọn `-c` sau `clone` để Git lưu cấu hình trong repo mới. Trên Windows, các tệp văn bản dùng `text=auto` như `frontend/tests/learning-path.browser.mjs` sẽ giữ LF cả khi Git tạo lại tệp sau khi chuyển nhánh. Cấu hình Git toàn cục vẫn giữ nguyên.
 
 ```bash
 git --version
 node --version
 npm --version
 docker compose version
-git -c core.autocrlf=false -c core.eol=lf clone https://github.com/anyl-mely/brainspace.git
+git clone -c core.autocrlf=false -c core.eol=lf https://github.com/anyl-mely/brainspace.git
 cd brainspace
 (cd backend && npm ci)
 (cd frontend && npm ci)

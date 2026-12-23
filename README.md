@@ -62,7 +62,7 @@ Sơ đồ mô tả [mã công khai](backend/src/server.ts). Mặc định AI t�
 Cần Git, Node.js `24.23.0`, npm `11.21.3` và Docker Compose. Dùng Bash hoặc Git Bash.
 
 ```bash
-git -c core.autocrlf=false -c core.eol=lf clone https://github.com/anyl-mely/brainspace.git
+git clone -c core.autocrlf=false -c core.eol=lf https://github.com/anyl-mely/brainspace.git
 cd brainspace
 (cd backend && npm ci)
 (cd frontend && npm ci)
