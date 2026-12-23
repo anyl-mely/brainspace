@@ -8,6 +8,7 @@ Mốc mã công khai `cce1870` bao gồm bộ kiểm thử tích hợp [#37](E2E
 - **Integration test:** API kết nối DB kiểm thử riêng, xác thực/ownership, transaction và ràng buộc unique.
 - **Kiểm thử AI:** dùng mock provider cho các test cần kết quả xác định; đánh giá riêng với provider thật.
 - **E2E thủ công hoặc Playwright:** [E01–E07](#hành-trình-tích-hợp-e01e07) bao gồm hành trình học và đăng ký giảng viên, duyệt khóa học, ghi danh, tiến độ.
+- **INT-02 · #38:** [Bằng chứng hiện có và các ca kiểm tra tính toàn vẹn dữ liệu](SECURITY_DATA_INTEGRITY_REPORT.md). Phân biệt kết quả CI của nhánh nền với kết quả chạy bản vá.
 - **Giao diện:** desktop/mobile, bàn phím và các trạng thái loading/error/empty/success.
 - **CI** có ba job Frontend, Backend và RAG spike. Backend chạy Quality Gate rồi tạo PostgreSQL test cô lập, migrate/grant/seed/verify và chạy riêng 13 suite Account, Instructor Application, Course, Learning Path, Library, Document Processing, Embedding, Tutor, Flashcard, Quiz, Analytics, AI và Notes với `BRAINSPACE_RUN_DB_TESTS=1`. Vitest mặc định bỏ qua các suite DB này. Spike chạy Quality Gate và extract/chunk fixtures. Workflow không triển khai ứng dụng hay gọi live SMTP/Gemini. Xem [CI](../../.github/workflows/ci.yml).
 
