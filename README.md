@@ -13,7 +13,9 @@
 |---|---|
 | ![Lộ trình React mẫu với hai trong bốn nhiệm vụ đã hoàn thành](docs/images/learning-path.png) | ![Chi tiết PDF React mẫu với thẻ phân loại, văn bản trích xuất và nút hỏi Gia sư](docs/images/library.png) |
 
-Ảnh chụp từ [hành trình E02](frontend/tests/e2e-journeys.browser.mjs) trên máy thử với dữ liệu tổng hợp và provider MOCK, trước [bước lọc cần kiểm tra lại](docs/development/TESTING_GUIDE.md#1-các-lớp-kiểm-thử). [Báo cáo #37](docs/development/E2E_TEST_REPORT.md) ghi riêng kết quả của đợt chạy ngày 17/12/2026.
+Ảnh chụp từ [hành trình E02](frontend/tests/e2e-journeys.browser.mjs) với dữ liệu tổng hợp và provider MOCK. [Báo cáo #37](docs/development/E2E_TEST_REPORT.md) ghi kết quả ngày 17/12/2026.
+
+Ngày 23/12/2026, bản sửa kiểm thử E02 trong [PR #83](https://github.com/anyl-mely/brainspace/pull/83) tại `66e8a3b` đã qua E01–E07 ở cả OFF và MOCK, với `--smoke` và `--matrix`. Kết quả này áp dụng cho nhánh test. Tại thời điểm kiểm thử, `main` vẫn ở `cce1870` và chưa có bản sửa. [Xem bằng chứng và giới hạn](docs/development/TESTING_GUIDE.md#hồi-quy-e02-sau-khi-lọc-tài-liệu).
 
 ## Ai có thể làm gì?
 

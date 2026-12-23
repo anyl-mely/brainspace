@@ -28,6 +28,21 @@ Mốc mã công khai `cce1870` bao gồm bộ kiểm thử tích hợp [#37](E2E
 
 **Kiểm tra lại ngày 23/12/2026, Windows, mã `cce1870`.** Hai lượt `--smoke` trên DB test mới (OFF, MOCK) dừng ở E02 sau khi lọc theo tiêu đề và thẻ. Runner chờ khớp tuyệt đối `href` ở dòng 450, trong khi [LibraryList](../../frontend/src/features/library/LibraryList.tsx) dùng liên kết có thể kèm query. Cần đối chiếu DOM thực tế khi tái hiện. Các bước nghiệp vụ tiếp theo chưa chạy trong hai lượt này. E07 báo không còn dữ liệu thử. Giữ nguyên [kết quả lịch sử](E2E_TEST_REPORT.md).
 
+### Hồi quy E02 sau khi lọc tài liệu
+
+**Ngày 23/12/2026 · [PR #83](https://github.com/anyl-mely/brainspace/pull/83) · [commit `66e8a3b`](https://github.com/anyl-mely/brainspace/commit/66e8a3bc2f31280d446a7d7c719353db8f2736b4).** Kết quả dưới đây thuộc nhánh `test/41-library-filter-regression`. Khi đối chiếu, `main` và nhánh tài liệu #82 vẫn dùng runner tại `cce1870`. Bản sửa chỉ thay test và chưa merge vào `main`.
+
+Ở bản nền, liên kết cũ có thể khớp trước khi danh sách lọc tải xong. Khi API trả 200 với đúng một tài liệu và giao diện đã cập nhật, [liên kết chi tiết](../../frontend/src/features/library/library-data.ts) giữ `search` và `tagId`. Selector cũ chỉ chấp nhận đường dẫn không có query nên hết 8 giây chờ. Bản sửa đợi đúng GET đã lọc, kiểm tra phản hồi, ID, tiêu đề, thẻ và liên kết hiển thị. Thứ tự hai tham số có thể thay đổi. Timeout vẫn là 8 giây.
+
+| Chrome trên Windows, PostgreSQL 17 + pgvector cô lập | `--smoke` | `--matrix` | Dọn dữ liệu E07 |
+|---|---|---|---|
+| OFF · tắt AI | PASS E01–E07 | PASS E01–E07 | `remaining=0` cả hai lượt |
+| MOCK · giả lập provider | PASS E01–E07 | PASS E01–E07 | `remaining=0` cả hai lượt |
+
+Để tái hiện, dùng đúng commit trên và [hướng dẫn E01–E07](#hành-trình-tích-hợp-e01e07). Chạy thêm `run_journey OFF --matrix` trong cùng subshell với ba lệnh mẫu. Ma trận gồm 320, 390, 768, 1280 và 1440 px. Cả 13 ca đối chứng ngoài repo cho kết quả mong đợi, gồm sai ID, sai bộ lọc, dữ liệu cũ và đảo thứ tự query.
+
+**Giới hạn.** Bốn lượt đều ghi nhận `external=0`, `pageerror=0` và cảnh báo `HydrateFallback`. Năm suite DB liên quan đạt 102 test, SKIPPED một ca lập chỉ mục dài. Chưa chạy toàn bộ T01–T26 của [#41](https://github.com/anyl-mely/brainspace/issues/41), chưa kiểm thử production, Gemini hoặc email thật. CI chạy riêng với E2E trên Chrome.
+
 ### Bằng chứng CI M2
 
 GitHub Actions báo SUCCESS cho ba job frontend, backend và rag-spike ở cả PR head `6811e8d` và merge commit `1cd243d`. Bước DB cô lập của backend cũng SUCCESS. Workflow chạy cả Account/Course DB integration trong bước đó với opt-in bật. Ghi nhận kết quả ở mức job/step. Số assertion từ logs, runtime browser và live SMTP vẫn cần bằng chứng riêng. [PR #52](https://github.com/anyl-mely/brainspace/pull/52) · [Run #3](https://github.com/anyl-mely/brainspace/actions/runs/48507644918) · [Run #4](https://github.com/anyl-mely/brainspace/actions/runs/48507956739).
