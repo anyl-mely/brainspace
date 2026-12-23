@@ -1,6 +1,6 @@
 # BrainSpace
 
-BrainSpace là ứng dụng học tập với React/TypeScript ở `frontend/`, Express/TypeScript ở `backend/` và PostgreSQL/Prisma ở `backend/prisma/`. M1 cung cấp nền ứng dụng. M2 cung cấp Account/Auth/Profile/Admin và Course Management. `spikes/rag-provider/` là thử nghiệm độc lập. Tra [mục lục tài liệu](docs/README.md), [kiến trúc](docs/architecture/SYSTEM_OVERVIEW.md) và [trạng thái module](docs/development/MODULE_STATUS.md). Phạm vi M3 chờ phê duyệt theo [M3 Discovery](docs/project-management/M3_DISCOVERY.md).
+BrainSpace là ứng dụng học tập với React/TypeScript ở `frontend/`, Express/TypeScript ở `backend/` và PostgreSQL/Prisma ở `backend/prisma/`. Mã công khai có Account, Course, xét hồ sơ giảng viên, lộ trình, thư viện, ghi chú, trợ giảng, Quiz, thẻ và phân tích. AI tắt mặc định. `spikes/rag-provider/` là thử nghiệm độc lập. Tra [mục lục tài liệu](docs/README.md), [kiến trúc](docs/architecture/SYSTEM_OVERVIEW.md), [trạng thái module](docs/development/MODULE_STATUS.md) và [đề xuất M3 ban đầu](docs/project-management/M3_DISCOVERY.md).
 
 ## Nguồn sự thật
 
@@ -33,7 +33,7 @@ BrainSpace là ứng dụng học tập với React/TypeScript ở `frontend/`, 
 ## Database và kiểm thử
 
 - Khi được giao đổi schema, giữ Prisma và migration nhất quán, ưu tiên migration bổ sung và bảo toàn dữ liệu đã ghi. Không sửa lịch sử migration đã apply trên DB chung. Review FK/unique/index, quyền DB và invariant transaction. Chỉ retry trường hợp conflict mà helper hiện hành xử lý.
-- Xác minh target DB và role trước khi chạy lệnh có side effects. Hai suite Account/Course DB yêu cầu `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Chỉ chạy migrations/seed/reset khi được phép cho môi trường cụ thể. Giữ bí mật của file môi trường trong môi trường tương ứng.
+- Xác minh target DB và role trước khi chạy lệnh có side effects. Các suite tích hợp DB, gồm Account và Course, yêu cầu `NODE_ENV=test`, `BRAINSPACE_RUN_DB_TESTS=1` và role `brainspace_app` trên `127.0.0.1:5434/brainspace_test`. Chỉ chạy migrations/seed/reset khi được phép cho môi trường cụ thể. Giữ bí mật của file môi trường trong môi trường tương ứng.
 - Dùng [Testing Guide](docs/development/TESTING_GUIDE.md) và [CI workflow](.github/workflows/ci.yml). Ghi lệnh, môi trường, kết quả và phạm vi. SKIPPED, BLOCKED và NOT RUN là trạng thái riêng với PASS.
 
 | Thư mục | Lệnh có trong package scripts |

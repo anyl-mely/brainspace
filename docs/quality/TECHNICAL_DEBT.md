@@ -1,5 +1,7 @@
 # Technical Debt BrainSpace
 
+Các mục chụp tại `1cd243d` giữ nguyên mức ưu tiên đề xuất để tham chiếu. Khi đánh giá ở `cce1870`, đối chiếu lại [module](../development/MODULE_STATUS.md), [hành trình tích hợp](../development/E2E_TEST_REPORT.md) và [điều kiện phát hành](../development/TESTING_GUIDE.md#5-điều-kiện-phát-hành). Kết quả local chỉ áp dụng cho môi trường đã thử.
+
 Đối chiếu tại `1cd243d`. Priority dưới đây là đề xuất cho review: **P0 Critical** là lỗi mất dữ liệu, sai quyền nghiêm trọng hoặc vận hành thất bại cần giải quyết trước khi tiếp tục. **P1 High** là điều kiện quan trọng cho release hoặc domain sắp mở. **P2 Medium** là giới hạn cần xử lý theo use case/số đo. **P3 Low** là cải thiện có thể lên lịch sau. Audit tĩnh chưa xác minh mục P0. `Open` chỉ mô tả tình trạng kỹ thuật. Milestone giao việc do người quản lý quyết định.
 
 | Priority / Status | Mô tả và nguyên nhân | Evidence | Tác động | Hướng xử lý đề xuất | Dependencies |
@@ -15,6 +17,6 @@
 | P2 · Cần đo | Enrollment pages tính số lesson và progress theo từng row · Course write serialization có thể tạo contention trên khóa nóng | [Enrollment service](../../backend/src/modules/course/course-enrollment.service.ts), [Course locking](../../backend/src/modules/course/course-content.service.ts) | Chi phí query và độ trễ có thể tăng theo enrollment/load · chưa có profiling | Đo query plan, latency/lock wait theo tải dự kiến · cân nhắc grouped counts hoặc index sau khi đo | Data fixtures mô phỏng, DB profiling, load profile |
 | P3 · Open | Docs và Zod client/server giữ REST contract bằng tay | [REST contract](../design/API_SPECIFICATION.md), [Course DTO](../../frontend/src/features/course/course-data.ts), [Course schema](../../backend/src/modules/course/course.schemas.ts) | Thêm module dễ tạo drift giữa docs, request schema và response DTO | Cân nhắc contract lint hoặc OpenAPI nếu thêm nhiều consumer, giữ source links và các case test hiện có | API ownership, tooling và migration plan |
 
-Live provider/quota và tích hợp sản phẩm của RAG là hạng mục discovery. Learner Analytics vẫn là placeholder. Phân tích performance của Course/Admin ở trên áp dụng cho queries hiện hành. [Module Status](../development/MODULE_STATUS.md) · [M3 Discovery](../project-management/M3_DISCOVERY.md)
+**Cập nhật phạm vi sau M2.** [Analytics](../design/API_SPECIFICATION.md#learning-analytics) đã có tổng quan, theo dõi theo chủ đề và đề xuất ôn tập. [RAG](../architecture/AI_SERVICE.md#embedding-và-retrieval) đã tích hợp. Việc đo grounding, quota và độ tin cậy với nhà cung cấp thật thuộc [#39](https://github.com/anyl-mely/brainspace/issues/39). [M3 Discovery](../project-management/M3_DISCOVERY.md) ghi các phương án ban đầu.
 
 Các giá trị production thực, delivery, bundle budget, throughput, coverage và triển khai thực tế cần bằng chứng đo riêng.

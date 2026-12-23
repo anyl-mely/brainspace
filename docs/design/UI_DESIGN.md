@@ -1,6 +1,6 @@
 # Thiết kế giao diện và điều hướng — BrainSpace 1.0
 
-Tài liệu giữ sitemap và wireframe theo baseline. Route và bề mặt đã triển khai tại M2 được ghi trong [Module Status](../development/MODULE_STATUS.md), [M2 Layout](../milestones/m2/M2_LAYOUT.md) và [route tree](../../frontend/src/app/router/app-routes.tsx).
+Sitemap và [wireframe](wireframes/README.md) ghi ý tưởng ở mốc #5. Đối chiếu [cây route](../../frontend/src/app/router/app-routes.tsx) và [trạng thái module](../development/MODULE_STATUS.md#inventory-placeholder-theo-route) để xác định trang đã triển khai. `/app` có Dashboard, `/app/analytics` có phân tích. Học viên [nộp hồ sơ](#instructor-application), Admin xét duyệt, giảng viên có cả không gian học và dạy. [Layout M2](../milestones/m2/M2_LAYOUT.md) ghi thiết kế ban đầu.
 
 **Issue:** [#5 — S0-04](https://github.com/anyl-mely/brainspace/issues/5) · **Milestone:** M1 - Foundation · **Phụ trách:** Dev A (Leader) · **Mã yêu cầu:** `NFR-01` · **Kiểm thử:** `T23`
 

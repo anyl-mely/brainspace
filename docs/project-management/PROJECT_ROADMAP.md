@@ -1,5 +1,7 @@
 # Lộ trình dự án — BrainSpace 1.0
 
+> Mốc thời gian, phân công và phụ thuộc bên dưới thuộc kế hoạch ba tuần ban đầu. Xem [trạng thái module](../development/MODULE_STATUS.md) cho mã ở `cce1870`, [bằng chứng tích hợp](../development/E2E_TEST_REPORT.md) cho đợt #37 và [Issues](https://github.com/anyl-mely/brainspace/issues) cho công việc đang mở. Board cần quyền truy cập. Lịch dự kiến không xác nhận phát hành.
+
 **Kế hoạch cơ sở (baseline):** 25/11/2026–16/12/2026 (UTC+7) · Nhóm 3 người · 43 Issue P0 · 184 giờ công ước tính. Ngày 16/12 là ngày bàn giao; khoảng cách hai mốc là 21 ngày, gồm 22 ngày lịch nếu tính cả hai đầu. Mục tiêu sẵn sàng bàn giao ngày 15/12, dành 16/12 cho xác nhận cuối và release. Lịch này thay thế giả định 6 tuần; không thu hẹp phạm vi 1.0. Cả nhóm xác nhận capacity và acceptance tại kickoff.
 
 Nguồn quản lý chính: [GitHub Issues](https://github.com/anyl-mely/brainspace/issues), [Milestones](https://github.com/anyl-mely/brainspace/milestones), [Development Board](https://github.com/users/anyl-mely/projects/1). Đây là baseline kế hoạch tại 27/11/2026, không phải báo cáo tiến độ triển khai. Nếu thay đổi lịch/estimate/owner, cập nhật Project và ghi lý do tại Issue; sửa baseline qua PR nếu cần. Các giờ dưới đây là estimate, không phải giờ thực tế.

@@ -1,5 +1,7 @@
 # BrainSpace — Phân tích Dependencies theo Milestone
 
+> Mốc thời gian, phân công và phụ thuộc bên dưới thuộc kế hoạch ba tuần ban đầu. Xem [trạng thái module](../development/MODULE_STATUS.md) cho mã ở `cce1870`, [bằng chứng tích hợp](../development/E2E_TEST_REPORT.md) cho đợt #37 và [Issues](https://github.com/anyl-mely/brainspace/issues) cho công việc đang mở. Board cần quyền truy cập. Lịch dự kiến không xác nhận phát hành.
+
 **Thứ tự ưu tiên, điều kiện bàn giao và cách triển khai song song cho nhóm 3 thành viên.**
 
 | Thông tin | Giá trị |

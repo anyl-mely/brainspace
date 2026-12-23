@@ -1,6 +1,16 @@
 # Đặc tả REST API — BrainSpace 1.0
 
-Đường dẫn cơ sở là `/api/v1`. Phần đầu ghi hợp đồng M1–M2 tại `1cd243d`, quy tắc tính tiến độ 02C trên nền `f7dd021` và Dashboard Core trên nền `976c489`. Các mục đánh số bên dưới lưu thiết kế ban đầu và lịch sử thay đổi. Avatar upload nhận raw bytes. Hợp đồng upload multipart và tải tệp riêng tư nằm ở [Knowledge Library Core](#knowledge-library-core).
+API dùng `/api/v1`. Đối chiếu [điểm lắp router](../../backend/src/server.ts), [middleware](../../backend/src/app.ts) và từng service ở mốc `cce1870`. Mục M1–M2 giữ tên để liên kết cũ tiếp tục hoạt động.
+
+| Nhu cầu | Hợp đồng sử dụng |
+|---|---|
+| Phiên và phân quyền | [Auth và hồ sơ](#account-và-auth) · [Đăng ký giảng viên](#instructor-application). Cấp trực tiếp STUDENT → INSTRUCTOR qua Admin PATCH bị từ chối |
+| Học | [Khóa học](#course) · [Chuyển bài](#chuyển-bài-học-sang-chương-khác) · [Lộ trình](#learning-path-core) · [Nháp lộ trình](#ai-learning-path) |
+| Tệp riêng | Avatar nhận raw bytes. [Thư viện](#knowledge-library-core) dùng multipart và grant tải xuống. [Ghi chú](#smart-notes-core) liên kết tài liệu cùng chủ |
+| Tìm nguồn và hỏi đáp | [Xử lý](#document-processing-core) · [Lập chỉ mục](#lập-chỉ-mục-ai) · [Gia sư](#gia-sư-ai). Các cờ AI tắt mặc định |
+| Luyện tập | [Soạn Quiz](#quiz-core) · [Làm bài](#quiz-attempts) · [Kết quả](#quiz-results) · [Thẻ](#thẻ-ghi-nhớ) · [Ôn tập](#ôn-tập-thẻ-ghi-nhớ) · [Phân tích](#learning-analytics) |
+
+[Các mục đánh số](#thiết-kế-ban-đầu-và-lịch-sử-hợp-đồng) lưu thiết kế và ví dụ theo từng mốc. Khi có khác biệt, dùng router, schema và test của module tương ứng.
 
 ## Hợp đồng hiện hành M1–M2
 
