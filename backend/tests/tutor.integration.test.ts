@@ -626,6 +626,24 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
       expect((await logs()).map((r) => r.status)).toEqual(['FAILED', 'FAILED'])
       expect(await count(id)).toBe(0)
     })
+    it('INT-02 T14 keeps complete turns across a provider failure and recovery', async () => {
+      const { id } = await fixture()
+      const read = async () => (await get(messages(id)).expect(200)).body.data.items
+      const first = (await ask(id).expect(201)).body.data
+      const saved = [first.user, first.assistant]
+      expect(await read()).toEqual(saved)
+
+      generate.mockRejectedValueOnce(new Error('fixture unavailable'))
+      await ask(id).expect(503)
+      expect(await count(id)).toBe(2)
+      expect(await read()).toEqual(saved)
+
+      const next = (await ask(id).expect(201)).body.data
+      expect(next.user.id).not.toBe(first.user.id)
+      expect(await read()).toEqual([...saved, next.user, next.assistant])
+      const statuses = (await logs()).map((row) => row.status).sort()
+      expect(statuses).toEqual(['FAILED', 'SUCCESS', 'SUCCESS'])
+    })
     it('T22 hides all metadata on DELETING even with failed cleanup, keeps history on SET NULL', async () => {
       const { id, doc } = await fixture()
       const { assistant } = (await ask(id).expect(201)).body.data

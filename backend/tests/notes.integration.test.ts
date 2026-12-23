@@ -282,6 +282,37 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')('Notes on isolated 
       documentId: null,
     })
   })
+  it('INT-02 T22 detaches only notes still linked to the deleted source', async () => {
+    const { id, api, removeSource } = await login()
+    const old = await document(id)
+    const current = await document(id)
+    const create = async (title: string) => {
+      const data = { title, markdown: '# ' + title, documentId: old.id }
+      return (await api('post').send(data).expect(201)).body.data.id as string
+    }
+    const kept = await create('Giữ ghi chú')
+    const moved = await create('Đổi tài liệu')
+    await api('patch', '/' + moved)
+      .send({ documentId: current.id })
+      .expect(200)
+
+    await removeSource(old.id).expect(204)
+    const read = async (key: string) => (await api('get', '/' + key).expect(200)).body.data
+    expect(await read(kept)).toMatchObject({
+      title: 'Giữ ghi chú',
+      markdown: '# Giữ ghi chú',
+      documentId: null,
+      document: null,
+    })
+    expect(await read(moved)).toMatchObject({
+      title: 'Đổi tài liệu',
+      markdown: '# Đổi tài liệu',
+      documentId: current.id,
+      document: current,
+    })
+    expect(await db.note.count({ where: { ownerId: id } })).toBe(2)
+    expect(await db.document.count({ where: { ownerId: id } })).toBe(1)
+  })
   it('serializes concurrent source linking and Library deletion without orphan or duplicate', async () => {
     const { api, id, removeSource } = await login()
     for (let i = 0; i < 4; i++) {

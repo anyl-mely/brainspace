@@ -616,6 +616,29 @@ describe.skipIf(process.env.BRAINSPACE_RUN_DB_TESTS !== '1')(
         expect((await counts())[0]).toBe(0)
         expect(await stored(id)).toEqual({ ...original, quizId: null })
       })
+      it('INT-02 T16/T17 keeps both scores on late submission after Quiz deletion', async () => {
+        const { id, quiz, result } = await complete(4, [0, 0, 2, null])
+        const original = await stored(id)
+        expect(result).toMatchObject({ score: 50, correctCount: 2, unansweredCount: 1 })
+        expect(original.answers).toHaveLength(4)
+
+        const key = randomUUID()
+        const child = (await retry(id, key).expect(201)).body.data
+        const choices = answersFor(child.questions, [1, 3])
+        const improved = (await submit(child.id, choices).expect(200)).body.data
+        expect(improved).toMatchObject({ score: 100, totalQuestions: 2 })
+        const practice = await stored(child.id)
+        expect(practice.answers).toHaveLength(2)
+
+        await remove(base + '/' + quiz.id).expect(204)
+        const late = answersFor(result.questions, [0, 1, 2, 3]).reverse()
+        expect((await submit(id, late).expect(200)).body.data).toEqual({ ...result, quizId: null })
+        expect((await retry(id, key).expect(201)).body.data).toEqual({ ...improved, quizId: null })
+        expect(await stored(id)).toEqual({ ...original, quizId: null })
+        expect(await stored(child.id)).toEqual({ ...practice, quizId: null })
+        expect(await attemptCount()).toBe(2)
+        expect((await history().expect(200)).body.data.pagination.total).toBe(2)
+      })
       it('QR-09 serializes same-key retry across apps, even detached and after a child submission', async () => {
         const { id, quiz } = await complete()
         for (const detached of [false, true]) {
